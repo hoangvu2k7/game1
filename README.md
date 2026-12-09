@@ -1,0 +1,66 @@
+# HILL RUSH — Garage Edition
+
+Game đua xe địa hình 2D dành cho màn hình ngang, với gara độ xe riêng.
+
+Giao diện gara tối toàn màn hình: vuốt/chạm nút mũi tên để xem xe hoặc địa hình, chọn ở thẻ giữa và dùng thanh Cửa hàng / Địa hình / Chọn xe / Nâng cấp / Bắt đầu bên dưới. Có nút phối màu, âm thanh, toàn màn hình, kỷ lục và cài đặt ngay phía trên. Cửa hàng phân trang xe/nâng cấp, lọc nhóm phụ tùng; các menu nằm gọn trong màn hình, không cần cuộn trang. Bắt đầu áp dụng xe/địa hình đang xem; xe chưa mở khóa cần đủ xu.
+
+## Chạy game
+
+Cần Node.js 18 trở lên, không cần cài thư viện. Chạy `npm start`, mở http://localhost:3000. Trên điện thoại, xoay ngang; chế độ dọc hiện hướng dẫn và tạm dừng cuộc đua.
+
+## Điều khiển
+
+- → / D / W: ga, ngẩng đầu xe khi bay.
+- ← / A / S: phanh/lùi, hạ đầu xe khi bay.
+- N / Shift trái: giữ cùng ga để dùng nitro sau khi lắp Nitro Kit. Bình tự hồi khi nhả.
+- Space / Esc: tạm dừng hoặc tiếp tục. R: chơi lại. Enter: bắt đầu.
+- Cảm ứng hỗ trợ giữ nhiều nút đồng thời. Đồng hồ hiển thị km/h, số mô phỏng và thang tốc độ thích ứng với xe.
+
+## Nội dung
+
+- 8 xe có khối lượng, bán kính bánh, lực kéo và tốc độ riêng: Jeep, Buggy, Truck, Rally, Monster, Crawler, Rover, Hot Rod.
+- 5 địa hình: Đồi gãy, Cồn cát, Mặt trăng, Đèo băng, Núi lửa. Hai mức Thử thách / Cực hạn; độ dốc và độ gồ ghề tăng theo quãng đường.
+- 8 hạng nâng cấp, mỗi hạng 8 cấp: động cơ, phuộc, bám đường, xăng, truyền động, turbo, phanh, trọng lượng.
+- 18 lựa chọn phụ tùng thuộc 5 nhóm lốp, phuộc, động cơ, tỷ số truyền và tăng lực. Lốp cát/băng có lợi thế đúng địa hình; số ngắn tăng sức leo, số dài tăng tốc độ cuối; động cơ đua tốn xăng hơn và động cơ điện tiết kiệm hơn.
+- 10 màu sơn, 4 mẫu mâm, 4 mẫu tem hiện trên xe khi chơi. Bản độ lưu riêng theo từng xe.
+
+## Đồ họa và cảm giác lái
+
+- Sơn xe có độ sáng tối, kính phản chiếu, địa hình nhiều chi tiết và ánh sáng có chiều sâu.
+- Nhân vật có nét mặt, kính lái, mũ có sọc, áo khoác, găng tay, quần jean và giày; tay giữ vô lăng, khăn và đầu chuyển động nhẹ khi xe chạy. Thân xe có đường ghép, chốt cửa, gương, nắp xăng, đèn có thấu kính và chi tiết cơ khí riêng cho cả 8 mẫu.
+- Bánh xe có gai lốp, chữ hông lốp, phanh đĩa, ốc mâm và bề mặt kim loại. Mẫu lốp/mâm/sơn được dùng chung trong gara và đường đua; bộ ảnh bánh được lưu đệm, chế độ Ưu tiên mượt giảm chi tiết nhỏ.
+- Phuộc từng bánh có hành trình riêng, lực nén tăng dần gần hết hành trình và giảm chấn hồi; bánh chịu tải và nhả tải rõ khi lên dốc, bay, tiếp đất.
+- Ga nâng đầu, phanh hạ đầu khi bay. Căn xe theo mặt dốc trước khi chạm đất giúp giảm cú giật và giữ đà.
+- Camera nhìn trước theo vận tốc, mở góc nhìn khi bay; cú đáp tạo nhịp rung ngắn, bụi/đá vụn, vệt lốp và bóng bám mặt đường. Tôn trọng cài đặt giảm chuyển động của hệ thống.
+- Bật âm thanh để nghe tiếng lốp bám đường, gió khi bay và tiếng phuộc/chạm đất thay đổi theo lực va chạm.
+- Mép đường vẽ theo pháp tuyến mặt dốc; gai lốp nằm trong vòng va chạm để bánh không trông như xuyên đất. Vật lý giữ bước cố định 240 Hz cho cả thiết bị yếu.
+- Tiếng ga được tăng rõ ở dải âm loa điện thoại, tiếng nhặt xu giảm và giới hạn chồng âm. Dùng lại bộ đệm âm thanh; tắt tiếng sẽ ngừng xử lý âm thanh.
+
+## Thiết bị yếu
+
+Trong Cài đặt hoặc màn hình tạm dừng, chọn **Đồ họa → Ưu tiên mượt**. Chế độ này giới hạn vẽ ở 30 FPS, canvas tối đa khoảng 480.000 điểm ảnh, giảm bụi và vệt lốp; mô phỏng va chạm vẫn giữ nguyên. Chế độ Tự động chọn theo phần cứng và tự giảm chi tiết khi máy xử lý chậm. Cân bằng tối đa 45 FPS; Chi tiết cao tối đa 60 FPS. Màn hình chính dùng ảnh xe từ bộ vẽ của game và không vẽ lại canvas liên tục; tạm dừng và mở gara cũng ngừng vẽ nền liên tục.
+
+Dữ liệu bánh xe/tiếp xúc và âm thanh được tái sử dụng để giảm cấp phát bộ nhớ. Giới hạn hai canvas chính của chế độ Ưu tiên mượt tương đương khoảng 3,8 MB dữ liệu RGBA, chưa tính bộ nhớ trình duyệt/Android. Chưa đo RAM tổng hoặc tốc độ trên điện thoại cấu hình yếu thật.
+
+Bắt đầu với 1.000 xu. Nhặt xu, vượt mốc 100 m, bay xa và lộn vòng để kiếm thêm; nhặt bình xăng đỏ để tiếp đầy. Phụ tùng mua một lần cho từng xe, sau đó đổi lại miễn phí. Thông số gara cập nhật theo cấu hình và địa hình; tốc độ thực còn phụ thuộc lực bám và độ dốc.
+
+Tiến trình cũ tự chuyển: giữ xu, xe, cấp nâng; kỷ lục cũ giữ riêng trong dữ liệu, kỷ lục đường mới tách theo mức khó. Tiến trình lưu bằng localStorage trên thiết bị. Trình duyệt và APK lần đầu có bộ lưu riêng.
+
+## Kiểm tra và đóng gói
+
+- `npm test`: kiểm thử vật lý, độ khó, phụ tùng và chuyển đổi dữ liệu.
+- `npm run check`: kiểm tra cú pháp JavaScript.
+- `npm run build`: tạo bộ web tĩnh trong dist/.
+- `npm run build:android`: tạo bộ web và chép vào tài nguyên Android.
+
+Xem [ANDROID.md](ANDROID.md) để mở dự án Android Studio và xuất APK. Android khóa ngang hai chiều, toàn màn hình và dùng tài nguyên offline. Máy hiện chưa có JDK/Android SDK/Gradle nên chưa biên dịch APK hoặc kiểm thử thiết bị Android thật. Web đã được kiểm tra trong trình duyệt.
+
+## Cấu trúc
+
+- main.js: cuộc đua, điều khiển và điều hướng.
+- catalog.js, shop.js: danh mục, dữ liệu lưu và giao dịch.
+- physics.js: đường đua, giảm xóc và chuyển động.
+- renderer.js, vehicle-art.js: phong cảnh, xe, sơn/mâm/tem.
+- app-platform.js, sw.js, manifest.webmanifest: hướng màn hình, PWA, offline.
+- android/: ứng dụng Android WebView dùng tài nguyên nội bộ.
+- index.html, styles.css, audio.js: giao diện ngang và âm thanh.

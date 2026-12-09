@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#18222e" />
+<meta name="description" content="Hill Rush — đua xe địa hình, nâng cấp và chế tạo chiếc xe của bạn." />
+<meta name="mobile-web-app-capable" content="yes" /><meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" /><meta name="screen-orientation" content="landscape" />
+<link rel="manifest" href="./manifest.webmanifest" /><link rel="icon" href="./icons/icon.svg" />
+<title>HILL RUSH — Cứ lên dốc.</title>
+<link rel="stylesheet" href="./styles.css" /><link rel="stylesheet" href="./shop.css" />
+</head>
+<body>
+    <svg class="svg-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 5l7 7-7 7" /></symbol>
+        <symbol id="icon-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="6"/><path d="M12 8v8M9.5 9.5H13a1.5 1.5 0 0 1 0 3h-2a1.5 1.5 0 0 0 0 3h3.5"/></symbol>
+        <symbol id="icon-sound" viewBox="0 0 24 24"><path d="m11 4-5 4H3v8h3l5 4zM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"/></symbol>
+        <symbol id="icon-fullscreen" viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></symbol>
+        <symbol id="icon-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+        <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+        <symbol id="icon-flag" viewBox="0 0 24 24"><path d="M5 21V3m0 1c4-4 9 4 14 0v10c-5 4-10-4-14 0"/></symbol>
+        <symbol id="icon-mountain" viewBox="0 0 24 24"><path d="m2 20 8-15 6 10 3-5 4 10zM7.5 10l2.5 3 2.5-3"/></symbol>
+        <symbol id="icon-fuel" viewBox="0 0 24 24"><path d="M4 21V4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v17M2 21h14M4 10h10M17 5l3 3v10a2 2 0 0 1-4 0v-4h-2M18 6v4h2"/></symbol>
+        <symbol id="icon-car" viewBox="0 0 24 24"><path d="M3 16v-5l3-1 2-5h8l3 6h2v5M7 16h10M6 10h12M12 5v5"/><circle cx="5" cy="17" r="2.5"/><circle cx="19" cy="17" r="2.5"/></symbol>
+        <symbol id="icon-bolt" viewBox="0 0 24 24"><path d="m14 2-9 12h6l-1 8 9-12h-6z"/></symbol>
+        <symbol id="icon-nitro" viewBox="0 0 24 24"><path d="M10 2 4 13h6l-1 9 11-13h-6l2-7z"/><path d="M3 17 1 20m21-8 1-2m-4 11 2-2"/></symbol>
+        <symbol id="icon-gauge" viewBox="0 0 24 24"><path d="M3.5 17a9 9 0 1 1 17 0M6 15l1.3 1.3M12 6v2m5.9 7 1.3-1.3M12 16l4.5-5"/><circle cx="12" cy="16" r="1"/></symbol>
+        <symbol id="icon-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.5.9L16 21h-3l-.4-2a8 8 0 0 1-1.5-.9l-1.7.6L8 16.3 9.4 15a8 8 0 0 1 0-1.9L8 11.7l1.4-2.4 1.7.6a8 8 0 0 1 1.5-.9l.4-2h3l.3 2a8 8 0 0 1 1.5.9l1.7-.6 1.4 2.4-1.4 1.4a8 8 0 0 1-.1 1.9Z"/></symbol>
+      <symbol id="icon-trophy" viewBox="0 0 48 48"><path d="M13 5h22v12c0 10-5 15-11 15s-11-5-11-15Z" fill="#ffce31"/><path d="M13 9H5v7c0 7 5 10 12 10M35 9h8v7c0 7-5 10-12 10" stroke="#efaa18" stroke-width="4"/><path d="M24 32v8M15 43h18" stroke="#ffc83b" stroke-width="5"/><path d="m24 10 2.5 5 5.5.8-4 4 1 5.5-5-2.5-5 2.5 1-5.5-4-4 5.5-.8Z" fill="#fff19c"/></symbol><symbol id="icon-wrench" viewBox="0 0 48 48"><path d="m7 36 22-22a11 11 0 0 1 14-10l-8 8 2 6 6 2a11 11 0 0 1-14 7L13 43a5 5 0 0 1-6-7Z" fill="#edbb48" stroke="#493d27" stroke-width="2"/><circle cx="11" cy="38" r="2" fill="#695638"/></symbol><symbol id="icon-shop" viewBox="0 0 48 48"><path d="M7 19h34v23H7Z" fill="#df6551" stroke="#733d35" stroke-width="2"/><path d="M17 19v-7h14v7" stroke="#e4b96a" stroke-width="5"/><path d="M4 19h40v10H4Z" fill="#e88260"/><path d="M21 25h6v8h-6Z" fill="#ffe2a1"/><circle cx="37" cy="12" r="9" fill="#fbc944" stroke="#bc7c1c" stroke-width="2"/><path d="M37 7v10m-3-7h5m-5 4h5" stroke="#fff2a3" stroke-width="2"/></symbol><symbol id="icon-play" viewBox="0 0 48 48"><path d="m13 4 30 20-30 20Z" fill="#a5e747" stroke="#345f1e" stroke-width="3"/></symbol><symbol id="icon-palette" viewBox="0 0 48 48"><path d="M24 5C12 5 4 13 4 25s11 18 17 18c5 0 3-8 7-9 4-1 5 4 10 1C51 25 40 5 24 5Z" fill="#e4c38a" stroke="#3b342e" stroke-width="2"/><circle cx="14" cy="17" r="4" fill="#63b9d0"/><circle cx="26" cy="13" r="4" fill="#df7156"/><circle cx="36" cy="22" r="4" fill="#78a957"/><circle cx="16" cy="30" r="4" fill="#efb642"/></symbol><symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol><symbol id="icon-lock" viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3"/><rect x="4" y="10" width="16" height="12" rx="2"/><path d="M12 14v4"/></symbol></defs>
+    </svg>
+
+
+<div class="app-shell">
+<header class="site-header">
+  <div class="player-wallet"><div class="wallet"><svg class="icon"><use href="#icon-coin"/></svg><strong id="walletCoins">0</strong><small>XU</small></div><div class="record-wallet"><svg class="icon"><use href="#icon-flag"/></svg><span id="bestDistance">0</span><small>m · KỶ LỤC</small></div></div>
+  <a class="brand" href="./" aria-label="Hill Rush — Trang chủ"><span>HILL<span>RUSH</span></span><small>CỨ LÊN DỐC.</small></a>
+  <nav class="header-actions" aria-label="Tiện ích">
+    <button id="styleBtn" class="toolbar-button illustrated" type="button" aria-label="Phối màu và trang trí" title="Phối màu"><svg class="icon"><use href="#icon-palette"/></svg><small>PHỐI MÀU</small></button>
+    <button id="soundBtn" class="toolbar-button" type="button" aria-label="Bật hoặc tắt âm thanh" title="Âm thanh"><svg class="icon"><use href="#icon-sound"/></svg><span class="sound-slash"></span><small>ÂM THANH</small></button>
+    <button id="fullscreenBtn" class="toolbar-button" type="button" aria-label="Toàn màn hình" title="Toàn màn hình"><svg class="icon"><use href="#icon-fullscreen"/></svg><small>TOÀN MÀN</small></button>
+    <button id="recordsBtn" class="toolbar-button illustrated" type="button" aria-label="Kỷ lục và thành tích" title="Kỷ lục"><svg class="icon"><use href="#icon-trophy"/></svg><small>KỶ LỤC</small></button>
+    <button id="settingsBtn" class="toolbar-button" type="button" aria-label="Cài đặt" title="Cài đặt"><svg class="icon"><use href="#icon-settings"/></svg><small>CÀI ĐẶT</small></button>
+  </nav>
+</header>
+<main>
+<section id="gameStage" class="game-stage is-home" aria-label="Game đua xe địa hình">
+<canvas id="gameCanvas" aria-label="Đường đua. Giữ mũi tên phải hoặc D để tăng ga; mũi tên trái hoặc A để phanh."></canvas>
+<div id="homeOverlay" class="home-overlay">
+  <div class="lobby-heading"><span id="lobbyEyebrow">GARA CỦA BẠN</span><h1 id="lobbyTitle">TRAIL JEEP</h1></div>
+  <div id="carouselContent" class="carousel" aria-live="polite"></div>
+  <div class="carousel-footer"><div id="carouselDots" class="carousel-dots" aria-label="Danh sách lựa chọn"></div><button id="vehicleCatalogBtn" class="text-button" type="button">TẤT CẢ XE <span>↗</span></button><div id="lobbyDifficulty" class="difficulty-selector hidden" aria-label="Độ khó"><button type="button" class="difficulty-option" data-difficulty="hard">THỬ THÁCH</button><button type="button" class="difficulty-option" data-difficulty="extreme">CỰC HẠN</button></div></div>
+  <p id="lobbyDescription" class="lobby-description"></p>
+</div>
+<div id="gameHud" class="game-hud hidden" aria-live="off"><div class="hud-stat distance-stat"><span class="hud-label">QUÃNG ĐƯỜNG</span><strong><span id="distanceValue">0</span><small>m</small></strong></div><div class="hud-fuel"><div class="fuel-caption"><svg class="icon"><use href="#icon-fuel"/></svg><span>XĂNG</span><strong id="fuelValue">100%</strong></div><div class="fuel-track"><div id="fuelFill" class="fuel-fill"></div></div></div><div class="hud-stat coin-stat"><svg class="icon"><use href="#icon-coin"/></svg><strong id="runCoins">0</strong></div></div>
+<div id="raceActions" class="race-actions hidden"><button id="raceGarageBtn" class="race-action" type="button" aria-label="Gara trong cuộc đua" title="Gara"><svg class="icon"><use href="#icon-wrench"/></svg></button><button id="raceMapsBtn" class="race-action" type="button" aria-label="Đổi địa hình" title="Địa hình"><svg class="icon"><use href="#icon-mountain"/></svg></button><button id="pauseBtn" class="pause-button" type="button" aria-label="Tạm dừng" title="Tạm dừng (Space)"><svg class="icon"><use href="#icon-pause"/></svg></button><button id="homeBtn" class="race-action" type="button" aria-label="Về màn hình chính" title="Về gara"><svg class="icon"><use href="#icon-close"/></svg></button></div>
+<div id="driveControls" class="drive-controls hidden"><button id="brakeBtn" class="pedal brake-pedal" type="button" aria-label="Giữ để phanh hoặc nghiêng đầu xe xuống"><span class="pedal-grip"></span><span>PHANH<kbd>← / A</kbd></span></button><button id="gasBtn" class="pedal gas-pedal" type="button" aria-label="Giữ để tăng ga hoặc ngẩng đầu xe"><span>GA<kbd>→ / D</kbd></span><span class="pedal-grip"></span></button></div>
+<button id="boostBtn" class="boost-button hidden" type="button" aria-label="Kích hoạt nitro"><svg class="icon"><use href="#icon-nitro"/></svg><span>NITRO <kbd>N</kbd></span><span class="boost-meter"><span id="boostFill"></span></span></button>
+<div id="speedometer" class="speedometer hidden" role="img" aria-label="Đồng hồ tốc độ"><svg class="speed-gauge" viewBox="0 0 180 110" aria-hidden="true"><path class="gauge-back" d="M20 92a70 70 0 0 1 140 0"/><path class="gauge-track" d="M25 92a65 65 0 0 1 130 0"/><path class="gauge-tick" d="M31 75l7 3M45 48l7 5M70 32l3 8M107 32l-3 8M135 49l-7 5M150 76l-7 3"/><path id="speedNeedle" class="gauge-needle" d="M90 91 49 57"/><circle class="gauge-hub" cx="90" cy="91" r="5"/></svg><div class="speed-readout"><strong id="speedValue">0</strong><span>KM/H</span><small><span id="gearValue">N</span> · <span id="speedMax">160</span> MAX</small></div></div>
+<div class="terrain-caption"><span id="terrainLabel"></span></div><div id="toast" class="game-toast hidden" role="status"></div>
+<div id="pauseOverlay" class="state-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle"><div class="state-panel"><span class="panel-eyebrow">NGHỈ MỘT NHỊP</span><h2 id="pauseTitle">TẠM DỪNG</h2><p>Con dốc tiếp theo vẫn đang đợi bạn.</p><label class="graphics-setting" for="graphicsQuality"><span>Đồ họa</span><select id="graphicsQuality"><option value="auto">Tự động</option><option value="low">Ưu tiên mượt</option><option value="medium">Cân bằng</option><option value="high">Chi tiết cao</option></select></label><button id="resumeBtn" class="primary" type="button">TIẾP TỤC <svg class="icon"><use href="#icon-play"/></svg></button><div class="pause-links"><button id="pauseSettingsBtn" class="text-button" type="button">Cài đặt</button><button id="restartBtn" class="text-button" type="button">Chơi lại</button><button id="pauseHomeBtn" class="text-button" type="button">Về gara</button></div></div></div>
+<div id="resultOverlay" class="state-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="resultTitle"><div class="state-panel result-panel"><span class="panel-eyebrow">THÊM MỘT CHUYẾN PHIÊU LƯU</span><h2 id="resultTitle">HẸN Ở CON DỐC SAU!</h2><p>Mỗi chuyến đi là một lần tiến xa hơn.</p><div class="result-stats"><div><span>QUÃNG ĐƯỜNG</span><strong><span id="resultDistance">0</span><small>m</small></strong></div><div><span>XU THU THẬP</span><strong>+<span id="resultCoins">0</span></strong></div><div><span>KỶ LỤC</span><strong><span id="resultBest">0</span><small>m</small></strong></div></div><button id="retryBtn" class="primary" type="button">CHƠI LẠI <svg class="icon"><use href="#icon-play"/></svg></button><div class="pause-links"><button id="resultGarageBtn" class="text-button" type="button">Nâng cấp xe ↗</button><button id="resultHomeBtn" class="text-button" type="button">Về gara</button></div></div></div>
+</section>
+</main>
+<nav id="menuDock" class="menu-dock" aria-label="Menu chính"><button id="shopMenuBtn" type="button" class="dock-button" data-menu="shop"><svg class="icon"><use href="#icon-shop"/></svg><span>CỬA HÀNG</span></button><button id="stageMenuBtn" type="button" class="dock-button" data-menu="maps"><svg class="icon"><use href="#icon-mountain"/></svg><span>ĐỊA HÌNH</span></button><button id="vehicleMenuBtn" type="button" class="dock-button active" data-menu="vehicles"><svg class="icon"><use href="#icon-car"/></svg><span>CHỌN XE</span></button><button id="tuneMenuBtn" type="button" class="dock-button" data-menu="upgrades"><svg class="icon"><use href="#icon-wrench"/></svg><span>NÂNG CẤP</span></button><button id="startBtn" type="button" class="dock-button dock-start"><svg class="icon"><use href="#icon-play"/></svg><span>BẮT ĐẦU</span></button></nav>
+<footer class="lobby-footer"><button id="openGarageBtn" type="button"><svg class="icon"><use href="#icon-car"/></svg><span id="vehicleName">Trail Jeep</span><span class="footer-separator">/</span><span>GARA ↗</span></button><span class="keyboard-hint"><kbd>←</kbd><kbd>→</kbd> PHANH / GA <span>·</span><kbd>SPACE</kbd> TẠM DỪNG</span><button id="openMapsBtn" type="button"><svg class="icon"><use href="#icon-mountain"/></svg><span id="currentMapName">Đồi gãy</span><span>↗</span></button></footer>
+</div>
+    <div id="garageModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="garageTitle">
+      <div class="modal-panel garage-panel">
+        <div class="modal-heading"><div><span class="eyebrow">TỪ CHIẾC XE CỦA BẠN, ĐẾN CHẤT RIÊNG CỦA BẠN</span><h2 id="garageTitle">GARA &amp; XƯỞNG ĐỘ</h2></div><div class="modal-heading-actions"><span class="wallet"><svg class="icon"><use href="#icon-coin"/></svg><span id="modalCoins">0</span><span class="wallet-label">XU</span></span><button id="closeGarageBtn" class="icon-button close-button" type="button" aria-label="Đóng gara"><svg class="icon"><use href="#icon-close"/></svg></button></div></div>
+        <div class="garage-layout">
+          <aside id="garagePreview" class="garage-preview">
+            <span class="eyebrow">BẢN ĐỘ CỦA BẠN</span><h3 id="garageVehicleName">Trail Jeep</h3>
+            <div id="garageVehicleArt" class="garage-vehicle-art"></div>
+            <div class="build-name"><span id="buildName">Nguyên bản</span><span id="buildValue">01</span></div>
+            <div id="buildStats" class="build-stats"></div>
+            <div class="garage-preview-note"><svg class="icon"><use href="#icon-settings"/></svg>Mỗi lựa chọn thay đổi cảm giác lái.</div>
+          </aside>
+          <div class="garage-workspace">
+            <nav class="garage-tabs" aria-label="Danh mục cửa hàng"><button class="garage-tab active" type="button" data-garage-tab="vehicles">Cửa hàng xe<span>01</span></button><button class="garage-tab" type="button" data-garage-tab="upgrades">Nâng cấp<span>02</span></button><button class="garage-tab" type="button" data-garage-tab="parts">Phụ tùng<span>03</span></button><button class="garage-tab" type="button" data-garage-tab="style">Phối đồ<span>04</span></button></nav>
+            <div id="garageTabContent" class="garage-tab-content">
+              <section id="vehiclesPanel" class="garage-tab-panel"><div class="modal-section-heading"><h3>Chọn bạn đồng hành</h3><span>8 CÁ TÍNH. VÔ SỐ CHUYẾN ĐI.</span></div><div id="vehicleGrid" class="card-grid vehicle-grid"></div></section>
+              <section id="upgradesPanel" class="garage-tab-panel hidden"><div class="modal-section-heading"><h3>Thêm sức mạnh cho từng con dốc</h3><span>NÂNG CẤP XE ĐANG CHỌN</span></div><div id="upgradeGrid" class="card-grid upgrade-grid"></div></section>
+              <section id="partsPanel" class="garage-tab-panel hidden"><div class="modal-section-heading"><h3>Lắp đúng đồ. Chinh phục đúng đường.</h3><span>MUA MỘT LẦN · THAY ĐỔI TỰ DO</span></div><div id="buildSummary" class="build-summary"></div><div id="partsGrid" class="parts-grid"></div></section>
+              <section id="stylePanel" class="garage-tab-panel hidden"><div class="modal-section-heading"><h3>Chiếc xe mang dấu ấn của bạn</h3><span>PHỐI MÀU &amp; DIỆN MẠO</span></div><h4 class="style-heading">Màu thân xe</h4><div id="paintGrid" class="paint-grid"></div><h4 class="style-heading">Mâm bánh xe</h4><div id="rimGrid" class="style-grid"></div><h4 class="style-heading">Tem trang trí</h4><div id="decalGrid" class="style-grid"></div></section>
+            </div>
+          </div>
+        </div>
+        <p class="modal-note"><svg class="icon"><use href="#icon-coin"/></svg>Thu thập xu trên đường đua để mở khóa xe, nâng cấp và chế tạo bản độ của riêng bạn.</p>
+      </div>
+    </div>
+
+
+    <div id="mapsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="mapsTitle">
+      <div class="modal-panel maps-panel"><div class="modal-heading"><div><span class="eyebrow">DỐC CAO HƠN. CẢM GIÁC MẠNH HƠN.</span><h2 id="mapsTitle">CHỌN ĐỊA HÌNH</h2></div><button id="closeMapsBtn" class="icon-button close-button" type="button" aria-label="Đóng chọn địa hình"><svg class="icon"><use href="#icon-close"/></svg></button></div><div class="map-settings"><p class="modal-intro">Đồi dốc, đá gồ ghề và những cú đáp khó.<br>Chọn chiếc xe và bộ phụ tùng hợp với địa hình.</p><div class="difficulty-selector" aria-label="Độ khó"><button type="button" class="difficulty-option active" data-difficulty="hard">THỬ THÁCH</button><button type="button" class="difficulty-option" data-difficulty="extreme">CỰC HẠN<svg class="icon"><use href="#icon-bolt"/></svg></button></div></div><p id="difficultyNote" class="difficulty-note">Dốc gắt ngay từ chặng đầu. Điều tiết ga và giữ thăng bằng để đi xa.</p><div id="mapGrid" class="card-grid map-grid"></div><p class="modal-note"><svg class="icon"><use href="#icon-mountain"/></svg>Mỗi địa hình có đường đua và cảm giác lái riêng.</p></div>
+    </div>
+
+<div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle"><div class="modal-panel settings-panel"><div class="modal-heading"><h2 id="settingsTitle">CÀI ĐẶT</h2><button id="closeSettingsBtn" class="icon-button close-button" type="button" aria-label="Đóng cài đặt"><svg class="icon"><use href="#icon-close"/></svg></button></div><div class="settings-rows"><div class="setting-row"><span>NGÔN NGỮ</span><strong>Tiếng Việt</strong></div><div class="setting-row"><label for="settingsSound">ÂM THANH</label><button id="settingsSound" type="button" class="toggle-switch" role="switch" aria-checked="false" aria-label="Âm thanh"><span></span></button></div><div class="setting-row"><label for="settingsGraphics">ĐỒ HỌA</label><select id="settingsGraphics"><option value="auto">Tự động</option><option value="low">Ưu tiên mượt</option><option value="medium">Cân bằng</option><option value="high">Chi tiết cao</option></select></div><div class="setting-row"><label for="settingsFullscreen">TOÀN MÀN HÌNH</label><button id="settingsFullscreen" class="small-button" type="button">BẬT / TẮT <svg class="icon"><use href="#icon-fullscreen"/></svg></button></div></div><div class="settings-help"><strong>CÁCH CHƠI</strong><p>Giữ GA để tiến lên, PHANH để giảm tốc hoặc lùi.<br>Khi bay: ga ngẩng đầu xe, phanh hạ đầu xe. N / Shift để dùng Nitro đã lắp.</p><small>Tiến trình tự động lưu trên thiết bị này.</small></div></div></div>
+<div id="recordsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="recordsTitle"><div class="modal-panel records-panel"><div class="modal-heading"><div><span class="eyebrow">MỖI CHUYẾN ĐI. MỘT CỘT MỐC MỚI.</span><h2 id="recordsTitle">KỶ LỤC CỦA BẠN</h2></div><button id="closeRecordsBtn" class="icon-button close-button" type="button" aria-label="Đóng kỷ lục"><svg class="icon"><use href="#icon-close"/></svg></button></div><div id="recordSummary" class="record-summary"></div><div id="recordGrid" class="record-grid"></div><p class="modal-note">Kỷ lục được lưu riêng cho từng địa hình và độ khó.</p></div></div>
+    <div id="rotateOverlay" class="rotate-overlay" role="status" aria-live="polite"><div class="rotate-card"><div class="rotate-illustration"><svg viewBox="0 0 140 120" aria-hidden="true"><rect x="36" y="26" width="69" height="42" rx="8"/><path d="M63 62h17M110 87c-9 17-33 23-49 12M61 99l4-13M61 99l14 2M29 33c10-17 32-22 49-13M78 20l-3 13M78 20l-14-3"/><path class="rotate-mountain" d="m49 53 12-17 9 13 7-10 15 14"/></svg></div><span class="eyebrow">HILL RUSH / CHƠI TRỌN KHUNG HÌNH</span><h2>Xoay ngang<br>để lên đường<span>.</span></h2><p>Đường đua rộng hơn. Hai tay cầm lái dễ hơn.<br>Hãy xoay điện thoại sang chiều ngang.</p><span class="rotate-footnote">Game sẽ tạm dừng khi bạn xoay màn hình.</span></div></div>
+
+<script type="module" src="./main.js"></script>
+</body></html>
