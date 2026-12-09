@@ -1,0 +1,193 @@
+const mapNames = { meadow: 'Đồi gãy', desert: 'Cồn cát', moon: 'Mặt trăng', alpine: 'Đèo băng', volcano: 'Núi lửa' };
+const statusNames = { waiting: 'Chờ xuất phát', racing: 'Đang đua', finished: 'Về đích', crashed: 'Lật xe', fuel: 'Hết xăng', timeout: 'Hết giờ', disconnected: 'Mất kết nối', left: 'Đã rời phòng', dnf: 'Dừng cuộc đua' };
+const distanceText = value => `${Math.max(0, Math.floor(Number(value) || 0))} m`;
+const node = (tag, className, text) => {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text != null) element.textContent = text;
+  return element;
+};
+
+/** Lobby and race UI. Player-provided names and server text always use textContent. */
+export function createArenaUI({ onCreate, onJoin, onReady, onStart, onRematch, onLeave, onClose } = {}) {
+  const overlay = node('div', 'arena-overlay hidden');
+  overlay.id = 'arenaModal';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-labelledby', 'arenaTitle');
+  overlay.innerHTML = `
+    <section class="arena-panel" tabindex="-1">
+      <header class="arena-heading">
+        <div><span class="arena-eyebrow">CÙNG ĐƯỜNG ĐUA · CÙNG ĐIỂM XUẤT PHÁT</span><h2 id="arenaTitle">ĐẤU TRƯỜNG</h2></div>
+        <button id="arenaCloseBtn" class="arena-close" type="button" aria-label="Đóng đấu trường">×</button>
+      </header>
+      <p id="arenaConnection" class="arena-connection" role="status">Tạo phòng rồi gửi mã cho bạn bè để đua cùng nhau.</p>
+      <p id="arenaError" class="arena-error hidden" role="alert"></p>
+      <div id="arenaEntry" class="arena-entry">
+        <div class="arena-intro"><span class="arena-kicker">2–4 TAY ĐUA</span><h3>HẸN NHAU<br>Ở VẠCH ĐÍCH.</h3><p>Đua trực tiếp trên cùng đường đồi. Tất cả dùng Jeep nguyên bản có Nitro.</p><div class="arena-rules"><span><b>300 m</b>VẠCH ĐÍCH</span><span><b>90 giây</b>MỖI TRẬN</span></div></div>
+        <div class="arena-entry-fields">
+          <label class="arena-field" for="arenaName">TÊN TAY ĐUA<input id="arenaName" name="arena-name" autocomplete="nickname" maxlength="20" placeholder="Nhập tên của bạn" value="Tay đua" /></label>
+          <div class="arena-create-fields"><label class="arena-field" for="arenaMap">ĐỊA HÌNH<select id="arenaMap"><option value="meadow">Đồi gãy</option><option value="desert">Cồn cát</option><option value="moon">Mặt trăng</option><option value="alpine">Đèo băng</option><option value="volcano">Núi lửa</option></select></label><label class="arena-field" for="arenaDifficulty">ĐỘ KHÓ<select id="arenaDifficulty"><option value="hard">Thử thách</option><option value="extreme">Cực hạn</option></select></label></div>
+          <button id="arenaCreateBtn" class="arena-button arena-primary" type="button">TẠO PHÒNG MỚI <span aria-hidden="true">↗</span></button>
+          <div class="arena-divider"><span>HOẶC THAM GIA CÙNG BẠN</span></div>
+          <div class="arena-join-fields"><label class="arena-field" for="arenaCode">MÃ PHÒNG<input id="arenaCode" name="arena-code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="VD: ABC234" /></label><button id="arenaJoinBtn" class="arena-button" type="button">VÀO PHÒNG</button></div>
+        </div>
+      </div>
+      <div id="arenaRoom" class="arena-room hidden">
+        <div class="arena-room-info"><div><span class="arena-eyebrow">MỜI BẠN BÈ BẰNG MÃ PHÒNG</span><strong id="arenaRoomCode" class="arena-room-code"></strong></div><button id="arenaCopyBtn" class="arena-button arena-copy" type="button">SAO CHÉP MÃ</button><span id="arenaTrack" class="arena-track"></span></div>
+        <p id="arenaRoomHint" class="arena-room-hint" role="status"></p>
+        <ol id="arenaPlayerList" class="arena-player-list" aria-label="Danh sách tay đua"></ol>
+        <div class="arena-room-actions"><button id="arenaLeaveBtn" class="arena-button arena-leave" type="button">RỜI PHÒNG</button><button id="arenaReadyBtn" class="arena-button" type="button">SẴN SÀNG</button><button id="arenaStartBtn" class="arena-button arena-primary" type="button">BẮT ĐẦU ĐUA</button><button id="arenaRematchBtn" class="arena-button arena-primary hidden" type="button">ĐUA LẠI</button></div>
+      </div>
+      <p class="arena-footnote">Ga / phanh để giữ thăng bằng · Giữ Nitro cùng ga để bứt tốc.</p>
+    </section>`;
+  document.body.append(overlay);
+  const get = id => overlay.querySelector(`#${id}`);
+  const hud = node('div', 'arena-hud hidden');
+  hud.id = 'arenaHud';
+  hud.innerHTML = '<div class="arena-board"><div class="arena-board-heading"><span>ĐẤU TRƯỜNG</span><strong id="arenaRaceClock"></strong></div><ol id="arenaRaceStandings" class="arena-race-standings" aria-label="Thứ hạng trực tiếp"></ol><span id="arenaRaceTarget" class="arena-race-target">ĐÍCH 300 m</span></div><div id="arenaCountdown" class="arena-countdown hidden" role="status"></div>';
+  (document.getElementById('gameStage') || document.body).append(hud);
+  let room = null;
+  let playerId = null;
+  let priorFocus = null;
+  let copiedTimer = null;
+  let hudKey = '';
+  let opened = false;
+  let inertShell = false;
+
+  const setVisible = (element, visible) => element.classList.toggle('hidden', !visible);
+  const nameValue = () => get('arenaName').value.trim() || 'Tay đua';
+  const close = () => {
+    if (!opened) return;
+    opened = false;
+    overlay.classList.add('hidden');
+    document.body.classList.remove('arena-open');
+    if (inertShell) document.querySelector('.app-shell')?.removeAttribute('inert');
+    inertShell = false;
+    if (priorFocus?.isConnected) priorFocus.focus({ preventScroll: true });
+  };
+  const open = (options = {}) => {
+    if (options.name != null) get('arenaName').value = options.name;
+    if (options.map in mapNames) get('arenaMap').value = options.map;
+    if (options.difficulty) get('arenaDifficulty').value = options.difficulty === 'extreme' ? 'extreme' : 'hard';
+    if (options.code != null) get('arenaCode').value = String(options.code).toUpperCase();
+    if (!opened) priorFocus = document.activeElement;
+    opened = true;
+    overlay.classList.remove('hidden');
+    document.body.classList.add('arena-open');
+    const shell = document.querySelector('.app-shell');
+    if (shell && !shell.hasAttribute('inert')) { shell.setAttribute('inert', ''); inertShell = true; }
+    get('arenaCloseBtn').focus({ preventScroll: true });
+  };
+  const showError = message => {
+    get('arenaError').textContent = String(message || '');
+    setVisible(get('arenaError'), Boolean(message));
+  };
+  const requestClose = () => { if (onClose) onClose(); else close(); };
+  get('arenaCloseBtn').addEventListener('click', requestClose);
+  overlay.addEventListener('click', event => { if (event.target === overlay) requestClose(); });
+  overlay.addEventListener('keydown', event => {
+    // Keep garage and driving shortcuts from firing while entering a name or room code.
+    event.stopPropagation();
+    if (event.key === 'Escape') { event.preventDefault(); requestClose(); return; }
+    if (event.key !== 'Tab') return;
+    const focusable = [...overlay.querySelectorAll('button:not(:disabled),input,select,[tabindex="0"]')].filter(el => el.getClientRects().length);
+    const first = focusable[0], last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || !overlay.contains(document.activeElement))) { event.preventDefault(); last?.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+  });
+  get('arenaCode').addEventListener('input', event => { event.target.value = event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
+  get('arenaCreateBtn').addEventListener('click', () => { showError(''); onCreate?.({ name: nameValue(), map: get('arenaMap').value, difficulty: get('arenaDifficulty').value }); });
+  const join = () => {
+    const code = get('arenaCode').value.trim().toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(code)) { showError('Nhập mã phòng gồm 6 chữ hoặc số.'); get('arenaCode').focus(); return; }
+    showError(''); onJoin?.({ name: nameValue(), code });
+  };
+  get('arenaJoinBtn').addEventListener('click', join);
+  get('arenaCode').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); join(); } });
+  get('arenaReadyBtn').addEventListener('click', () => onReady?.(!room?.players?.find(player => player.id === playerId)?.ready));
+  get('arenaStartBtn').addEventListener('click', () => onStart?.());
+  get('arenaRematchBtn').addEventListener('click', () => onRematch?.());
+  get('arenaLeaveBtn').addEventListener('click', () => onLeave?.());
+  get('arenaCopyBtn').addEventListener('click', async () => {
+    if (!room) return;
+    try {
+      await navigator.clipboard.writeText(room.code);
+      get('arenaCopyBtn').textContent = 'ĐÃ SAO CHÉP!';
+      clearTimeout(copiedTimer);
+      copiedTimer = setTimeout(() => { get('arenaCopyBtn').textContent = 'SAO CHÉP MÃ'; }, 1800);
+    } catch {
+      const selection = window.getSelection(), range = document.createRange();
+      range.selectNodeContents(get('arenaRoomCode')); selection.removeAllRanges(); selection.addRange(range);
+      get('arenaRoomHint').textContent = 'Giữ hoặc bấm Ctrl+C để sao chép mã phòng đã chọn.';
+    }
+  });
+
+  function setRoom(nextRoom, id) {
+    room = nextRoom;
+    playerId = id;
+    showError('');
+    setVisible(get('arenaEntry'), !room);
+    setVisible(get('arenaRoom'), Boolean(room));
+    get('arenaTitle').textContent = room?.status === 'finished' ? 'KẾT QUẢ ĐẤU TRƯỜNG' : 'ĐẤU TRƯỜNG';
+    if (!room) { hud.classList.add('hidden'); return; }
+    const players = room.players || [];
+    const host = room.hostId === id;
+    const self = players.find(player => player.id === id);
+    const lobby = room.status === 'lobby';
+    const finished = room.status === 'finished';
+    get('arenaRoomCode').textContent = room.code;
+    get('arenaTrack').textContent = `${mapNames[room.map] || 'Đồi gãy'} · ${room.difficulty === 'extreme' ? 'Cực hạn' : 'Thử thách'} · ${room.distance || 300} m`;
+    const connected = players.filter(player => player.connected !== false);
+    const ready = connected.filter(player => player.ready);
+    const canStart = lobby && connected.length >= 2 && connected.every(player => player.ready) && players.every(player => player.connected !== false);
+    get('arenaRoomHint').textContent = finished ? (host ? 'Trận đua đã kết thúc. Đua lại để trở về phòng chờ.' : 'Trận đua đã kết thúc. Chờ chủ phòng mở trận tiếp theo.') : lobby ? (connected.length < 2 ? 'Gửi mã phòng cho một người bạn. Cần ít nhất 2 người để xuất phát.' : `${ready.length}/${connected.length} tay đua sẵn sàng. ${host ? 'Bắt đầu khi cả phòng đã sẵn sàng.' : 'Chủ phòng sẽ bắt đầu khi cả phòng sẵn sàng.'}`) : room.status === 'countdown' ? 'Chuẩn bị xuất phát!' : 'Cuộc đua đang diễn ra.';
+    const entries = finished && room.standings?.length ? room.standings : players;
+    get('arenaPlayerList').replaceChildren(...entries.map((player, index) => {
+      const row = node('li', `arena-player${player.id === id ? ' is-you' : ''}`);
+      const badge = node('span', 'arena-player-rank', finished ? String(player.rank || index + 1).padStart(2, '0') : String(index + 1).padStart(2, '0'));
+      const identity = node('div', 'arena-player-identity');
+      identity.append(node('strong', '', `${player.name || 'Tay đua'}${player.id === id ? ' (bạn)' : ''}`), node('small', '', player.id === room.hostId ? 'CHỦ PHÒNG' : 'TAY ĐUA'));
+      const state = node('span', 'arena-player-status');
+      if (finished) state.textContent = player.status === 'finished' && Number.isFinite(player.finishTime) ? `${player.finishTime.toFixed(2)} giây` : `${distanceText(player.distance)} · ${statusNames[player.status] || 'Dừng cuộc đua'}`;
+      else { state.textContent = player.connected === false ? 'Đang kết nối lại…' : player.ready ? 'SẴN SÀNG' : 'ĐANG CHỜ'; state.classList.toggle('is-ready', player.connected !== false && player.ready); }
+      row.append(badge, identity, state); return row;
+    }));
+    setVisible(get('arenaReadyBtn'), lobby);
+    get('arenaReadyBtn').textContent = self?.ready ? 'HỦY SẴN SÀNG' : 'SẴN SÀNG';
+    get('arenaReadyBtn').setAttribute('aria-pressed', String(Boolean(self?.ready)));
+    setVisible(get('arenaStartBtn'), lobby && host);
+    get('arenaStartBtn').disabled = !canStart;
+    setVisible(get('arenaRematchBtn'), finished && host);
+    updateRace(room, id);
+  }
+
+  function updateRace(race, id = playerId) {
+    const active = race && ['countdown', 'racing'].includes(race.status);
+    hud.classList.toggle('hidden', !active);
+    if (!active) return;
+    const countdown = race.status === 'countdown';
+    const countdownElement = hud.querySelector('#arenaCountdown');
+    countdownElement.classList.toggle('hidden', !countdown);
+    if (countdown) countdownElement.textContent = String(Math.max(1, Math.ceil((race.startAt - race.serverTime) / 1000)));
+    const remaining = Number.isFinite(race.remaining) ? race.remaining : Math.max(0, (race.duration || 90) - ((race.serverTime - race.startAt) / 1000));
+    hud.querySelector('#arenaRaceClock').textContent = countdown ? 'XUẤT PHÁT' : `${Math.ceil(remaining)}s`;
+    hud.querySelector('#arenaRaceTarget').textContent = `ĐÍCH ${race.distance || 300} m · ${race.code || ''}`;
+    const standings = race.standings?.length ? race.standings : [...(race.players || [])].sort((a, b) => (b.distance || 0) - (a.distance || 0));
+    const nextKey = JSON.stringify(standings.map(player => [player.id, player.name, Math.floor(player.distance || 0), player.status, player.connected, player.rank]));
+    if (nextKey === hudKey) return;
+    hudKey = nextKey;
+    hud.querySelector('#arenaRaceStandings').replaceChildren(...standings.map((player, index) => {
+      const row = node('li', `arena-race-row${player.id === id ? ' is-you' : ''}`);
+      row.append(node('b', '', String(player.rank || index + 1)), node('span', 'arena-race-name', `${player.name || 'Tay đua'}${player.id === id ? ' •' : ''}`), node('strong', '', player.status === 'finished' ? 'ĐÍCH' : player.connected === false ? '…' : distanceText(player.distance)));
+      return row;
+    }));
+  }
+
+  return {
+    open, close, setRoom, updateRace, showError,
+    connection(text) { get('arenaConnection').textContent = String(text || ''); },
+    get isOpen() { return opened; },
+    destroy() { close(); clearTimeout(copiedTimer); overlay.remove(); hud.remove(); },
+  };
+}

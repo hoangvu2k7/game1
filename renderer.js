@@ -276,7 +276,7 @@ export class GameRenderer {
     if (this.pendingQuality) { this._applyQuality(this.pendingQuality); this.pendingQuality = null; }
     if (!this.width || !this.height) return;
     const renderStarted = performance.now();
-    const { state, map = 'meadow', vehicle = 'jeep', mode = 'home', time = 0, dt = 1 / 60, displayDt = dt, pickups = [], gas = false } = options;
+    const { state, map = 'meadow', vehicle = 'jeep', mode = 'home', time = 0, dt = 1 / 60, displayDt = dt, pickups = [], gas = false, opponents = [] } = options;
     const c = this.ctx, w = this.width, h = this.height;
     const home = mode === 'home';
     const effectDt = mode === 'playing' || mode === 'ending' || home ? clamp(dt, 0, 0.05) : 0;
@@ -348,6 +348,18 @@ export class GameRenderer {
     else this.drawHomeCoins(car, time, map);
     this.drawShadows(car, map);
     this.drawVehicle(car, vehicle, time);
+    if (!home && opponents.length) {
+      const ownStyle = this.style;
+      for (const opponent of opponents) {
+        if (!opponent?.state || !Number.isFinite(opponent.state.x)) continue;
+        this.style = opponent.style || { paint: '#65b9d2' };
+        c.save(); c.globalAlpha = opponent.status === 'crashed' ? 0.42 : 0.78;
+        this.drawShadows(opponent.state, map);
+        this.drawVehicle(opponent.state, 'jeep', time);
+        c.restore();
+      }
+      this.style = ownStyle;
+    }
     this.drawParticles(effectDt);
     if (home) this.drawHomeForeground(map, time);
     // A soft edge vignette keeps the scene legible without flattening the artwork.

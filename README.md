@@ -6,7 +6,27 @@ Giao diện gara tối toàn màn hình: vuốt/chạm nút mũi tên để xem 
 
 ## Chạy game
 
-Cần Node.js 18 trở lên, không cần cài thư viện. Chạy `npm start`, mở http://localhost:3000. Trên điện thoại, xoay ngang; chế độ dọc hiện hướng dẫn và tạm dừng cuộc đua.
+Cần Node.js 22 trở lên. Chạy `npm ci` để cài thư viện WebSocket, sau đó `npm start`, mở http://localhost:3000. Trên điện thoại, xoay ngang; chế độ dọc hiện hướng dẫn. Khi chơi một mình, xoay dọc sẽ tạm dừng cuộc đua.
+
+## Đấu trường với bạn bè
+
+Mở **ĐẤU TRƯỜNG**, nhập tên và tạo phòng hoặc nhập mã phòng của bạn bè. Một phòng có 2–4 người; chủ phòng chọn địa hình và độ khó khi tạo. Mọi người bấm **SẴN SÀNG**, chủ phòng bấm bắt đầu để cùng xuất phát sau đếm ngược. Có thể sao chép mã phòng để gửi cho bạn bè; không cần tài khoản.
+
+Mọi tay đua dùng cùng Jeep cấp gốc, có Nitro Kit và xăng không giới hạn. Đối thủ xuất hiện trên cùng đường đua dưới dạng xe không va chạm. Máy chủ tính chuyển động và thứ hạng: người về đích 300 m được xếp theo thời gian, người chưa về đích xếp theo quãng đường. Ván kết thúc khi mọi người đã dừng/về đích hoặc hết 90 giây; chủ phòng có thể mở ván mới. Đấu trường không cộng xu hoặc ghi kỷ lục chơi một mình.
+
+Cần mở game qua cùng địa chỉ máy chủ Node, ví dụ URL Render bên dưới. Phòng được giữ trong bộ nhớ của một máy chủ, không dùng cơ sở dữ liệu. Khi mất mạng ngắn, trình duyệt tự thử nối lại trong thời gian giữ chỗ 15 giây nếu máy chủ vẫn hoạt động; ván đua vẫn tiếp tục. Phòng sẽ mất khi máy chủ khởi động lại hoặc triển khai bản mới.
+
+## Chạy trên Render miễn phí
+
+Repo có sẵn `render.yaml` để tạo một **Web Service** Node trên gói **Free**. Cấu hình này phục vụ cả web và WebSocket qua cùng URL HTTPS, không cần dịch vụ trả phí hay cơ sở dữ liệu. Chưa có thao tác triển khai nào được thực hiện từ mã nguồn này.
+
+1. Đẩy mã nguồn và `package-lock.json` lên repo GitHub của bạn.
+2. Trong Render, chọn **New → Blueprint**, kết nối repo, chọn nhánh chứa mã và áp dụng `render.yaml`. Kiểm tra dịch vụ sử dụng gói **Free** trước khi tạo.
+3. Chờ triển khai xong rồi mở URL `https://<tên-dịch-vụ>.onrender.com`. Gửi cùng URL hoặc liên kết phòng cho bạn bè.
+
+Nếu tạo thủ công bằng **New → Web Service**, chọn Node, gói Free, **Build Command** `npm ci`, **Start Command** `npm start`, **Health Check Path** `/healthz` và biến môi trường `NODE_VERSION=22`. Máy chủ tự đọc `PORT` do Render cấp và lắng nghe trên `0.0.0.0`; không đặt cổng cố định. Chỉ chạy một instance để người chơi cùng thấy các phòng trong bộ nhớ.
+
+Render Free thường ngủ sau khoảng 15 phút không có lưu lượng; lần mở lại có thể mất khoảng một phút hoặc hơn. Hãy chờ game tải xong trước khi tạo phòng. Phòng cũ mất khi dịch vụ ngủ hoặc khởi động lại. Gói miễn phí phù hợp nhóm bạn nhỏ; giới hạn của Render vẫn áp dụng.
 
 ## Chơi trên GitHub Pages
 
@@ -14,13 +34,14 @@ Cần Node.js 18 trở lên, không cần cài thư viện. Chạy `npm start`, 
 
 Trong **Settings → Pages → Build and deployment → Source**, chọn **GitHub Actions**. Workflow `.github/workflows/deploy-pages.yml` tự kiểm tra JavaScript, chạy kiểm thử, tạo `dist/` và phát hành game sau mỗi lần cập nhật nhánh `main`. Có thể chạy lại từ **Actions → Build and deploy Hill Rush → Run workflow**.
 
-GitHub Pages phục vụ bản web tĩnh, không chạy `server.cjs`. Game hoạt động ở đường dẫn `/game1/`; xu và tiến trình lưu riêng trên trình duyệt của mỗi người chơi.
+GitHub Pages phục vụ bản web tĩnh, không chạy `server.cjs`, nên chỉ chơi một mình. Để đấu trường hoạt động, dùng URL Render thay cho GitHub Pages. Game tĩnh hoạt động ở đường dẫn `/game1/`; xu và tiến trình lưu riêng trên trình duyệt của mỗi người chơi.
 
 ## Điều khiển
 
 - → / D / W: ga, ngẩng đầu xe khi bay.
 - ← / A / S: phanh/lùi, hạ đầu xe khi bay.
 - N / Shift trái: giữ cùng ga để dùng nitro sau khi lắp Nitro Kit. Bình tự hồi khi nhả.
+- Nút Nitro cảm ứng nằm ngay phía trên nút PHANH bên trái; nút GA nằm bên phải. Trong đấu trường, mọi xe có sẵn Nitro Kit.
 - Space / Esc: tạm dừng hoặc tiếp tục. R: chơi lại. Enter: bắt đầu.
 - Cảm ứng hỗ trợ giữ nhiều nút đồng thời. Đồng hồ hiển thị km/h, số mô phỏng và thang tốc độ thích ứng với xe.
 
@@ -56,16 +77,18 @@ Tiến trình cũ tự chuyển: giữ xu, xe, cấp nâng; kỷ lục cũ giữ
 
 ## Kiểm tra và đóng gói
 
-- `npm test`: kiểm thử vật lý, độ khó, phụ tùng và chuyển đổi dữ liệu.
+- `npm test`: kiểm thử vật lý, độ khó, phụ tùng, chuyển đổi dữ liệu và giao thức đấu trường.
 - `npm run check`: kiểm tra cú pháp JavaScript.
 - `npm run build`: tạo bộ web tĩnh trong dist/.
 - `npm run build:android`: tạo bộ web và chép vào tài nguyên Android.
 
-Xem [ANDROID.md](ANDROID.md) để mở dự án Android Studio và xuất APK. Android khóa ngang hai chiều, toàn màn hình và dùng tài nguyên offline. Máy hiện chưa có JDK/Android SDK/Gradle nên chưa biên dịch APK hoặc kiểm thử thiết bị Android thật. Web đã được kiểm tra trong trình duyệt.
+Xem [ANDROID.md](ANDROID.md) để mở dự án Android Studio và xuất APK. Android khóa ngang hai chiều, toàn màn hình và dùng tài nguyên offline. `build:android` cũng chép giao diện đấu trường, nhưng bản APK mặc định chơi một mình bằng tài nguyên nội bộ; để đua online, mở bản web HTTP/HTTPS trên máy chủ Node/Render. Máy hiện chưa có JDK/Android SDK/Gradle nên chưa biên dịch APK hoặc kiểm thử thiết bị Android thật. Web đã được kiểm tra trong trình duyệt.
 
 ## Cấu trúc
 
 - main.js: cuộc đua, điều khiển và điều hướng.
+- arena-client.js, arena-ui.js, arena.css: kết nối đấu trường, phòng chờ và bảng xếp hạng.
+- server.cjs, arena-server.cjs, render.yaml: máy chủ web, mô phỏng đấu trường qua WebSocket và cấu hình Render Free.
 - catalog.js, shop.js: danh mục, dữ liệu lưu và giao dịch.
 - physics.js: đường đua, giảm xóc và chuyển động.
 - renderer.js, vehicle-art.js: phong cảnh, xe, sơn/mâm/tem.

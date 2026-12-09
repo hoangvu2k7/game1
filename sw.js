@@ -1,5 +1,5 @@
-const CACHE = 'hill-rush-detailed-vehicles-v6';
-const SHELL = ['./', './index.html', './styles.css', './shop.css', './main.js', './lobby-art.js', './driver-art.js', './jeep-art.js', './wheel-art.js', './physics.js', './renderer.js', './vehicle-art.js', './audio.js', './catalog.js', './shop.js', './app-platform.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
+const CACHE = 'hill-rush-arena-v7';
+const SHELL = ['./', './index.html', './styles.css', './shop.css', './arena.css', './main.js', './arena-client.js', './arena-ui.js', './lobby-art.js', './driver-art.js', './jeep-art.js', './wheel-art.js', './physics.js', './renderer.js', './vehicle-art.js', './audio.js', './catalog.js', './shop.js', './app-platform.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)));
   // An updated worker waits until existing game windows close to avoid mixing versions.
@@ -8,7 +8,10 @@ self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('hill-rush-') && key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET' || new URL(event.request.url).origin !== location.origin) return;
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'GET' || url.origin !== location.origin) return;
+  // Arena connections and health probes always reach the live server.
+  if (url.pathname === '/arena' || url.pathname === '/healthz') return;
   // Shell assets are a single version: never overwrite active cached scripts
   // with a partially deployed release. Bump CACHE when shipping new assets.
   event.respondWith(caches.match(event.request).then(cached => {

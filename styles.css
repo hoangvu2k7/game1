@@ -11,3 +11,10 @@
 
 .modal-open .game-stage:after{content:"";position:absolute;inset:0;z-index:12;background:#101b28b3;pointer-events:none}.modal-open :is(.game-hud,.race-actions,.speedometer,.terrain-caption){visibility:hidden}
 @media(orientation:landscape) and (max-height:350px){.modal{top:calc(var(--u)*6.5);bottom:calc(var(--u)*11.5)}.maps-panel .modal-intro{display:none}.maps-panel .difficulty-note{font-size:5px;margin-bottom:4px}.maps-panel .modal-heading .eyebrow{display:none}.maps-panel .map-settings{justify-content:flex-end;margin:3px 0}.maps-panel .modal-note{font-size:6px;margin-top:4px}.maps-panel .map-card .card-kicker{display:none}.maps-panel .map-card .card-action{min-height:22px;font-size:6px;padding:3px}.maps-panel .map-card p{margin-top:3px!important;font-size:6px}.settings-panel .settings-help small{display:none}}
+
+/* Nitro belongs to the left thumb, just above the brake pedal. */
+.boost-button{right:auto;left:max(26px,env(safe-area-inset-left));bottom:max(130px,calc(env(safe-area-inset-bottom) + 107px));min-width:100px;min-height:60px}
+.arena-entry-button{color:#c4e878}.arena-entry-button small{color:#c4e878}
+.arena-race .coin-stat{display:none}
+@media(orientation:landscape) and (max-height:600px){.boost-button{right:auto;left:max(17px,env(safe-area-inset-left));bottom:max(91px,calc(env(safe-area-inset-bottom) + 77px));min-width:84px;min-height:51px}}
+@media(orientation:landscape) and (max-width:700px){.boost-button{right:auto;left:max(17px,env(safe-area-inset-left))}}

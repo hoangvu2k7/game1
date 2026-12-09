@@ -5,6 +5,8 @@ import { GameAudio } from './audio.js';
 import { vehicles, maps, bestKey, normalizeSave } from './catalog.js';
 import { createShop } from './shop.js';
 import { initPlatform, requestLandscape } from './app-platform.js';
+import { ArenaClient } from './arena-client.js';
+import { createArenaUI } from './arena-ui.js';
 
 const elements = Object.create(null);
 const $ = id => elements[id] || (elements[id] = document.getElementById(id));
@@ -49,6 +51,14 @@ let hudTimer = 0;
 let lastSceneMode = '';
 let lastSceneWidth = 0;
 let lastSceneHeight = 0;
+let arenaState = null;
+let arenaPlayers = [];
+let arenaInputTimer = 0;
+let arenaUiTimer = 0;
+let arenaActionPending = false;
+const arenaColors = ['#ec7249', '#65b9d2', '#b6d65c', '#c58dc9'];
+const isArena = () => Boolean(run?.arena);
+const raceState = () => isArena() && arenaState ? arenaState : physics.state;
 const keys = new Set();
 const pointers = { gas: new Set(), brake: new Set(), boost: new Set() };
 const input = { gas: 0, brake: 0, boost: 0 };
@@ -62,6 +72,95 @@ const shop = createShop(save, {
   onNotice: message => modal ? modalNotice(message) : toast(message),
   onSound: () => audio.click(),
 });
+const arena = new ArenaClient(handleArenaEvent);
+const arenaUI = createArenaUI({
+  onCreate: values => arenaRequest('create', values),
+  onJoin: values => arenaRequest('join', values),
+  onReady: ready => arena.send('ready', { ready }),
+  onStart: () => { requestLandscape(); arena.send('start'); },
+  onRematch: () => arena.send('rematch'),
+  onLeave: home,
+  onClose: home,
+});
+
+async function openArena() {
+  if (modal) closeModal(false);
+  if (mode !== 'home') home();
+  arenaUI.setRoom(arena.room, arena.id);
+  let name = 'Tay đua';
+  try { name = localStorage.getItem('hillrush-arena-name') || name; } catch { /* Optional preference. */ }
+  arenaUI.open({ name, map: save.map, difficulty: save.difficulty, code: new URL(location.href).searchParams.get('arena') || '' });
+  try { await arena.connect(); } catch (error) { if (arenaUI.isOpen) arenaUI.showError(error.message); }
+}
+
+async function arenaRequest(type, values) {
+  if (arenaActionPending || arena.room) return;
+  arenaActionPending = true;
+  try {
+    arenaUI.showError('');
+    try { localStorage.setItem('hillrush-arena-name', values.name); } catch { /* Optional preference. */ }
+    await arena.connect();
+    if (arenaUI.isOpen) arena.send(type, values);
+  } catch (error) { if (arenaUI.isOpen) arenaUI.showError(error.message); }
+  finally { arenaActionPending = false; }
+}
+
+function prepareArena(room) {
+  recordBest(); persist(); clearInput();
+  physics.reset({ map: room.map, difficulty: room.difficulty, vehicle: 'jeep', upgrades: Object.fromEntries(Object.keys(save.upgrades.jeep).map(key => [key, 0])), parts: { tires: 'allterrain', suspension: 'stock', engine: 'stock', gearbox: 'balanced', boost: 'nitro' } });
+  arenaState = physics.state; arenaPlayers = [];
+  run = { arena: true, map: room.map, difficulty: room.difficulty, vehicle: 'jeep',
+    parts: { ...physics.config.parts }, upgrades: {}, style: { paint: arenaColors[room.players.findIndex(player => player.id === arena.id)] || arenaColors[0] },
+    fuel: 100, nitro: 100, coins: 0, pickups: [], distance: 0, peakSpeed: 0 };
+  mode = 'arena'; accumulator = 0; arenaInputTimer = 0; arenaUiTimer = 0;
+  renderer.reset(); arenaUI.close();
+  audio.setEnabled(save.sound); if (save.sound) audio.unlock();
+  $('gameStage').dataset.map = room.map;
+  $('gameStage').classList.toggle('lunar', room.map === 'moon' || room.map === 'volcano');
+  updateMode(); updateHUD();
+}
+
+function handleArenaEvent(event) {
+  if (event.type === 'connection') {
+    arenaUI.connection(event.message);
+    if (!event.connected) clearInput();
+    if (isArena()) {
+      updateMode();
+      if (!event.connected) toast(event.message, 5000);
+      else { clearTimeout(toastTimeout); show($('toast'), false); }
+    }
+  } else if (event.type === 'error') {
+    arenaUI.showError(event.message);
+    if (!arenaUI.isOpen) toast(event.message);
+  } else if (event.type === 'lost') {
+    if (isArena()) { mode = 'home'; run = null; arenaState = null; arenaPlayers = []; audio.stop(); physics.reset(physicsOptions()); renderer.reset(); updateProfile(); updateMode(); }
+    arenaUI.setRoom(null, arena.id); arenaUI.open(); arenaUI.showError(event.message);
+  } else if (event.type === 'room') {
+    const room = event.room;
+    if (!room) {
+      if (isArena()) { mode = 'home'; run = null; arenaState = null; arenaPlayers = []; audio.stop(); physics.reset(physicsOptions()); renderer.reset(); updateProfile(); updateMode(); }
+      arenaUI.setRoom(null, arena.id);
+      return;
+    }
+    if (room.status === 'lobby') {
+      if (isArena()) { mode = 'home'; run = null; arenaState = null; arenaPlayers = []; audio.stop(); physics.reset(physicsOptions()); renderer.reset(); updateProfile(); updateMode(); }
+      arenaUI.setRoom(room, arena.id); arenaUI.open();
+    } else {
+      if (!isArena()) prepareArena(room);
+      arenaUI.setRoom(room, arena.id);
+      if (room.status === 'finished') { clearInput(); audio.stop(); arenaUI.open(); }
+      else arenaUI.close();
+      updateMode();
+    }
+  } else if (event.type === 'snapshot' && isArena()) {
+    const self = event.snapshot.players.find(player => player.id === arena.id);
+    if (self) { run.fuel = self.fuel; run.nitro = self.nitro; run.distance = self.distance; }
+    if (event.snapshot.status === 'finished' && !arenaUI.isOpen) {
+      clearInput(); audio.stop(); arenaUI.setRoom(arena.room, arena.id); arenaUI.open();
+    }
+    updateMode();
+  }
+}
 
 function toast(text, duration = 2600) {
   clearTimeout(toastTimeout);
@@ -92,15 +191,21 @@ function updateProfile() {
 
 function updateMode() {
   const active = mode !== 'home';
+  const arenaRace = isArena();
+  const arenaDriving = arenaRace && arena.connected && arena.room?.status === 'racing' && arena.room.players.find(player => player.id === arena.id)?.status === 'racing';
   show($('homeOverlay'), mode === 'home');
-  show($('gameHud'), active);
-  show($('pauseBtn'), mode === 'playing');
-  show($('driveControls'), mode === 'playing');
+  show($('gameHud'), active && !arenaRace);
+  show($('pauseBtn'), mode === 'playing' && !arenaRace);
+  show($('driveControls'), mode === 'playing' || arenaDriving);
   show($('raceActions'), active);
-  show($('speedometer'), active);
-  show($('boostBtn'), mode === 'playing' && run?.parts.boost === 'nitro');
+  show($('speedometer'), active && !arenaRace);
+  show($('boostBtn'), (mode === 'playing' || arenaDriving) && run?.parts.boost === 'nitro');
+  show($('arenaExitBtn'), arenaRace);
+  show($('raceGarageBtn'), !arenaRace);
+  show($('raceMapsBtn'), !arenaRace);
+  document.body.classList.toggle('arena-race', arenaRace);
   $('pauseBtn').disabled = mode === 'ending' || mode === 'result';
-  show($('pauseOverlay'), mode === 'paused' && !modal);
+  show($('pauseOverlay'), mode === 'paused' && !modal && !arenaRace);
   show($('resultOverlay'), mode === 'result' && !modal);
   $('gameStage').classList.toggle('is-playing', active);
   $('gameStage').classList.toggle('is-home', !active);
@@ -190,13 +295,15 @@ function readInput() {
 }
 
 function recordBest() {
-  if (!run) return;
+  if (!run || isArena()) return;
   const distance = Math.floor(mode === 'ending' || mode === 'result' ? run.distance : physics.state.distance);
   const key = bestKey(run.map, run.difficulty);
   if (distance > (save.bests[key] || 0)) save.bests[key] = distance;
 }
 
 function home() {
+  arena.leave(); arenaUI.close(); arenaUI.setRoom(null, null);
+  arenaState = null; arenaPlayers = [];
   recordBest(); persist(); mode = 'home'; run = null;
   clearTimeout(toastTimeout); show($('toast'), false);
   clearInput(); renderer.reset(); audio.stop();
@@ -205,6 +312,7 @@ function home() {
 }
 
 function start() {
+  if (isArena() || arenaUI.isOpen) return;
   if (window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches) return;
   if (mode === 'home' && !modal) {
     if (lobbyView === 'vehicles' && save.vehicle !== vehicles[vehicleIndex].id && !shop.selectVehicle(vehicles[vehicleIndex].id)) return;
@@ -350,7 +458,7 @@ function step(dt) {
 
 function updateHUD() {
   if (!run) return;
-  const s = physics.state;
+  const s = raceState();
   const distanceCovered = mode === 'ending' || mode === 'result' ? run.distance : s.distance;
   $('distanceValue').textContent = format(distanceCovered);
   $('runCoins').textContent = format(run.coins);
@@ -366,6 +474,11 @@ function updateHUD() {
   $('gearValue').textContent = s.vx < -0.4 ? 'R' : speed < 1 ? 'N' : `${Math.min(run.parts.gearbox === 'long' ? 6 : 5, 1 + Math.floor(speed / 24))}`;
   $('boostFill').style.width = `${run.nitro}%`;
   $('boostBtn').classList.toggle('depleted', run.nitro < 2);
+  if (isArena()) {
+    const player = arena.room?.players.find(candidate => candidate.id === arena.id);
+    $('terrainLabel').textContent = `${maps.find(m => m.id === run.map).name.toLocaleUpperCase('vi-VN')} · ${player?.status === 'crashed' ? 'LẬT XE · ĐANG XEM KẾT QUẢ TRỰC TIẾP' : 'ĐÍCH 300 m · XE ĐỐI THỦ KHÔNG VA CHẠM'}`;
+    return;
+  }
   $('bestDistance').textContent = format(Math.max(save.bests[bestKey(run.map, run.difficulty)] || 0, distanceCovered));
   const next = run.pickups.find(p => p.type === 'fuel' && !p.collected && p.x > s.x - 1.5);
   const distance = Math.max(0, Math.round((next?.x ?? run.nextFuel) - s.x));
@@ -375,7 +488,24 @@ function updateHUD() {
 function frame(timestamp) {
   const dt = lastTime ? clamp((timestamp - lastTime) / 1000, 0, 0.05) : 1 / 60;
   lastTime = timestamp;
-  if (mode === 'home' || mode === 'playing' || mode === 'ending') renderTime += dt;
+  if (mode === 'home' || mode === 'playing' || mode === 'ending' || mode === 'arena') renderTime += dt;
+  if (isArena()) {
+    arenaPlayers = arena.sample();
+    const self = arenaPlayers.find(player => player.id === arena.id);
+    if (self) { arenaState = self.state; run.fuel = self.fuel; run.nitro = self.nitro; run.distance = self.distance; run.peakSpeed = Math.max(run.peakSpeed, Math.abs(self.state.vx) * 3.6); }
+    arenaInputTimer += dt; arenaUiTimer += dt;
+    if (arenaInputTimer >= 0.05) {
+      arenaInputTimer = 0;
+      const driving = arena.room?.status === 'racing' && !arenaUI.isOpen && !document.hidden;
+      arena.send('input', { gas: driving ? input.gas : 0, brake: driving ? input.brake : 0, boost: driving ? input.boost : 0 });
+    }
+    if (arenaUiTimer >= 0.1) {
+      arenaUiTimer = 0;
+      const latest = arena.snapshots.at(-1);
+      if (arena.room) arenaUI.updateRace({ ...arena.room, serverTime: latest ? latest.serverTime + performance.now() - latest.receivedAt : arena.room.serverTime }, arena.id);
+      updateHUD();
+    }
+  }
   if (mode === 'playing') {
     accumulator += dt;
     while (accumulator >= 1 / 120 && mode === 'playing') { step(1 / 120); accumulator -= 1 / 120; }
@@ -384,17 +514,17 @@ function frame(timestamp) {
     if (run.endTime > 1.05) showResult();
   }
   // Schedule continuous audio once per display frame, not per physics substep.
-  if (mode === 'playing') {
-    const s = physics.state;
+  if (mode === 'playing' || mode === 'arena') {
+    const s = raceState();
     audio.update({ speed: s.speed, gas: input.gas && run.fuel > 0, onGround: s.onGround,
       airHeight: s.airHeight, load: ((s.wheels[0].load || 0) + (s.wheels[1].load || 0)) * 0.5,
-      map: run.map, paused: false });
+      map: run.map, paused: mode === 'arena' && (arena.room?.status !== 'racing' || !arena.connected || arenaUI.isOpen || s.crashed) });
   }
   if (mode === 'playing' || mode === 'ending') {
     hudTimer += dt;
     if (hudTimer > (renderer.quality === 'low' ? 0.12 : 0.075) && run) { hudTimer = 0; updateHUD(); }
   }
-  const animated = !modal && (mode === 'playing' || mode === 'ending');
+  const animated = !modal && !arenaUI.isOpen && (mode === 'playing' || mode === 'ending' || mode === 'arena');
   const resized = renderer.width !== lastSceneWidth || renderer.height !== lastSceneHeight;
   renderAccumulator = animated ? Math.min(0.12, renderAccumulator + dt) : 0;
   const targetFps = mode === 'home' ? (renderer.quality === 'low' ? 20 : 30)
@@ -406,7 +536,10 @@ function frame(timestamp) {
       // Consume near-exact intervals too; a floating-point remainder just below
       // one interval would otherwise render again on the following callback.
       renderAccumulator = Math.max(0, renderAccumulator - Math.floor((renderAccumulator + 1e-9) * targetFps) / targetFps);
-      renderer.render({ state: physics.state, mode, map: run?.map || save.map, difficulty: run?.difficulty || save.difficulty, vehicle: run?.vehicle || save.vehicle, style: run?.style || save.styles[save.vehicle], parts: run?.parts || save.parts[save.vehicle], boost: !!physics.state.boosting, pickups: run?.pickups || [], time: renderTime, dt: renderDt, displayDt: dt, gas: !!input.gas });
+      renderer.render({ state: raceState(), mode: mode === 'arena' ? 'playing' : mode, map: run?.map || save.map, difficulty: run?.difficulty || save.difficulty, vehicle: run?.vehicle || save.vehicle, style: run?.style || save.styles[save.vehicle], parts: run?.parts || save.parts[save.vehicle], boost: !!raceState().boosting, pickups: run?.pickups || [], time: renderTime, dt: renderDt, displayDt: dt, gas: !!input.gas,
+        opponents: isArena() ? arenaPlayers.filter(player => player.id !== arena.id).map(player => ({ ...player, style: { paint: arenaColors[arena.room.players.findIndex(candidate => candidate.id === player.id)] || arenaColors[1] } })) : [],
+        finishDistance: isArena() ? (arena.room?.distance || 300) : null,
+        playerLabel: isArena() ? arena.room?.players.find(player => player.id === arena.id)?.name : null });
     }
     lastSceneMode = mode; lastSceneWidth = renderer.width; lastSceneHeight = renderer.height;
   }
@@ -474,7 +607,7 @@ $('mapGrid').addEventListener('click', event => {
 });
 
 for (const [id, action] of [
-  ['startBtn', start], ['retryBtn', start], ['restartBtn', start], ['pauseBtn', pause], ['resumeBtn', resume],
+  ['startBtn', start], ['retryBtn', start], ['restartBtn', start], ['pauseBtn', pause], ['resumeBtn', resume], ['arenaBtn', openArena], ['arenaExitBtn', home],
   ['openGarageBtn', () => openModal('garage')], ['resultGarageBtn', () => openModal('garage')],
   ['raceGarageBtn', () => openModal('garage')], ['raceMapsBtn', () => openModal('maps')], ['homeBtn', home],
   ['openMapsBtn', () => openModal('maps')], ['closeGarageBtn', () => closeModal()], ['closeMapsBtn', () => closeModal()],
@@ -543,7 +676,7 @@ document.addEventListener('fullscreenchange', () => {
 for (const [id, control] of [['gasBtn', 'gas'], ['brakeBtn', 'brake'], ['boostBtn', 'boost']]) {
   const button = $(id);
   button.addEventListener('pointerdown', event => {
-    event.preventDefault(); if (mode !== 'playing') return;
+    event.preventDefault(); if (mode !== 'playing' && !isArena()) return;
     button.setPointerCapture(event.pointerId); pointers[control].add(event.pointerId); readInput();
     if (save.sound) audio.unlock();
   });
@@ -566,7 +699,7 @@ document.addEventListener('keydown', event => {
   }
   if (event.target.closest?.('select, input, textarea')) return;
   if (['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'KeyD', 'KeyA', 'KeyW', 'KeyS', 'KeyN', 'ShiftLeft'].includes(event.code)) {
-    if (mode === 'playing') { event.preventDefault(); keys.add(event.code); readInput(); }
+    if (mode === 'playing' || isArena()) { event.preventDefault(); keys.add(event.code); readInput(); }
   }
   if (event.repeat) return;
   const interactive = event.target.closest?.('button, a, input, select, textarea');
