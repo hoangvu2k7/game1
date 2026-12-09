@@ -8,6 +8,14 @@ Giao diện gara tối toàn màn hình: vuốt/chạm nút mũi tên để xem 
 
 Cần Node.js 18 trở lên, không cần cài thư viện. Chạy `npm start`, mở http://localhost:3000. Trên điện thoại, xoay ngang; chế độ dọc hiện hướng dẫn và tạm dừng cuộc đua.
 
+## Chơi trên GitHub Pages
+
+Địa chỉ phát hành của repo này: https://hoangvu2k7.github.io/game1/.
+
+Trong **Settings → Pages → Build and deployment → Source**, chọn **GitHub Actions**. Workflow `.github/workflows/deploy-pages.yml` tự kiểm tra JavaScript, chạy kiểm thử, tạo `dist/` và phát hành game sau mỗi lần cập nhật nhánh `main`. Có thể chạy lại từ **Actions → Build and deploy Hill Rush → Run workflow**.
+
+GitHub Pages phục vụ bản web tĩnh, không chạy `server.cjs`. Game hoạt động ở đường dẫn `/game1/`; xu và tiến trình lưu riêng trên trình duyệt của mỗi người chơi.
+
 ## Điều khiển
 
 - → / D / W: ga, ngẩng đầu xe khi bay.

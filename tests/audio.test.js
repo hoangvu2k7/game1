@@ -1,0 +1,159 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { AUDIO_MIX, GameAudio } from '../audio.js';
+
+// A small Web Audio control stub checks routing and silence transitions. Actual
+// perceived loudness still requires a browser render/listening check.
+class AudioParamStub {
+  constructor(value = 0) { this.value = value; this.events = []; }
+  setTargetAtTime(value) { this.value = value; this.events.push(value); }
+  setValueAtTime(value) { this.value = value; this.events.push(value); }
+  linearRampToValueAtTime(value) { this.value = value; this.events.push(value); }
+  exponentialRampToValueAtTime(value) { this.value = value; this.events.push(value); }
+}
+
+class AudioNodeStub {
+  constructor() { this.outputs = []; }
+  connect(destination) { this.outputs.push(destination); }
+  disconnect() { this.outputs = []; }
+  start() {}
+  stop() {}
+}
+
+class AudioContextStub {
+  constructor() {
+    this.currentTime = 1; this.sampleRate = 100; this.state = 'running';
+    this.destination = new AudioNodeStub(); this.sources = []; this.buffers = [];
+  }
+  async suspend() { this.state = 'suspended'; }
+  async resume() { this.state = 'running'; }
+  createGain() { return Object.assign(new AudioNodeStub(), { gain: new AudioParamStub() }); }
+  createBiquadFilter() { return Object.assign(new AudioNodeStub(), { frequency: new AudioParamStub(), Q: new AudioParamStub() }); }
+  createDynamicsCompressor() {
+    const node = new AudioNodeStub();
+    for (const key of ['threshold', 'knee', 'ratio', 'attack', 'release']) node[key] = new AudioParamStub();
+    return node;
+  }
+  createOscillator() {
+    const node = Object.assign(new AudioNodeStub(), { frequency: new AudioParamStub() });
+    this.sources.push(node); return node;
+  }
+  createBufferSource() { const node = new AudioNodeStub(); this.sources.push(node); return node; }
+  createBuffer(channels, samples, sampleRate) {
+    const data = new Float32Array(samples);
+    const buffer = { length: samples, sampleRate, getChannelData: () => data };
+    this.buffers.push(buffer); return buffer;
+  }
+}
+
+async function withAudio(action) {
+  const original = globalThis.AudioContext;
+  globalThis.AudioContext = AudioContextStub;
+  try {
+    const audio = new GameAudio(); audio.enabled = true;
+    assert.equal(await audio.unlock(), true);
+    await action(audio);
+  } finally {
+    if (original === undefined) delete globalThis.AudioContext;
+    else globalThis.AudioContext = original;
+  }
+}
+
+test('driving exhaust has mix priority over pickup chimes and retains peak protection', async () => {
+  await withAudio(audio => {
+    audio.update({ speed: 0, gas: 1 });
+    const engineGain = audio.engine.gain.gain.value;
+    assert.ok(engineGain >= (AUDIO_MIX.coin + AUDIO_MIX.coinOvertone) * 12, 'throttle at a standstill must already dominate even overlapping coin harmonics');
+    assert.ok(audio.engine.filter.frequency.value >= 1000, 'exhaust harmonics must remain audible on small speakers');
+    audio.coin();
+    const samples = audio._coinBuffer.getChannelData(0);
+    const peak = samples.reduce((max, value) => Math.max(max, Math.abs(value)), 0);
+    assert.ok(peak > 0 && peak < engineGain / 12, 'generated pickup audio must keep the requested engine priority');
+    assert.deepEqual(audio.master.outputs, [audio.compressor], 'all sound must pass through the peak protection bus');
+    assert.deepEqual(audio.compressor.outputs, [audio.context.destination]);
+    assert.ok(audio.compressor.threshold.value < 0);
+    assert.ok(audio.compressor.ratio.value >= 4);
+  });
+});
+
+test('coin bursts reuse one short buffer, bound simultaneous sources, and release ended voices', async () => {
+  await withAudio(audio => {
+    const ctx = audio.context, buffersBefore = ctx.buffers.length, sourcesBefore = ctx.sources.length;
+    audio.coin();
+    const buffer = audio._coinBuffer, first = ctx.sources.at(-1);
+    assert.equal(ctx.sources.length, sourcesBefore + 1, 'one PCM source replaces four pickup nodes');
+    audio.coin();
+    assert.equal(ctx.sources.length, sourcesBefore + 1, 'same-frame pickups coalesce');
+    for (let i = 0; i < 20; i++) { ctx.currentTime += AUDIO_MIX.coinInterval + 0.001; audio.coin(); }
+    assert.equal(audio._coinSources.size, AUDIO_MIX.coinVoices, 'even delayed ended callbacks cannot grow active voices forever');
+    assert.equal(ctx.buffers.length, buffersBefore + 1, 'the pickup waveform is built only once');
+    assert.equal(buffer.sampleRate, 22050);
+    assert.ok(buffer.length * 4 < 18000, 'cached mono pickup uses less than 18 KB');
+    first.onended();
+    assert.equal(first.outputs.length, 0);
+    ctx.currentTime += 0.1; audio.coin();
+    assert.equal(audio._coinSources.size, AUDIO_MIX.coinVoices, 'released voices can be reused');
+    assert.equal(ctx.sources.at(-1).buffer, buffer);
+    audio.setEnabled(false);
+    const mutedCount = ctx.sources.length;
+    ctx.currentTime += 1; audio.coin();
+    assert.equal(ctx.sources.length, mutedCount, 'mute cannot allocate pickup voices');
+  });
+});
+
+test('audio automation runs at 30 Hz on a 144 Hz display while pedal changes remain immediate', async () => {
+  await withAudio(audio => {
+    const gain = audio.engine.gain.gain;
+    for (let i = 0; i < 144; i++) {
+      audio.context.currentTime = 1 + i / 144;
+      audio.update({ speed: 12, gas: 1 });
+    }
+    assert.ok(gain.events.length >= 24 && gain.events.length <= 31, 'interpolated audio should submit no more than 30 controls per second');
+    const before = gain.events.length;
+    audio.context.currentTime += 0.001;
+    audio.update({ speed: 12, gas: 0 });
+    assert.equal(gain.events.length, before + 1, 'releasing the pedal bypasses the control rate limit');
+    const lower = gain.value;
+    audio.update({ speed: 12, gas: 1 });
+    assert.ok(gain.value > lower);
+  });
+});
+
+test('muting suspends the audio thread and rapid unmute resumes it after suspension', async () => {
+  await withAudio(async audio => {
+    audio.update({ gas: 1 });
+    audio.setEnabled(false);
+    assert.equal(audio.context.state, 'suspended');
+    audio.setEnabled(true);
+    assert.equal(await audio.unlock(), true);
+    assert.equal(audio.context.state, 'running');
+    audio.update({ gas: 1 });
+    assert.ok(audio.engine.gain.gain.value > 0);
+    assert.equal(audio.context.buffers.length, 1, 'mute/unmute reuses noise and its graph');
+  });
+});
+
+test('pause, stop, and mute silence every continuous layer without rescheduling idle audio', async () => {
+  await withAudio(audio => {
+    const gains = [audio.engine.gain.gain, ...Object.values(audio.ambience).map(layer => layer.gain.gain)];
+    audio.update({ speed: 24, gas: 1 });
+    assert.ok(gains.every(gain => gain.value > 0));
+    const continuousSources = audio.context.sources.length;
+    audio.update({ paused: true });
+    assert.ok(gains.every(gain => gain.value === 0));
+    const eventCounts = gains.map(gain => gain.events.length);
+    for (let i = 0; i < 60; i++) audio.update({ paused: true });
+    assert.deepEqual(gains.map(gain => gain.events.length), eventCounts, 'paused frames should not keep submitting gain automation');
+    audio.update({ speed: 24, gas: 1 });
+    assert.ok(gains.every(gain => gain.value > 0), 'resume restores engine, road, and wind');
+    assert.equal(audio.context.sources.length, continuousSources, 'driving updates reuse existing sources');
+    audio.stop();
+    assert.ok(gains.every(gain => gain.value === 0), 'ending a race mutes all continuous layers');
+    audio.update({ speed: 24, gas: 1 });
+    audio.setEnabled(false);
+    assert.equal(audio.master.gain.value, 0);
+    assert.ok(gains.every(gain => gain.value === 0));
+    audio.update({ speed: 24, gas: 1 });
+    assert.ok(gains.every(gain => gain.value === 0), 'muted driving cannot restart continuous sounds');
+  });
+});

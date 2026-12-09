@@ -1,0 +1,409 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { GamePhysics, terrainHeight, terrainSlope, VEHICLE_TUNING, VEHICLE_HULLS } from '../physics.js';
+
+/** Simulate wall-clock time with the same public API used by the game. */
+function simulate(game, seconds, input = {}, fps = 120) {
+  for (let frame = 0; frame < Math.round(seconds * fps); frame++) {
+    game.update(1 / fps, typeof input === 'function' ? input(game.state) : input);
+  }
+  return game.state;
+}
+
+function assertFiniteState(state, context) {
+  for (const key of ['x', 'y', 'vx', 'vy', 'angle', 'angularVelocity', 'speed', 'distance', 'airtime', 'totalAirtime', 'airHeight', 'landingImpact', 'landingAirTime']) {
+    assert.ok(Number.isFinite(state[key]), `${context}: ${key} must remain finite`);
+  }
+  assert.equal(state.wheels.length, 2, `${context}: both wheels must be renderable`);
+  for (const wheel of state.wheels) {
+    for (const key of ['x', 'y', 'radius', 'angle', 'compression', 'mountX', 'mountY', 'load', 'compressionRatio', 'normalX', 'normalY', 'contactX', 'contactY']) {
+      assert.ok(Number.isFinite(wheel[key]), `${context}: wheel ${key} must remain finite`);
+    }
+    assert.ok(wheel.radius > 0, `${context}: wheel radius must remain positive`);
+    assert.ok(wheel.compression >= 0, `${context}: suspension cannot have negative compression`);
+    assert.ok(wheel.compressionRatio >= 0 && wheel.compressionRatio <= 1, `${context}: visible shock travel must respect its stops`);
+    assert.ok(wheel.load >= 0, `${context}: a tyre cannot pull the road`);
+  }
+  assert.ok(state.suspensions.every(Number.isFinite), `${context}: suspension lengths must remain finite`);
+}
+
+test('an idle vehicle settles without drifting or falling through the road', () => {
+  const game = new GamePhysics();
+  const initial = { x: game.state.x, y: game.state.y };
+  const state = simulate(game, 10);
+  assert.ok(Math.abs(state.x - initial.x) < 0.02, 'idle vehicle should not move sideways');
+  assert.ok(Math.abs(state.y - initial.y) < 0.05, 'resting suspension should support the vehicle');
+  assert.ok(Math.abs(state.angle) < 0.02, 'vehicle should remain upright');
+  assert.ok(state.speed < 0.05, 'idle suspension should settle');
+  assert.equal(state.onGround, true);
+  assert.equal(state.crashed, false);
+  for (const wheel of state.wheels) {
+    assert.ok(Math.abs(wheel.y - wheel.radius - terrainHeight(wheel.x)) < 0.05, 'resting tyre must meet the road');
+  }
+});
+
+test('hard terrain keeps reckless full-throttle runs bounded and consistent at 30, 60, and 120 FPS', () => {
+  const distances = [30, 60, 120].map(fps => {
+    const game = new GamePhysics();
+    while (!game.state.crashed && game.state.time < 30) game.update(1 / fps, { gas: 1 });
+    assert.ok(game.state.distance > 100 && game.state.distance < 320, `${fps} FPS should make progress without tunnelling or freezing`);
+    return game.state.distance;
+  });
+  const spread = Math.max(...distances) - Math.min(...distances);
+  assert.ok(spread / Math.min(...distances) < 0.02, `distance spread should stay below 2%; got ${distances.join(', ')}`);
+});
+
+test('throttle moves the vehicle forward and braking reduces forward momentum', () => {
+  const driven = new GamePhysics();
+  const idle = new GamePhysics();
+  simulate(driven, 3, { gas: 1 });
+  simulate(idle, 3);
+  assert.ok(driven.state.distance > idle.state.distance + 10, 'throttle must produce forward travel');
+  assert.ok(driven.state.vx > 5, 'throttle must produce forward velocity');
+
+  const coasting = new GamePhysics();
+  simulate(coasting, 3, { gas: 1 });
+  const beforeBraking = driven.state.vx;
+  simulate(driven, 0.5, { brake: 1 });
+  simulate(coasting, 0.5);
+  assert.ok(driven.state.vx > 0, 'a short brake input should slow forward motion before reversing');
+  assert.ok(driven.state.vx < beforeBraking * 0.7, 'braking must noticeably reduce momentum');
+  assert.ok(driven.state.vx < coasting.state.vx * 0.8, 'braking must slow the vehicle more than coasting');
+  assert.equal(driven.state.crashed, false);
+});
+
+for (const map of ['meadow', 'desert', 'moon', 'alpine', 'volcano']) {
+  test(`${map}: terrain, suspension and wheel states stay finite through driving and landings`, () => {
+    for (let x = -10; x <= 1000; x += 2) {
+      assert.ok(Number.isFinite(terrainHeight(x, map)), 'terrain height must remain finite');
+      assert.ok(Number.isFinite(terrainSlope(x, map)), 'terrain slope must remain finite');
+      assert.ok(Math.abs(terrainHeight(x + 0.01, map) - terrainHeight(x, map)) < 0.1, 'terrain should be continuous');
+    }
+    const game = new GamePhysics({ map });
+    let moved = false;
+    let leftGround = false;
+    for (let frame = 0; frame < 20 * 120; frame++) {
+      const state = game.update(1 / 120, { gas: 1 });
+      assertFiniteState(state, `${map}, frame ${frame}`);
+      moved ||= state.distance > 20;
+      leftGround ||= !state.onGround;
+    }
+    assert.ok(moved, 'vehicle should travel across the selected map');
+    assert.ok(leftGround, 'the run should exercise suspension unloading or a jump');
+  });
+}
+
+test('an ordinary upright landing is survivable but roof contact crashes', () => {
+  const landing = new GamePhysics();
+  const restingY = landing.state.y;
+  landing.state.y += 3;
+  landing.state.vy = -5;
+  landing.state.time = 1;
+  let airborne = false;
+  for (let frame = 0; frame < 3 * 120; frame++) {
+    landing.update(1 / 120);
+    airborne ||= !landing.state.onGround;
+    assert.equal(landing.state.crashed, false, 'an upright suspension landing should not count as a rollover');
+  }
+  assert.ok(airborne, 'fixture must actually leave the road');
+  assert.equal(landing.state.onGround, true, 'vehicle should land again');
+  assert.ok(Math.abs(landing.state.y - restingY) < 0.1, 'suspension should settle after landing');
+
+  const inverted = new GamePhysics();
+  inverted.state.time = 1;
+  inverted.state.angle = Math.PI;
+  inverted.state.y = terrainHeight(inverted.state.x) + 0.7;
+  inverted.update(1 / 120);
+  assert.equal(inverted.state.crashed, true, 'roof contacting the ground must end the run');
+  assert.equal(inverted.state.crashReason, 'rollover');
+});
+
+test('balancing the car during jumps gets farther than holding the throttle', () => {
+  const game = new GamePhysics();
+  while (!game.state.crashed && game.state.time < 35) {
+    const s = game.state;
+    const target = Math.atan(game.slope(s.x + 2));
+    const error = target - s.angle - s.angularVelocity * 0.4;
+    game.update(1 / 120, s.onGround
+      ? { gas: s.vx < 14 ? 1 : 0, brake: s.vx > 16 ? 0.3 : 0 }
+      : { gas: error > 0.04 ? 1 : 0, brake: error < -0.04 ? 1 : 0 });
+  }
+  assert.ok(game.state.distance > 180, 'timing the controls should make a difficult course survivable');
+});
+
+test('extreme terrain is rougher while preserving the safe starting grid', () => {
+  for (const map of ['meadow', 'desert', 'moon', 'alpine', 'volcano']) {
+    for (const difficulty of ['hard', 'extreme']) {
+      assert.equal(terrainHeight(6, map, difficulty), 0, 'starting grid should stay level');
+      assert.equal(terrainSlope(6, map, difficulty), 0, 'starting grid must not roll the car');
+    }
+    let hardVariation = 0, extremeVariation = 0;
+    for (let x = 30; x < 200; x += 0.5) {
+      hardVariation += Math.abs(terrainSlope(x, map, 'hard'));
+      extremeVariation += Math.abs(terrainSlope(x, map, 'extreme'));
+    }
+    assert.ok(extremeVariation > hardVariation * 1.15, `${map} extreme needs steeper, rougher ground`);
+  }
+});
+
+test('all eight chassis are distinct and remain renderable through a challenging run', () => {
+  assert.equal(Object.keys(VEHICLE_TUNING).length, 8);
+  const chassis = new Set();
+  for (const vehicle of Object.keys(VEHICLE_TUNING)) {
+    const game = new GamePhysics({ vehicle });
+    chassis.add([game.mass, game.wheelbase, game.wheelRadius, game.maxSpeed].join(','));
+    for (let i = 0; i < 15 * 120; i++) {
+      game.update(1 / 120, { gas: 1 });
+      assertFiniteState(game.state, vehicle);
+    }
+  }
+  assert.equal(chassis.size, 8, 'each vehicle must have a distinct chassis and driving profile');
+});
+
+test('installed engines, gear ratios, brake upgrades, weight reduction and nitro affect driving', () => {
+  const stock = new GamePhysics();
+  const torque = new GamePhysics({ parts: { engine: 'torque' } });
+  const short = new GamePhysics({ parts: { gearbox: 'short' } });
+  const nitro = new GamePhysics({ parts: { boost: 'nitro' } });
+  const weight = new GamePhysics({ upgrades: { lightweight: 8 } });
+  const turbo = new GamePhysics({ upgrades: { turbo: 8, gearbox: 8 } });
+  for (const game of [stock, torque, short, nitro, weight, turbo]) simulate(game, 2, { gas: 1, boost: 1 });
+  assert.ok(torque.state.distance > stock.state.distance * 1.1, 'torque engine must improve acceleration');
+  assert.ok(short.state.distance > stock.state.distance * 1.1, 'short gears must improve climbing acceleration');
+  assert.ok(nitro.state.distance > stock.state.distance * 1.3, 'installed nitro must provide an observable burst');
+  assert.equal(stock.state.boosting, false, 'a stock car cannot boost');
+  assert.equal(nitro.state.boosting, true, 'equipped nitro should report active');
+  assert.ok(weight.state.distance > stock.state.distance * 1.1, 'lighter chassis should accelerate more quickly');
+  assert.ok(turbo.state.distance > stock.state.distance * 1.15, 'turbo and transmission upgrades must affect acceleration');
+
+  const weakBrakes = new GamePhysics(), strongBrakes = new GamePhysics({ upgrades: { brakes: 8 } });
+  for (const game of [weakBrakes, strongBrakes]) simulate(game, 2, { gas: 1 });
+  for (const game of [weakBrakes, strongBrakes]) simulate(game, 0.3, { brake: 1 });
+  assert.ok(strongBrakes.state.vx < weakBrakes.state.vx * 0.9, 'brake upgrades should shorten stopping time');
+});
+
+test('terrain-specific tyres and suspension hardware change grip and travel', () => {
+  const stockIce = new GamePhysics({ map: 'alpine' });
+  const spikes = new GamePhysics({ map: 'alpine', parts: { tires: 'studded' } });
+  assert.ok(spikes.grip > stockIce.grip * 1.2, 'studded tyres should grip the alpine course better');
+  const sand = new GamePhysics({ map: 'desert', parts: { tires: 'paddle' } });
+  const road = new GamePhysics({ map: 'desert', parts: { tires: 'road' } });
+  assert.ok(sand.grip > road.grip * 1.2, 'paddle tyres should grip dunes better than road tyres');
+  const soft = new GamePhysics({ parts: { suspension: 'longtravel' } });
+  const stiff = new GamePhysics({ parts: { suspension: 'stiff' } });
+  assert.ok(soft.suspensionTravel > stiff.suspensionTravel * 1.4, 'long-travel kit should offer more suspension travel');
+  assert.ok(stiff.spring > soft.spring * 1.4, 'stiff kit should resist compression');
+});
+
+test('reset clears run state and applies the selected map and vehicle', () => {
+  const game = new GamePhysics();
+  simulate(game, 3, { gas: 1 });
+  assert.ok(game.state.distance > 10);
+  game.state.crashed = true;
+  game.state.crashReason = 'rollover';
+  game.reset({ map: 'moon', vehicle: 'truck', upgrades: { engine: 3, suspension: 2, tires: 1 } });
+  assert.equal(game.state.crashed, false);
+  assert.equal(game.state.crashReason, '');
+  assert.equal(game.state.distance, 0);
+  assert.equal(game.state.time, 0);
+  assert.equal(game.state.airtime, 0);
+  assert.equal(game.state.totalAirtime, 0);
+  assert.equal(game.state.vx, 0);
+  assert.equal(game.state.vy, 0);
+  assert.equal(game.state.angularVelocity, 0);
+  assert.equal(game.config.map, 'moon');
+  assert.equal(game.config.vehicle, 'truck');
+  assertFiniteState(game.state, 'fresh truck run');
+  assert.ok(game.state.wheels.every(wheel => wheel.angle === 0), 'reset must clear wheel spin');
+
+  const jeep = new GamePhysics();
+  assert.ok(game.state.wheels[0].radius > jeep.state.wheels[0].radius, 'truck should have larger tyres');
+  assert.ok(game.state.wheelbase > jeep.state.wheelbase, 'truck should have a longer wheelbase');
+});
+
+test('wheel telemetry references stay live through driving, landing and reconfiguration', () => {
+  const game = new GamePhysics();
+  const wheels = game.state.wheels, rear = wheels[0], front = wheels[1];
+  const initialX = rear.x, initialRadius = rear.radius;
+  game.state.y += 3;
+  game.state.vy = -3;
+  for (let frame = 0; frame < 3 * 120; frame++) {
+    const state = game.update(1 / 120, { gas: 0.4 });
+    assert.strictEqual(state.wheels, wheels, 'consumers must keep a live wheel array for this run');
+    assert.strictEqual(state.wheels[0], rear, 'the rear telemetry reference must remain live');
+    assert.strictEqual(state.wheels[1], front, 'the front telemetry reference must remain live');
+    assertFiniteState(state, `retained telemetry at frame ${frame}`);
+  }
+  assert.ok(rear.x > initialX + 1, 'retained references must receive new positions');
+  assert.equal(game.state.landingId, 1, 'the retained objects must cover an actual landing');
+  game.configure({ parts: { tires: 'mud' } });
+  game.update(0);
+  assert.ok(rear.radius > initialRadius, 'a changed wheel size must reach retained telemetry');
+  assert.equal(rear.radius, game.wheelRadius);
+  assert.equal(front.radius, game.wheelRadius);
+  assert.strictEqual(game.state.wheels, wheels);
+  const retiredX = rear.x;
+  game.reset({ vehicle: 'truck' });
+  simulate(game, 1, { gas: 1 });
+  assert.notStrictEqual(game.state.wheels, wheels, 'a new run must own independent telemetry');
+  assert.equal(rear.x, retiredX, 'new runs must not mutate a previous run’s retained objects');
+});
+
+test('moon gravity, lighter vehicle and upgrades produce observable behavior changes', () => {
+  const earth = new GamePhysics();
+  const moon = new GamePhysics({ map: 'moon' });
+  for (const game of [earth, moon]) game.state.y += 10;
+  const earthY = earth.state.y, moonY = moon.state.y;
+  simulate(earth, 0.5);
+  simulate(moon, 0.5);
+  assert.ok(moonY - moon.state.y < (earthY - earth.state.y) * 0.6, 'moon gravity should make falling slower');
+
+  const base = new GamePhysics();
+  const engine = new GamePhysics({ upgrades: { engine: 5 } });
+  const buggy = new GamePhysics({ vehicle: 'buggy' });
+  for (const game of [base, engine, buggy]) simulate(game, 6, { gas: 1 });
+  assert.ok(engine.state.distance > base.state.distance * 1.1, 'engine upgrade should improve travel under throttle');
+  assert.ok(buggy.state.distance > base.state.distance * 1.02, 'buggy should be observably quicker than the starter jeep');
+
+  const soft = new GamePhysics();
+  const upgraded = new GamePhysics({ upgrades: { suspension: 5 } });
+  simulate(soft, 2);
+  simulate(upgraded, 2);
+  assert.ok(upgraded.state.wheels[0].compression < soft.state.wheels[0].compression, 'upgraded suspension should resist compression better');
+
+  const standardTyres = new GamePhysics({ map: 'moon' });
+  const betterTyres = new GamePhysics({ map: 'moon', upgrades: { tires: 5 } });
+  simulate(standardTyres, 2, { gas: 1 });
+  simulate(betterTyres, 2, { gas: 1 });
+  assert.ok(betterTyres.state.distance > standardTyres.state.distance * 1.03, 'better tyres should improve traction when grip is limited');
+});
+
+test('a hard landing compresses progressively, settles, and emits exactly one touchdown event', () => {
+  const game = new GamePhysics();
+  const restingY = game.state.y;
+  game.state.y += 6;
+  game.state.vy = -3;
+  let maxCompression = 0, minY = Infinity, maxReboundY = 0, touchdown = null;
+  for (let frame = 0; frame < 4 * 240; frame++) {
+    const s = game.update(1 / 240);
+    maxCompression = Math.max(maxCompression, ...s.wheels.map(wheel => wheel.compression));
+    minY = Math.min(minY, s.y);
+    if (s.landingId) {
+      touchdown ||= { impact: s.landingImpact, airtime: s.landingAirTime, time: s.landingTime };
+      maxReboundY = Math.max(maxReboundY, s.y);
+    }
+    assert.equal(s.crashed, false, 'an upright hard touchdown must remain recoverable');
+  }
+  assert.ok(maxCompression > game.suspensionTravel * 0.8, 'the drop should exercise progressive bump stops');
+  assert.ok(minY > game.wheelRadius, 'the chassis must not sink into the ground');
+  assert.ok(maxReboundY < restingY + 0.16, 'rebound damping should prevent a second launch');
+  assert.ok(Math.abs(game.state.y - restingY) < 0.02, 'the car must recover its ride height');
+  assert.ok(game.state.speed < 0.04, 'the suspension must settle after the impact');
+  assert.equal(game.state.landingId, 1, 'spring unloading must not generate extra landing events');
+  assert.ok(touchdown.impact > 10 && touchdown.airtime > 0.5, 'landing telemetry should preserve the actual fall');
+  assert.equal(game.state.landingQuality, 'hard');
+  assert.equal(game.state.landingTime, touchdown.time, 'the event timestamp must persist after touchdown');
+  game.reset();
+  assert.equal(game.state.landingId, 0, 'a new run must clear touchdown events');
+  assert.equal(game.state.landingImpact, 0);
+});
+
+test('air control tilts the chassis while the flight path remains ballistic', () => {
+  const samples = [{}, { gas: 1 }, { brake: 1 }].map(input => {
+    const game = new GamePhysics();
+    game.state.y += 12;
+    game.state.vx = 2;
+    simulate(game, 0.5, input, 120);
+    assert.equal(game.state.onGround, false);
+    assert.ok(game.state.airHeight > 8, 'clearance telemetry should follow the airborne wheels');
+    return game.state;
+  });
+  assert.ok(samples[1].angle > samples[0].angle + 0.1, 'throttle should raise the nose');
+  assert.ok(samples[2].angle < samples[0].angle - 0.1, 'braking should lower the nose');
+  for (const state of samples.slice(1)) {
+    assert.ok(Math.abs(state.x - samples[0].x) < 1e-9, 'air control must not add horizontal traction');
+    assert.ok(Math.abs(state.y - samples[0].y) < 1e-9, 'air control must not alter gravity');
+  }
+  assert.ok(Math.abs(samples[1].wheels[0].angle) > 0.5, 'driven wheels should keep rotating in flight');
+});
+
+test('a sloped touchdown moves the axle along the shock and keeps the tyre perpendicular to the road', () => {
+  const game = new GamePhysics();
+  game.reset({ x: 100 });
+  game.state.y += 0.3;
+  simulate(game, 0.24, {}, 240);
+  const s = game.state;
+  const contact = s.wheels.find(wheel => wheel.onGround && wheel.compression > 0.02);
+  assert.ok(contact, 'fixture should put a compressed wheel on the slope');
+  assert.ok(Math.abs(contact.normalX) > 0.2, 'fixture must exercise a slope');
+  assert.ok(Math.abs(contact.contactY - game.height(contact.contactX)) < 0.03, 'the tyre contact patch must meet the road');
+  const index = s.wheels.indexOf(contact), side = index ? 1 : -1;
+  const nominalX = s.x + side * game.wheelbase * 0.5 * Math.cos(s.angle) + game.axleDrop * Math.sin(s.angle);
+  assert.ok(Math.abs(contact.x - nominalX) > 0.005, 'a tilted suspension must move its wheel horizontally as it compresses');
+  assert.ok(Math.abs(Math.hypot(contact.normalX, contact.normalY) - 1) < 1e-9);
+});
+
+test('takeoff and landing timing agree at 30, 60, 120, and 144 FPS', () => {
+  const states = [30, 60, 120, 144].map(fps => {
+    const game = new GamePhysics();
+    game.state.y += 3;
+    game.state.vy = -3;
+    return { ...simulate(game, 3, {}, fps) };
+  });
+  for (const state of states.slice(1)) {
+    for (const key of ['y', 'vy', 'angle', 'landingTime', 'landingImpact', 'landingAirTime']) {
+      assert.ok(Math.abs(state[key] - states[0][key]) < 1e-8, `${key} should be independent of drawing frame rate`);
+    }
+    assert.equal(state.landingId, 1);
+  }
+});
+
+function maximumSurfacePenetration(game) {
+  const s = game.state, c = Math.cos(s.angle), sn = Math.sin(s.angle);
+  let penetration = -Infinity;
+  for (const point of game.bodyHull) {
+    const x = s.x + point[0] * c - point[1] * sn;
+    const y = s.y + point[0] * sn + point[1] * c;
+    penetration = Math.max(penetration, terrainHeight(x, game.config.map, game.config.difficulty) - y);
+  }
+  for (const wheel of s.wheels) {
+    penetration = Math.max(penetration, terrainHeight(wheel.x, game.config.map, game.config.difficulty) + wheel.radius - wheel.y);
+  }
+  return penetration;
+}
+
+test('wrecked chassis and tyres remain solid through rollover at every orientation', () => {
+  assert.deepEqual(Object.keys(VEHICLE_HULLS).sort(), Object.keys(VEHICLE_TUNING).sort());
+  for (const vehicle of Object.keys(VEHICLE_TUNING)) {
+    for (const angle of [0, 0.8, Math.PI / 2, Math.PI, Math.PI * 1.5, Math.PI * 2 - 0.4]) {
+      const game = new GamePhysics({ vehicle });
+      game.reset({ x: 361 });
+      game.state.y = game.height(game.state.x) + 0.7;
+      game.state.angle = angle;
+      game.state.time = 1;
+      game.state.crashed = true;
+      game.state.crashReason = 'rollover';
+      for (let frame = 0; frame < 240; frame++) {
+        game.update(1 / 240);
+        assertFiniteState(game.state, `${vehicle} angle ${angle} frame ${frame}`);
+        assert.ok(maximumSurfacePenetration(game) < 0.035, `${vehicle} angle ${angle} must not tunnel into terrain`);
+      }
+    }
+  }
+});
+
+test('fast falls onto steep terrain stop at the actual wheel and hull surfaces', () => {
+  for (const map of ['meadow', 'desert', 'moon', 'alpine', 'volcano']) {
+    const game = new GamePhysics({ map, difficulty: 'extreme', vehicle: 'monster' });
+    game.reset({ x: 361 });
+    game.state.y += 18;
+    game.state.vx = 20;
+    game.state.vy = -26;
+    game.state.angle = 0.9;
+    for (let frame = 0; frame < 5 * 240; frame++) {
+      game.update(1 / 240, { brake: 1 });
+      assert.ok(maximumSurfacePenetration(game) < 0.04, `${map} fast fall must remain above every surface`);
+      assert.ok(Number.isFinite(game.state.x) && Number.isFinite(game.state.y), `${map} fast fall must stay finite`);
+    }
+  }
+});
