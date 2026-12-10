@@ -10,6 +10,15 @@ function simulate(game, seconds, input = {}, fps = 120) {
   return game.state;
 }
 
+/** Hold a road-contact fixture so recovery cannot mask the continuous stuck delay. */
+function holdRoadContact(game, seconds, pose = {}) {
+  for (let step = 0; step < Math.round(seconds * 240); step++) {
+    Object.assign(game.state, { x: 6, y: 0.7, angle: Math.PI, vx: 0, vy: 0, angularVelocity: 0, ...pose });
+    game.update(1 / 240);
+  }
+  return game.state;
+}
+
 function assertFiniteState(state, context) {
   for (const key of ['x', 'y', 'vx', 'vy', 'angle', 'angularVelocity', 'speed', 'distance', 'airtime', 'totalAirtime', 'airHeight', 'landingImpact', 'landingAirTime']) {
     assert.ok(Number.isFinite(state[key]), `${context}: ${key} must remain finite`);
@@ -93,7 +102,7 @@ for (const map of ['meadow', 'desert', 'moon', 'alpine', 'volcano']) {
   });
 }
 
-test('an ordinary upright landing is survivable but roof contact crashes', () => {
+test('upright landings and the first upside-down impact remain survivable', () => {
   const landing = new GamePhysics();
   const restingY = landing.state.y;
   landing.state.y += 3;
@@ -109,48 +118,116 @@ test('an ordinary upright landing is survivable but roof contact crashes', () =>
   assert.equal(landing.state.onGround, true, 'vehicle should land again');
   assert.ok(Math.abs(landing.state.y - restingY) < 0.1, 'suspension should settle after landing');
 
-  const inverted = new GamePhysics();
-  inverted.state.time = 1;
-  inverted.state.angle = Math.PI;
-  inverted.state.y = terrainHeight(inverted.state.x) + 0.7;
-  inverted.update(1 / 120);
-  assert.equal(inverted.state.crashed, true, 'roof contacting the ground must end the run');
-  assert.equal(inverted.state.crashReason, 'rollover');
+  for (const vehicle of Object.keys(VEHICLE_TUNING)) {
+    const inverted = new GamePhysics({ vehicle });
+    Object.assign(inverted.state, { time: 1, angle: Math.PI, y: 0.7, vy: -5 });
+    inverted.update(1 / 120);
+    assert.equal(inverted.state.crashed, false, `${vehicle} must have time to recover after roof impact`);
+    assert.equal(inverted.state.crashReason, '');
+    assert.ok(inverted.state.y > 1, 'the roof must still collide with the road');
+  }
 });
 
-test('ground contact only crashes vehicles within twenty degrees of fully upside down', () => {
-  const safeAngles = [60, 90, 120, 150, 159, 201];
-  const fatalAngles = [161, 180, 199];
+test('only prolonged immobilization with the wheels facing up counts as a rollover', () => {
   for (const vehicle of Object.keys(VEHICLE_TUNING)) {
-    for (const degrees of [...safeAngles, ...fatalAngles]) {
-      for (const direction of [-1, 1]) {
-        const game = new GamePhysics({ vehicle });
-        const angle = degrees * direction * Math.PI / 180;
-        Object.assign(game.state, { time: 1, y: 0.7, angle });
-        assert.ok(VEHICLE_HULLS[vehicle].some(([x, y]) =>
-          game.state.y + x * Math.sin(angle) + y * Math.cos(angle) < 0),
-        `${vehicle} at ${degrees * direction} degrees must actually contact the flat road`);
-
-        game.update(1 / 240);
-        const expectedCrash = fatalAngles.includes(degrees);
-        assert.equal(game.state.crashed, expectedCrash, `${vehicle} at ${degrees * direction} degrees`);
-        assert.equal(game.state.crashReason, expectedCrash ? 'rollover' : '');
-      }
+    for (const [degrees, crashed] of [[90, false], [134, false], [136, true], [224, true], [226, false]]) {
+      const game = new GamePhysics({ vehicle });
+      game.state.time = 1;
+      const pose = { angle: degrees * Math.PI / 180 };
+      holdRoadContact(game, 1.4, pose);
+      assert.equal(game.state.crashed, false, `${vehicle} at ${degrees} degrees must retain its recovery time`);
+      holdRoadContact(game, 0.2, pose);
+      assert.equal(game.state.crashed, crashed, `${vehicle} held at ${degrees} degrees`);
+      assert.equal(game.state.crashReason, crashed ? 'rollover' : '');
     }
   }
 });
 
 test('rollover detection treats negative angles and completed rotations consistently', () => {
-  for (const vehicle of Object.keys(VEHICLE_TUNING)) {
-    for (const turns of [-2, -1, 1, 2]) {
-      for (const [degrees, crashed] of [[159, false], [161, true], [199, true], [201, false]]) {
-        const game = new GamePhysics({ vehicle });
-        Object.assign(game.state, { time: 1, y: 0.7, angle: turns * Math.PI * 2 + degrees * Math.PI / 180 });
-        game.update(1 / 240);
-        assert.equal(game.state.crashed, crashed, `${vehicle}, ${turns} turns plus ${degrees} degrees`);
-      }
+  for (const turns of [-2, -1, 0, 1, 2]) {
+    for (const [degrees, crashed] of [[134, false], [136, true], [180, true], [224, true], [226, false]]) {
+      const game = new GamePhysics();
+      game.state.time = 1;
+      holdRoadContact(game, 1.6, { angle: turns * Math.PI * 2 + degrees * Math.PI / 180 });
+      assert.equal(game.state.crashed, crashed, `${turns} turns plus ${degrees} degrees`);
     }
   }
+});
+
+test('all chassis eventually die when settled on the roof with consistent timing across frame rates', () => {
+  for (const vehicle of Object.keys(VEHICLE_TUNING)) {
+    const deathTimes = [30, 60, 120, 144].map(fps => {
+      const game = new GamePhysics({ vehicle });
+      Object.assign(game.state, { time: 1, y: 0.7, angle: Math.PI });
+      while (!game.state.crashed && game.state.time < 6) game.update(1 / fps);
+      assert.equal(game.state.crashed, true, `${vehicle} at ${fps} FPS must eventually recognize a stuck roof`);
+      assert.equal(game.state.crashReason, 'rollover');
+      const elapsed = game.state.time - 1;
+      assert.ok(elapsed >= 1.5, `${vehicle} must survive at least 1.5 seconds before rollover death`);
+      return elapsed;
+    });
+    assert.ok(Math.max(...deathTimes) - Math.min(...deathTimes) <= 1 / 30 + 1 / 240,
+      `${vehicle} rollover timing must agree within one frame: ${deathTimes.join(', ')}`);
+  }
+});
+
+test('an upside-down vehicle keeps sliding or tumbling instead of dying on contact', () => {
+  const sliding = new GamePhysics();
+  Object.assign(sliding.state, { time: 1, x: -4, y: 0.7, angle: Math.PI, vx: 8 });
+  simulate(sliding, 1.6, {}, 120);
+  assert.equal(sliding.state.crashed, false);
+  assert.ok(sliding.state.x > 2 && sliding.state.speed > 0.5, 'the roof must remain free to slide along the road');
+
+  const tumbling = new GamePhysics();
+  Object.assign(tumbling.state, { time: 1, y: 3, angle: Math.PI, angularVelocity: 4.5 });
+  simulate(tumbling, 2, {}, 120);
+  assert.equal(tumbling.state.crashed, false);
+  assert.ok(Math.abs(tumbling.state.angle - Math.PI) > Math.PI / 2, 'the chassis must be able to roll away from its roof');
+  assert.ok(tumbling.state.speed > 1, 'the tumbling fixture must remain in motion');
+});
+
+test('slow sliding and slow rocking each prevent an immobilization death', () => {
+  for (const pose of [{ vx: 0.2 }, { angularVelocity: 0.14 }]) {
+    const game = new GamePhysics();
+    game.state.time = 1;
+    holdRoadContact(game, 1.8, pose);
+    assert.equal(game.state.crashed, false, 'continued movement must preserve the chance to recover');
+    if (pose.vx) {
+      assert.ok(game.state.speed > 0.1 && Math.abs(game.state.angularVelocity) < 0.05);
+    } else {
+      assert.ok(game.state.speed < 0.1 && Math.abs(game.state.angularVelocity) > 0.05);
+    }
+  }
+});
+
+test('recovery, leaving the road, sliding, or rocking restarts the continuous stuck delay', () => {
+  for (const [event, pose] of [
+    ['recovery', { angle: Math.PI / 2 }],
+    ['airborne', { y: 10 }],
+    ['sliding', { vx: 0.2 }],
+    ['rocking', { angularVelocity: 0.14 }],
+  ]) {
+    const game = new GamePhysics();
+    game.state.time = 1;
+    holdRoadContact(game, 0.9);
+    holdRoadContact(game, 1 / 240, pose);
+    holdRoadContact(game, 1.4);
+    assert.equal(game.state.crashed, false, `${event} must erase the earlier immobilization time`);
+    holdRoadContact(game, 0.2);
+    assert.equal(game.state.crashed, true, `${event} must allow a fresh stuck delay to finish`);
+  }
+});
+
+test('reset clears a partially accumulated rollover delay', () => {
+  const game = new GamePhysics();
+  game.state.time = 1;
+  holdRoadContact(game, 1);
+  game.reset();
+  game.state.time = 1;
+  holdRoadContact(game, 1.4);
+  assert.equal(game.state.crashed, false, 'a new run must receive the full recovery delay');
+  holdRoadContact(game, 0.2);
+  assert.equal(game.state.crashed, true, 'a genuinely stuck new run must still end');
 });
 
 test('an inverted vehicle in the air stays alive and retains throttle and brake control', () => {

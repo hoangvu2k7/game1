@@ -4,8 +4,11 @@
  */
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-// A rollover requires ground contact within 20 degrees of fully upside down.
-const ROLLOVER_COS_LIMIT = -Math.cos(Math.PI / 9);
+// Leave time to slide, rock or recover before ending an upside-down run.
+const ROLLOVER_COS_LIMIT = -Math.cos(Math.PI / 4);
+const ROLLOVER_STUCK_SPEED = 0.1;
+const ROLLOVER_STUCK_ANGULAR_SPEED = 0.05;
+const ROLLOVER_STUCK_DURATION = 1.5;
 const smooth = (value) => {
   const t = clamp(value, 0, 1);
   return t * t * (3 - 2 * t);
@@ -263,6 +266,7 @@ export class GamePhysics {
     this._wheelSpeeds = [0, 0];
     this._wheelLoads = [0.5 * this.mass * this.gravity, 0.5 * this.mass * this.gravity];
     this._flightTime = 0;
+    this._rolloverTime = 0;
     this._accumulator = 0;
     this._contacts = [{}, {}];
     this._surface = { height: 0, slope: 0, curvature: 0 };
@@ -401,9 +405,6 @@ export class GamePhysics {
           const ny = 1 / Math.hypot(1, surface.slope), nx = -surface.slope * ny;
           if (!positionOnly) this._contactImpulse(rx, ry, nx, ny, s.crashed ? 0.8 : 0.35);
           touchingBody = true;
-          if (!s.crashed && s.time > 0.3 && c <= ROLLOVER_COS_LIMIT) {
-            s.crashed = true; s.crashReason = 'rollover';
-          }
         }
       }
       for (let i = 0; i < 2; i++) {
@@ -429,6 +430,7 @@ export class GamePhysics {
       s.vx *= 0.992; s.angularVelocity *= 0.985;
     }
     s.speed = Math.hypot(s.vx, s.vy);
+    return touchingBody;
   }
 
   _step(dt, input) {
@@ -532,8 +534,19 @@ export class GamePhysics {
     if (airborne) s.totalAirtime += dt;
     s.impact = Math.max(s.impact * Math.exp(-dt * 8), impact);
 
-    this._solveSolidContacts();
-    this._solveSolidContacts(true);
+    let touchingBody = this._solveSolidContacts();
+    touchingBody = this._solveSolidContacts(true) || touchingBody;
+    if (!s.crashed) {
+      const stuckUpsideDown = s.time > 0.3 && touchingBody
+        && Math.cos(s.angle) <= ROLLOVER_COS_LIMIT
+        && s.speed <= ROLLOVER_STUCK_SPEED
+        && Math.abs(s.angularVelocity) <= ROLLOVER_STUCK_ANGULAR_SPEED;
+      this._rolloverTime = stuckUpsideDown ? this._rolloverTime + dt : 0;
+      if (this._rolloverTime >= ROLLOVER_STUCK_DURATION) {
+        s.crashed = true;
+        s.crashReason = 'rollover';
+      }
+    }
     if (s.y < -100) {
       s.crashed = true;
       s.crashReason = 'fall';
