@@ -44,8 +44,16 @@ test('low graphics bounds canvas memory on a high resolution display and reuses 
     assert.equal(background.width, canvas.width);
     assert.equal(background.height, canvas.height);
     assert.ok(stats.dpr <= 1);
+    let invalidations = 0;
+    renderer.onInvalidate = () => invalidations++;
     renderer.resize();
+    assert.equal(invalidations, 0, 'unchanged observer callbacks must not wake the idle render loop');
     assert.equal(renderer.background, background, 'repeated resize notifications cannot allocate a new background');
+    canvas.getBoundingClientRect = () => ({ width: 1920, height: 1080 });
+    renderer.resize();
+    assert.equal(invalidations, 1, 'viewport changes must wake an idle scene');
+    renderer.reset();
+    assert.equal(invalidations, 2, 'scene resets must wake an idle scene');
   } finally {
     if (originalWindow === undefined) delete globalThis.window; else globalThis.window = originalWindow;
     if (originalObserver === undefined) delete globalThis.ResizeObserver; else globalThis.ResizeObserver = originalObserver;
@@ -103,5 +111,131 @@ test('arena names remain opaque and separate when four cars overlap', () => {
       const overlaps = badge.x < previous.x + previous.width && badge.x + badge.width > previous.x && badge.y < previous.y + previous.height && badge.y + badge.height > previous.y;
       assert.equal(overlaps, false, 'names must remain readable when cars occupy the same position');
     }
+  }
+});
+
+function spectatorRenderer() {
+  const names = [];
+  const context = {
+    setTransform() {}, save() {}, restore() {}, translate() {}, beginPath() {},
+    moveTo() {}, lineTo() {}, stroke() {}, fill() {}, roundRect() {}, arc() {}, fillRect() {},
+    createLinearGradient() { return { addColorStop() {} }; },
+    measureText(text) { return { width: text.length * 6 }; },
+    fillText(text) { names.push(text); },
+  };
+  const renderer = Object.assign(Object.create(GameRenderer.prototype), {
+    ctx: context, width: 568, height: 320, dpr: 1, reducedMotion: true,
+    zoom: 1, cameraTargetId: null, cameraX: 0, cameraY: 0,
+    cameraVelocityX: 0, cameraVelocityY: 0, initialized: false,
+    particles: [], floaters: [], tracks: [], impactOffset: 0, impactVelocity: 0, shake: 0,
+    roadHeight: () => 0,
+  });
+  for (const method of ['drawBackground', 'drawTerrain', 'drawTracks', 'drawScenery', 'drawFinishLine',
+    'drawPickups', 'drawShadows', 'drawVehicle', 'drawParticles', 'updateDrivingEffects', '_recordPerformance']) {
+    renderer[method] = () => {};
+  }
+  return { renderer, names };
+}
+
+test('spectator switches snap to a distant car and clear the previous vehicle effects', () => {
+  const { renderer } = spectatorRenderer();
+  const options = { mode: 'playing', dt: 0, state: { x: 12, y: 2, vx: 0, wheels: [] }, cameraTargetId: 'local' };
+  renderer.render(options);
+  renderer.particles.push({}); renderer.floaters.push({}); renderer.tracks.push({});
+  renderer.lastContacts = [{ x: 12, y: 0 }, { x: 14, y: 0 }];
+  renderer.cameraVelocityX = 70; renderer.cameraVelocityY = 10;
+  renderer.impactOffset = 4; renderer.impactVelocity = 8;
+  const rival = { x: 1200, y: 30, vx: 0, landingId: 7, wheels: [] };
+  renderer.render({ ...options, state: rival, cameraTargetId: 'rival' });
+
+  const screen = renderer.project(rival.x, rival.y);
+  assert.ok(Math.abs(screen.x - renderer.width * 0.33) < 1e-8, 'new target must appear immediately at the camera anchor');
+  assert.ok(screen.y > 0 && screen.y < renderer.height, 'a distant target at a different height must be visible');
+  assert.equal(renderer.cameraVelocityX, 0);
+  assert.equal(renderer.cameraVelocityY, 0);
+  assert.equal(renderer.impactOffset, 0);
+  assert.equal(renderer.impactVelocity, 0);
+  assert.deepEqual(renderer.lastContacts, [null, null]);
+  assert.equal(renderer.particles.length + renderer.floaters.length + renderer.tracks.length, 0);
+  assert.equal(renderer.lastLandingId, 7, 'switching cannot replay the target’s previous landing');
+
+  renderer.render({ ...options, state: { ...rival, x: 1220 }, cameraTargetId: 'rival' });
+  assert.ok(renderer.project(1220, rival.y).x > renderer.width * 0.33 + 1, 'the same target must retain normal camera following');
+});
+
+test('spectator labels keep the local identity on its own car', () => {
+  const { renderer, names } = spectatorRenderer();
+  const state = { x: 12, y: 2, vx: 0, angle: 0, wheels: [] };
+  renderer.render({ mode: 'playing', dt: 0, state, cameraTargetId: 'rival',
+    playerLabel: 'Đối thủ', playerIsSelf: false,
+    opponents: [{ name: 'Tay đua', self: true, state }],
+  });
+  assert.deepEqual(names, ['Đối thủ', 'Tay đua (bạn)']);
+
+  names.length = 0;
+  renderer.render({ mode: 'playing', dt: 0, state, playerLabel: 'Tay đua' });
+  assert.deepEqual(names, ['Tay đua (bạn)'], 'existing local rendering keeps its default identity');
+});
+
+test('distant arena cars skip body, wheel and shadow work while nearby cars remain visible', () => {
+  const { renderer } = spectatorRenderer();
+  const bodies = [], shadows = [];
+  renderer.drawVehicle = car => bodies.push(car.x);
+  renderer.drawShadows = car => shadows.push(car.x);
+  const state = { x: 12, y: 2, vx: 0, angle: 0, wheels: [] };
+  renderer.render({ mode: 'playing', dt: 0, state,
+    opponents: [-500, 14, 1500].map(x => ({ state: { ...state, x } })),
+  });
+  assert.deepEqual(bodies, [12, 14]);
+  assert.deepEqual(shadows, [12, 14]);
+  const edge = { ...state, x: renderer.cameraX - 2.5 };
+  assert.equal(renderer.isVehicleVisible(edge), true, 'partially visible tyres and rotated roofs must not pop out at the edge');
+  assert.equal(renderer.isVehicleVisible({ ...state, y: 100 }), true, 'cars above the viewport can still cast a visible ground shadow');
+});
+
+test('Jeep body sprites reuse static panels through zoom and animate the driver every frame', () => {
+  const originalWindow = globalThis.window, originalObserver = globalThis.ResizeObserver, originalDocument = globalThis.document;
+  const canvases = [], images = [], driverPaths = [];
+  const brush = () => new Proxy({}, {
+    get(target, name) {
+      if (name in target) return target[name];
+      if (name === 'createLinearGradient' || name === 'createRadialGradient') return () => ({ addColorStop() {} });
+      return () => {};
+    },
+  });
+  const context = brush();
+  context.drawImage = (...args) => images.push(args);
+  context.lineTo = (...args) => driverPaths.push(args);
+  globalThis.window = { devicePixelRatio: 2, matchMedia: () => ({ matches: false }) };
+  globalThis.ResizeObserver = class { observe() {} };
+  globalThis.document = {
+    createElement() {
+      const canvas = { width: 0, height: 0, getContext: brush };
+      canvases.push(canvas);
+      return canvas;
+    },
+  };
+  try {
+    const canvas = { width: 0, height: 0, getContext: () => context, getBoundingClientRect: () => ({ width: 640, height: 360 }) };
+    const renderer = new GameRenderer(canvas);
+    renderer.setQuality('high'); renderer.scale = 44;
+    renderer.drawJeep(context, 0, '#ec7249', 1);
+    const firstPaths = driverPaths.splice(0);
+    renderer.zoom = 0.87; renderer.scale = 44 * renderer.zoom;
+    renderer.drawJeep(context, 1, '#ec7249', 1);
+    assert.equal(canvases.length, 2, 'camera zoom must reuse the same rear/front panels');
+    assert.equal(images.length, 4);
+    assert.equal(images[0][0], images[2][0]);
+    assert.notDeepEqual(driverPaths, firstPaths, 'cached panels must not freeze the scarf/head animation');
+    assert.ok(canvases[0].width >= 4.7 * 44 * 2, 'body detail must retain at least the screen pixel density');
+    for (let i = 0; i < 20; i++) renderer.jeepBodySprites(`#${(0x123456 + i).toString(16)}`);
+    assert.ok(renderer.bodySprites.size <= 8, 'paint changes must not retain unlimited body images');
+    assert.ok(renderer.getPerformanceStats().bodySpriteBytes <= 6 * 1024 * 1024);
+    renderer.setQuality('low');
+    assert.equal(renderer.bodySpriteBytes, 0, 'lower quality must release previously retained high resolution panels');
+  } finally {
+    if (originalWindow === undefined) delete globalThis.window; else globalThis.window = originalWindow;
+    if (originalObserver === undefined) delete globalThis.ResizeObserver; else globalThis.ResizeObserver = originalObserver;
+    if (originalDocument === undefined) delete globalThis.document; else globalThis.document = originalDocument;
   }
 });

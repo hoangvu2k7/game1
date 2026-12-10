@@ -14,6 +14,8 @@ Mở **ĐẤU TRƯỜNG**, nhập tên và tạo phòng hoặc nhập mã phòng
 
 Mọi tay đua dùng cùng Jeep cấp gốc, có Nitro Kit và xăng không giới hạn. Tên người chơi hiện bên trên mỗi xe; đối thủ xuất hiện trên cùng đường đua dưới dạng xe không va chạm. Vạch đích kẻ ô xuất hiện đúng cự ly đã chọn (mặc định 300 m). Khi qua vạch đích, xe tiếp tục trôi theo đà trong 2 giây; các nút ga, phanh và Nitro biến mất ngay, bàn phím cũng ngừng điều khiển xe. Máy chủ chốt thời gian và thứ hạng tại lúc cán đích: người về đích được xếp theo thời gian, người chưa về đích xếp theo quãng đường. Ván kết thúc khi mọi người đã dừng/về đích hoặc hết 90 giây, sau khi các xe vừa về đích trôi hết đà; chủ phòng có thể mở ván mới. Đấu trường không cộng xu hoặc ghi kỷ lục chơi một mình.
 
+Bấm **BẢN ĐỒ** trong trận để mở bản đồ nhỏ, xem toàn bộ chặng đua, vị trí từng xe và số mét còn lại tới vạch đích; bấm lại để thu gọn. Bản đồ mặc định ẩn khi bắt đầu mỗi trận. Xe đã dừng hoặc về đích có trạng thái riêng. Khi xe bạn bị lật, dừng đua hoặc đã về đích, camera tự chuyển sang một tay đua còn thi đấu. Dùng hai nút mũi tên ở bảng xem để đổi người; nếu người đang xem dừng đua, camera tự tìm người còn lại. Khi cả phòng kết thúc, bảng kết quả hiện như bình thường.
+
 Cần mở game qua cùng địa chỉ máy chủ Node, ví dụ URL Render bên dưới. Phòng được giữ trong bộ nhớ của một máy chủ, không dùng cơ sở dữ liệu. Khi mất mạng ngắn, trình duyệt tự thử nối lại trong thời gian giữ chỗ 15 giây nếu máy chủ vẫn hoạt động; ván đua vẫn tiếp tục. Phòng sẽ mất khi máy chủ khởi động lại hoặc triển khai bản mới.
 
 ## Chạy trên Render miễn phí
@@ -67,9 +69,11 @@ GitHub Pages phục vụ bản web tĩnh, không chạy `server.cjs`, nên chỉ
 
 ## Thiết bị yếu
 
-Trong Cài đặt hoặc màn hình tạm dừng, chọn **Đồ họa → Ưu tiên mượt**. Chế độ này giới hạn vẽ ở 30 FPS, canvas tối đa khoảng 480.000 điểm ảnh, giảm bụi và vệt lốp; mô phỏng va chạm vẫn giữ nguyên. Chế độ Tự động chọn theo phần cứng và tự giảm chi tiết khi máy xử lý chậm. Cân bằng tối đa 45 FPS; Chi tiết cao tối đa 60 FPS. Màn hình chính dùng ảnh xe từ bộ vẽ của game và không vẽ lại canvas liên tục; tạm dừng và mở gara cũng ngừng vẽ nền liên tục.
+Trong Cài đặt hoặc màn hình tạm dừng, chọn **Đồ họa → Ưu tiên mượt**. Chế độ này giới hạn vẽ ở 30 FPS, canvas tối đa khoảng 480.000 điểm ảnh, giảm bụi và vệt lốp; mô phỏng va chạm vẫn giữ nguyên. Chế độ Tự động chọn theo phần cứng và tự giảm chi tiết khi máy xử lý chậm. Cân bằng tối đa 30 FPS để chia đều nhịp trên màn hình 60 Hz; Chi tiết cao tối đa 60 FPS. Thân xe và bánh xe được nội suy giữa các bước vật lý để chuyển động đều hơn. Màn hình chính, tạm dừng và gara chỉ đánh thức vòng lặp khi cần vẽ lại; ẩn trang sẽ dừng xử lý hình ảnh và âm thanh, chơi một mình tự tạm dừng.
 
-Dữ liệu bánh xe/tiếp xúc và âm thanh được tái sử dụng để giảm cấp phát bộ nhớ. Giới hạn hai canvas chính của chế độ Ưu tiên mượt tương đương khoảng 3,8 MB dữ liệu RGBA, chưa tính bộ nhớ trình duyệt/Android. Chưa đo RAM tổng hoặc tốc độ trên điện thoại cấu hình yếu thật.
+Dữ liệu bánh xe/tiếp xúc, trạng thái nội suy và âm thanh được tái sử dụng để giảm cấp phát bộ nhớ. Thân Jeep lưu đệm hai lớp theo mật độ điểm ảnh, giữ nhân vật, khăn, phuộc và bánh chuyển động riêng; bộ đệm này giới hạn 8 bộ/6 MiB và được giải phóng khi đổi mức đồ họa. Xe đối thủ ngoài vùng nhìn được bỏ qua khi vẽ. Thanh xăng/Nitro dùng phép biến đổi hình ảnh để giảm tính lại bố cục giao diện. Giới hạn hai canvas chính của chế độ Ưu tiên mượt tương đương khoảng 3,8 MB dữ liệu RGBA, chưa tính bộ đệm thân xe, bánh xe và bộ nhớ trình duyệt/Android. Chưa đo RAM tổng hoặc tốc độ trên điện thoại cấu hình yếu thật.
+
+Đo so sánh cục bộ ngày 10/12/2026 với cùng chuỗi lái Jeep, cùng độ phân giải và 5 lượt đo luân phiên: thời gian vẽ trung vị giảm từ 6,856 xuống 4,846 ms/khung ở Chi tiết cao (~29%), và từ 2,957 xuống 2,791 ms/khung ở Ưu tiên mượt (~6%). Đây là phép đo tải vẽ trên máy thử, không phải mức tăng FPS hay giảm RAM trên mọi thiết bị. Có thể chạy lại bằng `node scripts/benchmark-render.cjs <thư-mục-bản-gốc>`; thư mục bản gốc cần có `renderer.js` và các module đồ họa trước thay đổi. Công cụ chỉ mở máy chủ kiểm tra trên localhost, không được đóng gói vào game.
 
 Bắt đầu với 1.000 xu. Nhặt xu, vượt mốc 100 m, bay xa và lộn vòng để kiếm thêm; nhặt bình xăng đỏ để tiếp đầy. Phụ tùng mua một lần cho từng xe, sau đó đổi lại miễn phí. Thông số gara cập nhật theo cấu hình và địa hình; tốc độ thực còn phụ thuộc lực bám và độ dốc.
 

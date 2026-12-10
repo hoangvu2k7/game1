@@ -33,3 +33,47 @@
 @media (orientation:landscape) and (max-height:450px) and (max-width:699px){
   .arena-distance-settings{grid-template-columns:minmax(190px,1fr) auto}.arena-distance-settings .arena-field{font-size:6px}.arena-distance-hint{grid-column:1/-1}
 }
+
+/* The course and its four lanes stay readable even when cars overlap. */
+.arena-map-toggle{position:absolute;right:max(18px,env(safe-area-inset-right));top:91px;display:flex;align-items:center;justify-content:center;gap:9px;width:100px;min-height:38px;padding:8px;border:1px solid #90aec176;border-top:2px solid #bedc7b;background:#102537ed;color:#e9f1f6;box-shadow:0 4px 15px #11222f33;font-size:10px;font-weight:850;letter-spacing:.6px;pointer-events:auto}
+.arena-map-toggle>span{font-size:16px;line-height:1}.arena-map-toggle:hover,.arena-map-toggle[aria-expanded="true"]{background:#294a60}
+.arena-board{width:240px;right:calc(max(18px,env(safe-area-inset-right)) + 108px)}
+.arena-map-profile{margin-top:8px}
+.arena-map-profile svg{display:block;width:100%;height:37px;overflow:visible}
+.arena-map-ground{fill:#739b6652}
+.arena-map-road{fill:none;stroke:#bad391;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.arena-map-finish{fill:#e3edcb;stroke:#e3edcb;stroke-width:1;vector-effect:non-scaling-stroke}
+.arena-map-endpoints{display:flex;justify-content:space-between;gap:8px;margin-top:3px;color:#aac2cb;font-size:7px;font-weight:750;letter-spacing:.4px}
+.arena-race-standings{gap:9px;margin:10px 0}
+.arena-race-row{display:block;line-height:1.2}
+.arena-race-identity{display:flex;align-items:center;gap:6px;min-width:0}
+.arena-race-identity>b{flex:0 0 13px;color:var(--racer-color);font-size:9px;text-align:center}
+.arena-race-identity>strong{flex:none;font-size:9px;font-weight:750;color:#c1d4de;white-space:nowrap}
+.arena-race-row.is-you .arena-race-identity>strong{color:#d8f29d}
+.arena-race-row.is-stopped .arena-race-identity>strong{color:#edb59f}
+.arena-race-row.is-watched .arena-race-name{color:#fff;text-decoration:underline;text-underline-offset:2px}
+.arena-map-lane{padding:5px 5px 0}
+.arena-map-track{height:4px;background:#91b4c231;position:relative;border-radius:2px}
+.arena-map-track:after{content:"";position:absolute;right:-1px;top:-2px;height:8px;width:2px;background:#d8e8c3}
+.arena-map-progress{display:block;height:100%;background:var(--racer-color);opacity:.6;border-radius:2px}
+.arena-map-marker{position:absolute;z-index:1;top:50%;transform:translate(-50%,-50%);width:9px;height:9px;background:var(--racer-color);border:1px solid #e8f4ec;box-shadow:0 0 0 2px #102537;border-radius:50%;color:#102537;font:bold 10px/7px var(--font);text-align:center}
+.arena-race-row.is-you .arena-map-marker{box-shadow:0 0 0 2px #102537,0 0 0 3px #d8f29d}
+.arena-race-row.is-watched .arena-map-marker{border-width:2px;outline:1px solid #fff;outline-offset:2px}
+.arena-race-row.is-stopped .arena-map-marker{border-radius:2px}
+.arena-spectator{position:absolute;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(340px,calc(100% - 32px));padding:10px;background:#102537ed;border:1px solid #90aec176;border-top:2px solid #bedc7b;border-radius:3px;color:#e9f1f6;box-shadow:0 4px 15px #11222f33;pointer-events:auto}
+.arena-spectator-reason{margin:0 0 7px;text-align:center;color:#d6dcb5;font-size:9px;font-weight:800;letter-spacing:.5px}
+.arena-spectator-controls{display:flex;align-items:center;gap:10px}
+.arena-spectator-controls button{flex:0 0 44px;width:44px;height:44px;border:1px solid #7595a9;background:#2c4c61;color:#e5f4f8;font-size:30px;font-weight:800;line-height:1}
+.arena-spectator-controls button:hover:not(:disabled){background:#40677d}
+.arena-spectator-controls button:disabled{opacity:.35}
+.arena-spectator-identity{flex:1;min-width:0;text-align:center;display:flex;flex-direction:column;gap:4px}
+.arena-spectator-identity>span{color:#97b8ca;font-size:8px;font-weight:750;letter-spacing:1.5px}
+.arena-spectator-identity>strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+@media (orientation:landscape) and (max-height:600px){
+  .arena-map-toggle{right:max(12px,env(safe-area-inset-right));top:57px;width:90px;min-height:34px;font-size:9px;padding:6px;gap:7px}.arena-board{width:205px;right:calc(max(12px,env(safe-area-inset-right)) + 98px)}.arena-board-heading{font-size:7px}.arena-map-profile{margin-top:6px}.arena-map-profile svg{height:26px}.arena-map-endpoints{font-size:6px;margin-top:2px}
+  .arena-race-standings{gap:6px;margin:7px 0}.arena-race-identity{gap:4px}.arena-race-identity>b{font-size:8px;flex-basis:10px}.arena-race-identity>strong{font-size:8px}.arena-map-lane{padding-top:4px}.arena-map-track{height:3px}.arena-map-marker{width:7px;height:7px;font-size:8px;line-height:5px}.arena-map-track:after{height:7px}
+  .arena-spectator{bottom:max(12px,env(safe-area-inset-bottom));padding:7px 9px;width:min(310px,calc(100% - 32px))}.arena-spectator-reason{font-size:8px;margin-bottom:5px}.arena-spectator-identity>strong{font-size:12px}.arena-spectator-identity>span{font-size:7px}
+}
+@media (orientation:landscape) and (max-height:450px){
+  .arena-board{width:190px;padding:5px 9px}.arena-race-standings{gap:3px;margin:4px 0}.arena-map-profile{margin-top:4px}.arena-map-profile svg{height:18px}.arena-race-identity>strong{font-size:7px}
+}

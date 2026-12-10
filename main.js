@@ -5,7 +5,7 @@ import { GameAudio } from './audio.js';
 import { vehicles, maps, bestKey, normalizeSave } from './catalog.js';
 import { createShop } from './shop.js';
 import { initPlatform, requestLandscape } from './app-platform.js';
-import { ArenaClient } from './arena-client.js';
+import { ArenaClient, interpolateState, selectArenaSpectator } from './arena-client.js';
 import { createArenaUI } from './arena-ui.js';
 
 const elements = Object.create(null);
@@ -51,14 +51,23 @@ let hudTimer = 0;
 let lastSceneMode = '';
 let lastSceneWidth = 0;
 let lastSceneHeight = 0;
+let frameRequest = 0;
+let sceneVersion = 0;
+let lastSceneVersion = -1;
+const SIMULATION_STEP = 1 / 120;
+const previousState = {};
+const visualState = {};
+renderer.onInvalidate = invalidateScene;
 let arenaState = null;
 let arenaPlayers = [];
+let arenaSpectatingId = null;
+let arenaViewPlayer = null;
 let arenaInputTimer = 0;
 let arenaUiTimer = 0;
 let arenaActionPending = false;
 const arenaColors = ['#ec7249', '#65b9d2', '#b6d65c', '#c58dc9'];
 const isArena = () => Boolean(run?.arena);
-const raceState = () => isArena() && arenaState ? arenaState : physics.state;
+const raceState = () => isArena() ? arenaViewPlayer?.state || arenaState || physics.state : physics.state;
 const keys = new Set();
 const pointers = { gas: new Set(), brake: new Set(), boost: new Set() };
 const input = { gas: 0, brake: 0, boost: 0 };
@@ -82,6 +91,11 @@ const arenaUI = createArenaUI({
   onReady: ready => arena.send('ready', { ready }),
   onStart: () => { requestLandscape(); arena.send('start'); },
   onRematch: () => arena.send('rematch'),
+  onSpectate: direction => {
+    updateArenaView(direction);
+    updateArenaRaceUI();
+    updateHUD();
+  },
   onLeave: home,
   onClose: home,
 });
@@ -111,7 +125,7 @@ async function arenaRequest(type, values) {
 function prepareArena(room) {
   recordBest(); persist(); clearInput();
   physics.reset({ map: room.map, difficulty: room.difficulty, vehicle: 'jeep', upgrades: Object.fromEntries(Object.keys(save.upgrades.jeep).map(key => [key, 0])), parts: { tires: 'allterrain', suspension: 'stock', engine: 'stock', gearbox: 'balanced', boost: 'nitro' } });
-  arenaState = physics.state; arenaPlayers = [];
+  arenaState = physics.state; arenaPlayers = []; arenaSpectatingId = null; arenaViewPlayer = null;
   run = { arena: true, map: room.map, difficulty: room.difficulty, vehicle: 'jeep',
     parts: { ...physics.config.parts }, upgrades: {}, style: { paint: arenaColors[room.players.findIndex(player => player.id === arena.id)] || arenaColors[0] },
     fuel: 100, nitro: 100, coins: 0, pickups: [], distance: 0, peakSpeed: 0 };
@@ -121,6 +135,21 @@ function prepareArena(room) {
   $('gameStage').dataset.map = room.map;
   $('gameStage').classList.toggle('lunar', room.map === 'moon' || room.map === 'volcano');
   updateMode(); updateHUD();
+}
+
+function updateArenaView(direction = 0) {
+  const target = arena.room?.status === 'racing'
+    ? selectArenaSpectator(arenaPlayers, arena.id, arenaSpectatingId, direction) : null;
+  arenaSpectatingId = target?.id || null;
+  arenaViewPlayer = target || arenaPlayers.find(player => player.id === arena.id) || null;
+}
+
+function updateArenaRaceUI() {
+  if (!arena.room) return;
+  const latest = arena.snapshots.at(-1);
+  arenaUI.updateRace({ ...arena.room,
+    serverTime: latest ? latest.serverTime + performance.now() - latest.receivedAt : arena.room.serverTime,
+  }, arena.id, { spectatingId: arenaSpectatingId });
 }
 
 function handleArenaEvent(event) {
@@ -216,6 +245,8 @@ function updateMode() {
   document.body.classList.toggle('in-race', active);
   document.body.dataset.mode = mode;
   updateDock();
+  if (mode === 'playing' || mode === 'ending' || mode === 'arena') requestFrame();
+  else invalidateScene();
 }
 
 function updateDock() {
@@ -308,7 +339,7 @@ function recordBest() {
 
 function home() {
   arena.leave(); arenaUI.close(); arenaUI.setRoom(null, null);
-  arenaState = null; arenaPlayers = [];
+  arenaState = null; arenaPlayers = []; arenaSpectatingId = null; arenaViewPlayer = null;
   recordBest(); persist(); mode = 'home'; run = null;
   clearTimeout(toastTimeout); show($('toast'), false);
   clearInput(); renderer.reset(); audio.stop();
@@ -329,6 +360,7 @@ function start() {
   clearInput();
   physics.reset(physicsOptions());
   renderer.reset(); accumulator = 0;
+  resetVisualState();
   run = {
     map: save.map, difficulty: save.difficulty, vehicle: save.vehicle, fuel: 100, coins: 0, pickups: [], spawnX: 21, group: 0,
     parts: { ...save.parts[save.vehicle] }, upgrades: { ...save.upgrades[save.vehicle] }, style: { ...save.styles[save.vehicle] },
@@ -352,6 +384,7 @@ function pause() {
 function resume() {
   if (mode !== 'paused' || modal) return;
   clearInput(); accumulator = 0; mode = 'playing'; updateMode();
+  resetVisualState();
   $('resumeBtn').blur();
 }
 
@@ -465,42 +498,68 @@ function updateHUD() {
   if (!run) return;
   const s = raceState();
   const distanceCovered = mode === 'ending' || mode === 'result' ? run.distance : s.distance;
-  $('distanceValue').textContent = format(distanceCovered);
-  $('runCoins').textContent = format(run.coins);
-  $('fuelValue').textContent = `${Math.ceil(run.fuel)}%`;
-  $('fuelFill').style.width = `${run.fuel}%`;
+  setHUDText('distanceValue', format(distanceCovered));
+  setHUDText('runCoins', format(run.coins));
+  setHUDText('fuelValue', `${Math.ceil(run.fuel)}%`);
+  $('fuelFill').style.transform = `scaleX(${clamp(run.fuel / 100, 0, 1).toFixed(3)})`;
   $('fuelFill').classList.toggle('low', run.fuel < 24);
   const speed = Math.abs(s.vx) * 3.6;
   const gaugeMax = Math.max(120, Math.ceil(physics.maxSpeed * 3.6 / 40) * 40);
-  $('speedValue').textContent = Math.round(speed);
-  $('speedMax').textContent = `${gaugeMax}`;
+  setHUDText('speedValue', Math.round(speed));
+  setHUDText('speedMax', gaugeMax);
   $('speedNeedle').setAttribute('transform', `rotate(${-50 + clamp(speed / gaugeMax, 0, 1) * 180} 90 91)`);
   $('speedometer').setAttribute('aria-label', `Tốc độ ${Math.round(speed)} ki lô mét trên giờ`);
-  $('gearValue').textContent = s.vx < -0.4 ? 'R' : speed < 1 ? 'N' : `${Math.min(run.parts.gearbox === 'long' ? 6 : 5, 1 + Math.floor(speed / 24))}`;
-  $('boostFill').style.width = `${run.nitro}%`;
+  setHUDText('gearValue', s.vx < -0.4 ? 'R' : speed < 1 ? 'N' : `${Math.min(run.parts.gearbox === 'long' ? 6 : 5, 1 + Math.floor(speed / 24))}`);
+  $('boostFill').style.transform = `scaleX(${clamp(run.nitro / 100, 0, 1).toFixed(3)})`;
   $('boostBtn').classList.toggle('depleted', run.nitro < 2);
   if (isArena()) {
     const player = arena.room?.players.find(candidate => candidate.id === arena.id);
-    const raceHint = player?.status === 'finished' ? 'ĐÃ VỀ ĐÍCH · ĐANG CHỜ CÁC TAY ĐUA KHÁC'
-      : player?.status === 'crashed' ? 'LẬT XE · ĐANG XEM KẾT QUẢ TRỰC TIẾP'
-        : `ĐÍCH ${arena.room?.distance || 300} m · XE ĐỐI THỦ KHÔNG VA CHẠM`;
-    $('terrainLabel').textContent = `${maps.find(m => m.id === run.map).name.toLocaleUpperCase('vi-VN')} · ${raceHint}`;
+    const raceHint = arenaSpectatingId ? `ĐANG XEM: ${arenaViewPlayer.name}`
+      : player?.status === 'finished' ? 'ĐÃ VỀ ĐÍCH · ĐANG CHỜ KẾT QUẢ'
+        : player && !['racing', 'waiting'].includes(player.status) ? 'ĐÃ DỪNG ĐUA · ĐANG CHỜ KẾT QUẢ'
+          : `ĐÍCH ${arena.room?.distance || 300} m · XE ĐỐI THỦ KHÔNG VA CHẠM`;
+    setHUDText('terrainLabel', `${maps.find(m => m.id === run.map).name.toLocaleUpperCase('vi-VN')} · ${raceHint}`);
     return;
   }
-  $('bestDistance').textContent = format(Math.max(save.bests[bestKey(run.map, run.difficulty)] || 0, distanceCovered));
+  setHUDText('bestDistance', format(Math.max(save.bests[bestKey(run.map, run.difficulty)] || 0, distanceCovered)));
   const next = run.pickups.find(p => p.type === 'fuel' && !p.collected && p.x > s.x - 1.5);
   const distance = Math.max(0, Math.round((next?.x ?? run.nextFuel) - s.x));
-  $('terrainLabel').textContent = `${maps.find(m => m.id === run.map).name.toLocaleUpperCase('vi-VN')} · XĂNG TIẾP THEO: ${distance} m`;
+  setHUDText('terrainLabel', `${maps.find(m => m.id === run.map).name.toLocaleUpperCase('vi-VN')} · XĂNG TIẾP THEO: ${distance} m`);
+}
+
+function setHUDText(id, value) {
+  const element = $(id), text = String(value);
+  if (element.textContent !== text) element.textContent = text;
+}
+
+function resetVisualState() {
+  interpolateState(null, physics.state, 1, previousState);
+  interpolateState(null, physics.state, 1, visualState);
+}
+
+function requestFrame() {
+  if (!frameRequest && !document.hidden) frameRequest = requestAnimationFrame(frame);
+}
+
+function invalidateScene() {
+  sceneVersion++;
+  requestFrame();
 }
 
 function frame(timestamp) {
+  frameRequest = 0;
+  if (document.hidden) { lastTime = 0; lastRenderTime = 0; return; }
   const dt = lastTime ? clamp((timestamp - lastTime) / 1000, 0, 0.05) : 1 / 60;
   lastTime = timestamp;
   if (mode === 'home' || mode === 'playing' || mode === 'ending' || mode === 'arena') renderTime += dt;
   if (isArena()) {
-    arenaPlayers = arena.sample();
+    arenaPlayers = arena.sample().map(player => {
+      const current = arena.room?.players.find(candidate => candidate.id === player.id);
+      return { ...player, status: current?.status || player.status, connected: current?.connected ?? player.connected };
+    });
     const self = arenaPlayers.find(player => player.id === arena.id);
     if (self) { arenaState = self.state; run.fuel = self.fuel; run.nitro = self.nitro; run.distance = self.distance; run.peakSpeed = Math.max(run.peakSpeed, Math.abs(self.state.vx) * 3.6); }
+    updateArenaView();
     arenaInputTimer += dt; arenaUiTimer += dt;
     if (arenaInputTimer >= 0.05) {
       arenaInputTimer = 0;
@@ -509,14 +568,18 @@ function frame(timestamp) {
     }
     if (arenaUiTimer >= 0.1) {
       arenaUiTimer = 0;
-      const latest = arena.snapshots.at(-1);
-      if (arena.room) arenaUI.updateRace({ ...arena.room, serverTime: latest ? latest.serverTime + performance.now() - latest.receivedAt : arena.room.serverTime }, arena.id);
+      updateArenaRaceUI();
       updateHUD();
     }
   }
   if (mode === 'playing') {
     accumulator += dt;
-    while (accumulator >= 1 / 120 && mode === 'playing') { step(1 / 120); accumulator -= 1 / 120; }
+    while (accumulator + 1e-9 >= SIMULATION_STEP && mode === 'playing') {
+      // Keep interpolation separate from live collision, reward and fuel state.
+      interpolateState(null, physics.state, 1, previousState);
+      step(SIMULATION_STEP);
+      accumulator = Math.max(0, accumulator - SIMULATION_STEP);
+    }
   } else if (mode === 'ending') {
     physics.update(dt, { brake: run.reason === 'crash' ? 1 : 0 }); run.endTime += dt;
     if (run.endTime > 1.05) showResult();
@@ -524,7 +587,7 @@ function frame(timestamp) {
   // Schedule continuous audio once per display frame, not per physics substep.
   if (mode === 'playing' || mode === 'arena') {
     const s = raceState();
-    audio.update({ speed: s.speed, gas: input.gas && run.fuel > 0, onGround: s.onGround,
+    audio.update({ speed: s.speed, gas: arenaSpectatingId ? Math.abs(s.vx) > 0.5 : input.gas && run.fuel > 0, onGround: s.onGround,
       airHeight: s.airHeight, load: ((s.wheels[0].load || 0) + (s.wheels[1].load || 0)) * 0.5,
       map: run.map, paused: mode === 'arena' && (arena.room?.status !== 'racing' || !arena.connected || arenaUI.isOpen || s.crashed) });
   }
@@ -534,25 +597,33 @@ function frame(timestamp) {
   }
   const animated = !modal && !arenaUI.isOpen && (mode === 'playing' || mode === 'ending' || mode === 'arena');
   const resized = renderer.width !== lastSceneWidth || renderer.height !== lastSceneHeight;
+  const invalidated = sceneVersion !== lastSceneVersion;
   renderAccumulator = animated ? Math.min(0.12, renderAccumulator + dt) : 0;
-  const targetFps = mode === 'home' ? (renderer.quality === 'low' ? 20 : 30)
-    : renderer.quality === 'low' ? 30 : renderer.quality === 'medium' ? 45 : 60;
-  if (animated || mode !== lastSceneMode || resized) {
-    if (mode !== lastSceneMode || resized || renderAccumulator + 1e-9 >= 1 / targetFps) {
+  // 30 divides a 60 Hz display evenly; 45 produces alternating frame lengths.
+  const targetFps = renderer.quality === 'high' ? 60 : 30;
+  if (animated || mode !== lastSceneMode || resized || invalidated) {
+    if (mode !== lastSceneMode || resized || invalidated || renderAccumulator + 1e-9 >= 1 / targetFps) {
+      const renderedVersion = sceneVersion;
       const renderDt = lastRenderTime ? clamp((timestamp - lastRenderTime) / 1000, 0, 0.12) : dt;
       lastRenderTime = timestamp;
       // Consume near-exact intervals too; a floating-point remainder just below
       // one interval would otherwise render again on the following callback.
       renderAccumulator = Math.max(0, renderAccumulator - Math.floor((renderAccumulator + 1e-9) * targetFps) / targetFps);
-      renderer.render({ state: raceState(), mode: mode === 'arena' ? 'playing' : mode, map: run?.map || save.map, difficulty: run?.difficulty || save.difficulty, vehicle: run?.vehicle || save.vehicle, style: run?.style || save.styles[save.vehicle], parts: run?.parts || save.parts[save.vehicle], boost: !!raceState().boosting, pickups: run?.pickups || [], time: renderTime, dt: renderDt, displayDt: dt, gas: !!input.gas,
-        opponents: isArena() ? arenaPlayers.filter(player => player.id !== arena.id).map(player => ({ ...player, style: { paint: arenaColors[arena.room.players.findIndex(candidate => candidate.id === player.id)] || arenaColors[1] } })) : [],
+      const viewId = isArena() ? arenaSpectatingId || arena.id : null;
+      const viewStyle = isArena() ? { paint: arenaColors[arena.room.players.findIndex(player => player.id === viewId)] || arenaColors[0] } : run?.style || save.styles[save.vehicle];
+      const state = mode === 'playing' ? interpolateState(previousState, physics.state, clamp(accumulator / SIMULATION_STEP, 0, 1), visualState) : raceState();
+      renderer.render({ state, mode: mode === 'arena' ? 'playing' : mode, map: run?.map || save.map, difficulty: run?.difficulty || save.difficulty, vehicle: run?.vehicle || save.vehicle, style: viewStyle, parts: run?.parts || save.parts[save.vehicle], boost: !!state.boosting, pickups: run?.pickups || [], time: renderTime, dt: renderDt, displayDt: dt, gas: arenaSpectatingId ? Math.abs(state.vx) > 0.5 : !!input.gas,
+        opponents: isArena() ? arenaPlayers.filter(player => player.id !== viewId).map(player => ({ ...player, self: player.id === arena.id, style: { paint: arenaColors[arena.room.players.findIndex(candidate => candidate.id === player.id)] || arenaColors[1] } })) : [],
         finishDistance: isArena() ? (arena.room?.distance || 300) : null,
-        playerLabel: isArena() ? arena.room?.players.find(player => player.id === arena.id)?.name : null });
+        cameraTargetId: viewId, playerIsSelf: !arenaSpectatingId,
+        playerLabel: isArena() ? arena.room?.players.find(player => player.id === viewId)?.name : null });
+      lastSceneVersion = renderedVersion;
     }
     lastSceneMode = mode; lastSceneWidth = renderer.width; lastSceneHeight = renderer.height;
   }
   if (document.body.dataset.graphics !== renderer.quality) document.body.dataset.graphics = renderer.quality;
-  requestAnimationFrame(frame);
+  if (mode === 'playing' || mode === 'ending' || isArena() && arena.room?.status !== 'finished') requestFrame();
+  else { lastTime = 0; lastRenderTime = 0; }
 }
 
 function renderMaps() {
@@ -665,6 +736,7 @@ function changeGraphics(event) {
   $('graphicsQuality').value = graphicsMode; $('settingsGraphics').value = graphicsMode;
   try { localStorage.setItem('hillrush-graphics', graphicsMode); } catch { /* The current session still uses this quality. */ }
   lastSceneMode = '';
+  invalidateScene();
 }
 $('graphicsQuality').addEventListener('change', changeGraphics);
 $('settingsGraphics').addEventListener('change', changeGraphics);
@@ -723,20 +795,39 @@ document.addEventListener('keydown', event => {
 });
 document.addEventListener('keyup', event => { keys.delete(event.code); readInput(); });
 window.addEventListener('blur', () => { if (mode === 'playing') pause(); clearInput(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'playing') pause(); });
+function handleVisibilityChange() {
+  lastTime = 0; lastRenderTime = 0;
+  if (document.hidden) {
+    if (mode === 'playing') pause();
+    clearInput(); audio.stop();
+    if (isArena()) arena.send('input', { gas: 0, brake: 0, boost: 0 });
+    if (frameRequest) cancelAnimationFrame(frameRequest);
+    frameRequest = 0;
+  } else {
+    accumulator = 0; resetVisualState(); invalidateScene();
+  }
+}
+document.addEventListener('visibilitychange', handleVisibilityChange);
 window.addEventListener('pagehide', () => { recordBest(); persist(); });
 
 initPlatform({ onPortrait: () => { if (mode === 'playing') pause(); clearInput(); }, onLandscape: () => renderer.resize(), onBack: () => { if (modal) closeModal(); else if (mode === 'playing') pause(); else if (mode === 'paused') home(); else if (mode === 'result') home(); else window.HillRushAndroid?.exit?.(); } });
-updateProfile(); updateMode(); persist(); requestAnimationFrame(frame);
+resetVisualState(); updateProfile(); updateMode(); persist(); requestFrame();
 
 // A read-only snapshot makes real-browser smoke tests and local tuning repeatable.
 window.hillRush = Object.freeze({
   getSnapshot: () => {
-    const s = physics.state;
+    const s = isArena() ? arenaState || physics.state : physics.state;
     return {
       mode, map: save.map, difficulty: save.difficulty, vehicle: save.vehicle,
       coins: save.coins, best: save.bests[recordKey()] || 0, sound: save.sound,
       performance: renderer.getPerformanceStats(),
+      arena: isArena() ? {
+        code: arena.room?.code, status: arena.room?.status, playerId: arena.id,
+        spectatingId: arenaSpectatingId, viewPlayerId: arenaViewPlayer?.id || arena.id,
+        viewX: raceState().x, cameraX: renderer.cameraX,
+        players: arenaPlayers.map(player => ({ id: player.id, name: player.name, status: player.status,
+          connected: player.connected, distance: player.distance, x: player.state?.x })),
+      } : null,
       modal, garageTab: shop.getTab(), unlocked: [...save.unlocked],
       upgrades: { ...save.upgrades[save.vehicle] }, parts: { ...save.parts[save.vehicle] }, style: { ...save.styles[save.vehicle] },
       run: run ? {

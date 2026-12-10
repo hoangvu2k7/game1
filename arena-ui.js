@@ -1,4 +1,7 @@
+import { terrainHeight } from './physics.js';
+
 const mapNames = { meadow: 'Đồi gãy', desert: 'Cồn cát', moon: 'Mặt trăng', alpine: 'Đèo băng', volcano: 'Núi lửa' };
+const playerColors = ['#ec7249', '#65b9d2', '#b6d65c', '#c58dc9'];
 const statusNames = { waiting: 'Chờ xuất phát', racing: 'Đang đua', finished: 'Về đích', crashed: 'Lật xe', fuel: 'Hết xăng', timeout: 'Hết giờ', disconnected: 'Mất kết nối', left: 'Đã rời phòng', dnf: 'Dừng cuộc đua' };
 const distanceText = value => `${Math.max(0, Math.floor(Number(value) || 0))} m`;
 const validDistance = value => Number.isInteger(value) && value >= 50 && value <= 10000;
@@ -10,7 +13,7 @@ const node = (tag, className, text) => {
 };
 
 /** Lobby and race UI. Player-provided names and server text always use textContent. */
-export function createArenaUI({ onCreate, onJoin, onConfigure, onReady, onStart, onRematch, onLeave, onClose } = {}) {
+export function createArenaUI({ onCreate, onJoin, onConfigure, onReady, onStart, onRematch, onLeave, onClose, onSpectate } = {}) {
   const overlay = node('div', 'arena-overlay hidden');
   overlay.id = 'arenaModal';
   overlay.setAttribute('role', 'dialog');
@@ -47,17 +50,49 @@ export function createArenaUI({ onCreate, onJoin, onConfigure, onReady, onStart,
   const get = id => overlay.querySelector(`#${id}`);
   const hud = node('div', 'arena-hud hidden');
   hud.id = 'arenaHud';
-  hud.innerHTML = '<div class="arena-board"><div class="arena-board-heading"><span>ĐẤU TRƯỜNG</span><strong id="arenaRaceClock"></strong></div><ol id="arenaRaceStandings" class="arena-race-standings" aria-label="Thứ hạng trực tiếp"></ol><span id="arenaRaceTarget" class="arena-race-target">ĐÍCH 300 m</span></div><div id="arenaCountdown" class="arena-countdown hidden" role="status"></div>';
+  hud.innerHTML = `
+    <button id="arenaMapToggle" class="arena-map-toggle" type="button" aria-expanded="false" aria-controls="arenaRaceMap">BẢN ĐỒ <span aria-hidden="true">▾</span></button>
+    <section id="arenaRaceMap" class="arena-board hidden" aria-label="Bản đồ và thứ hạng trực tiếp">
+      <div class="arena-board-heading"><span>BẢN ĐỒ ĐƯỜNG ĐUA</span><strong id="arenaRaceClock"></strong></div>
+      <div class="arena-map-profile" aria-hidden="true">
+        <svg viewBox="0 0 200 34" preserveAspectRatio="none"><path id="arenaMapGround" class="arena-map-ground"></path><path id="arenaMapRoad" class="arena-map-road"></path><path class="arena-map-finish" d="M196 31V3m0 0h-10v9h10"></path></svg>
+        <div class="arena-map-endpoints"><span>0 m</span><span id="arenaMapFinish"></span></div>
+      </div>
+      <ol id="arenaRaceStandings" class="arena-race-standings" aria-label="Vị trí tay đua từ xuất phát đến đích"></ol>
+      <span id="arenaRaceTarget" class="arena-race-target">ĐÍCH 300 m</span>
+    </section>
+    <div id="arenaSpectator" class="arena-spectator hidden">
+      <p id="arenaSpectatorReason" class="arena-spectator-reason"></p>
+      <div class="arena-spectator-controls"><button id="arenaSpectatePrevious" type="button" aria-label="Xem tay đua trước">‹</button><div class="arena-spectator-identity"><span>ĐANG XEM</span><strong id="arenaSpectatorName" role="status"></strong></div><button id="arenaSpectateNext" type="button" aria-label="Xem tay đua tiếp theo">›</button></div>
+    </div>
+    <div id="arenaCountdown" class="arena-countdown hidden" role="status"></div>`;
   (document.getElementById('gameStage') || document.body).append(hud);
   let room = null;
   let playerId = null;
   let priorFocus = null;
   let copiedTimer = null;
   let hudKey = '';
+  let mapKey = '';
+  let mapRaceKey = '';
+  let mapExpanded = false;
   let opened = false;
   let inertShell = false;
 
   const setVisible = (element, visible) => element.classList.toggle('hidden', !visible);
+  const setMapExpanded = expanded => {
+    mapExpanded = expanded;
+    setVisible(hud.querySelector('#arenaRaceMap'), expanded);
+    const toggle = hud.querySelector('#arenaMapToggle');
+    toggle.setAttribute('aria-expanded', String(expanded));
+    toggle.setAttribute('aria-label', expanded ? 'Ẩn bản đồ đường đua' : 'Hiện bản đồ đường đua');
+    toggle.querySelector('span').textContent = expanded ? '×' : '▾';
+  };
+  setMapExpanded(false);
+  hud.querySelector('#arenaMapToggle').addEventListener('click', () => setMapExpanded(!mapExpanded));
+  hud.querySelector('#arenaMapToggle').addEventListener('keydown', event => event.stopPropagation());
+  hud.querySelector('#arenaSpectatePrevious').addEventListener('click', () => onSpectate?.(-1));
+  hud.querySelector('#arenaSpectateNext').addEventListener('click', () => onSpectate?.(1));
+  hud.querySelector('#arenaSpectator').addEventListener('keydown', event => event.stopPropagation());
   const nameValue = () => get('arenaName').value.trim() || 'Tay đua';
   const close = () => {
     if (!opened) return;
@@ -156,6 +191,7 @@ export function createArenaUI({ onCreate, onJoin, onConfigure, onReady, onStart,
   });
 
   function setRoom(nextRoom, id) {
+    if (room?.code !== nextRoom?.code || playerId !== id || !nextRoom || nextRoom.status === 'lobby') { hudKey = ''; mapKey = ''; mapRaceKey = ''; setMapExpanded(false); }
     const preserveDistanceEdit = room?.code === nextRoom?.code && room?.status === 'lobby' && nextRoom?.status === 'lobby' && room?.hostId === id && nextRoom?.hostId === id && room?.distance === nextRoom?.distance;
     room = nextRoom;
     playerId = id;
@@ -196,10 +232,43 @@ export function createArenaUI({ onCreate, onJoin, onConfigure, onReady, onStart,
     updateRace(room, id);
   }
 
-  function updateRace(race, id = playerId) {
+  function updateMap(race, players) {
+    const target = race.distance || 300;
+    const start = players.find(player => Number.isFinite(player.state?.startX))?.state.startX ?? 6;
+    const nextMapKey = `${race.map}/${race.difficulty}/${target}/${start}`;
+    if (nextMapKey === mapKey) return;
+    mapKey = nextMapKey;
+    const samples = Array.from({ length: 101 }, (_, index) => terrainHeight(start + target * index / 100, race.map, race.difficulty));
+    const low = Math.min(...samples), high = Math.max(...samples);
+    const points = samples.map((height, index) => `${(4 + 192 * index / 100).toFixed(1)},${(28 - (height - low) / Math.max(1, high - low) * 23).toFixed(1)}`);
+    const road = `M${points.join('L')}`;
+    hud.querySelector('#arenaMapRoad').setAttribute('d', road);
+    hud.querySelector('#arenaMapGround').setAttribute('d', `${road}L196,34L4,34Z`);
+    hud.querySelector('#arenaMapFinish').textContent = `ĐÍCH ${distanceText(target)}`;
+  }
+
+  function updateSpectator(race, id, spectatingId) {
+    const players = race.players || [];
+    const self = players.find(player => player.id === id);
+    const eligible = players.filter(player => player.id !== id && player.status === 'racing' && player.connected !== false);
+    const watched = eligible.find(player => player.id === spectatingId);
+    const visible = race.status === 'racing' && self && !['racing', 'waiting'].includes(self.status) && Boolean(watched);
+    setVisible(hud.querySelector('#arenaSpectator'), visible);
+    if (!visible) return;
+    const reason = self.status === 'finished' ? 'BẠN ĐÃ VỀ ĐÍCH' : `BẠN ĐÃ DỪNG · ${(statusNames[self.status] || 'Dừng cuộc đua').toLocaleUpperCase('vi-VN')}`;
+    hud.querySelector('#arenaSpectatorReason').textContent = reason;
+    const label = hud.querySelector('#arenaSpectatorName');
+    const name = watched.name || 'Tay đua';
+    if (label.textContent !== name) label.textContent = name;
+    for (const button of hud.querySelectorAll('.arena-spectator-controls button')) button.disabled = eligible.length < 2;
+  }
+
+  function updateRace(race, id = playerId, { spectatingId = null } = {}) {
     const active = race && ['countdown', 'racing'].includes(race.status);
     hud.classList.toggle('hidden', !active);
-    if (!active) return;
+    if (!active) { hudKey = ''; mapRaceKey = ''; setMapExpanded(false); return; }
+    const nextMapRaceKey = `${race.code}/${race.startAt}/${id}`;
+    if (nextMapRaceKey !== mapRaceKey) { mapRaceKey = nextMapRaceKey; setMapExpanded(false); }
     const countdown = race.status === 'countdown';
     const countdownElement = hud.querySelector('#arenaCountdown');
     countdownElement.classList.toggle('hidden', !countdown);
@@ -207,13 +276,36 @@ export function createArenaUI({ onCreate, onJoin, onConfigure, onReady, onStart,
     const remaining = Number.isFinite(race.remaining) ? race.remaining : Math.max(0, (race.duration || 90) - ((race.serverTime - race.startAt) / 1000));
     hud.querySelector('#arenaRaceClock').textContent = countdown ? 'XUẤT PHÁT' : `${Math.ceil(remaining)}s`;
     hud.querySelector('#arenaRaceTarget').textContent = `ĐÍCH ${race.distance || 300} m · ${race.code || ''}`;
-    const standings = race.standings?.length ? race.standings : [...(race.players || [])].sort((a, b) => (b.distance || 0) - (a.distance || 0));
-    const nextKey = JSON.stringify(standings.map(player => [player.id, player.name, Math.floor(player.distance || 0), player.status, player.connected, player.rank]));
+    const players = race.players || [];
+    const standings = race.standings?.length ? race.standings.map(player => ({ ...players.find(candidate => candidate.id === player.id), ...player })) : [...players].sort((a, b) => (b.distance || 0) - (a.distance || 0));
+    updateMap(race, players);
+    updateSpectator(race, id, spectatingId);
+    const position = player => Number.isFinite(player.state?.x) && Number.isFinite(player.state?.startX) ? Math.max(0, player.state.x - player.state.startX) : Math.max(0, player.distance || 0);
+    const nextKey = JSON.stringify([race.code, race.distance, id, spectatingId, standings.map(player => [player.id, player.name, position(player).toFixed(1), player.status, player.connected, player.rank])]);
     if (nextKey === hudKey) return;
     hudKey = nextKey;
     hud.querySelector('#arenaRaceStandings').replaceChildren(...standings.map((player, index) => {
-      const row = node('li', `arena-race-row${player.id === id ? ' is-you' : ''}`);
-      row.append(node('b', '', String(player.rank || index + 1)), node('span', 'arena-race-name', `${player.name || 'Tay đua'}${player.id === id ? ' •' : ''}`), node('strong', '', player.status === 'finished' ? 'ĐÍCH' : player.connected === false ? '…' : distanceText(player.distance)));
+      const row = node('li', `arena-race-row${player.id === id ? ' is-you' : ''}${player.id === spectatingId ? ' is-watched' : ''}`);
+      const colorIndex = players.findIndex(candidate => candidate.id === player.id);
+      row.style.setProperty('--racer-color', playerColors[Math.max(0, colorIndex) % playerColors.length]);
+      const name = `${player.name || 'Tay đua'}${player.id === id ? ' (bạn)' : ''}`;
+      const distance = position(player);
+      const stopped = !['racing', 'waiting', 'finished'].includes(player.status) || player.connected === false;
+      row.classList.toggle('is-stopped', stopped);
+      const progress = Math.max(0, Math.min(100, distance / (race.distance || 300) * 100));
+      const status = player.status === 'finished' ? 'ĐÍCH ✓' : player.connected === false ? 'Mất kết nối' : stopped ? statusNames[player.status] || 'Dừng' : `Còn ${distanceText(Math.ceil(Math.max(0, (race.distance || 300) - distance)))}`;
+      const identity = node('div', 'arena-race-identity');
+      identity.append(node('b', '', String(player.rank || index + 1)), node('span', 'arena-race-name', name), node('strong', '', status));
+      const lane = node('div', 'arena-map-lane');
+      lane.setAttribute('aria-hidden', 'true');
+      const track = node('div', 'arena-map-track');
+      const fill = node('span', 'arena-map-progress');
+      fill.style.width = `${progress}%`;
+      const marker = node('span', 'arena-map-marker', stopped ? '×' : '');
+      marker.style.left = `${progress}%`;
+      track.append(fill, marker); lane.append(track);
+      row.setAttribute('aria-label', `${player.rank || index + 1}. ${name}. ${status}. Vị trí ${distanceText(distance)}.`);
+      row.append(identity, lane);
       return row;
     }));
   }

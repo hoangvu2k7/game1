@@ -1,6 +1,7 @@
 import { terrainHeight, VEHICLE_TUNING } from './physics.js';
 import { drawAlternateBody } from './vehicle-art.js';
-import { drawJeepBody } from './jeep-art.js';
+import { drawJeepBody, drawJeepBodyLayer } from './jeep-art.js';
+import { drawDriver } from './driver-art.js';
 import { drawWheelArt } from './wheel-art.js';
 
 const TAU = Math.PI * 2;
@@ -11,6 +12,9 @@ const QUALITY = Object.freeze({
   high: { dpr: 2, pixels: 3000000, terrainStep: 5, detailStep: 1, mountainStep: 8, rockRows: 4, strata: 5, treeStep: 43, particles: 220, tracks: 300, dustInterval: 0.045, backgroundInterval: 1 / 40 },
 });
 const QUALITY_NAMES = ['low', 'medium', 'high'];
+const BODY_BOUNDS = Object.freeze({ x: -2.3, y: -1.85, width: 4.7, height: 2.6 });
+const MAX_BODY_SPRITES = 8;
+const MAX_BODY_BYTES = 6 * 1024 * 1024;
 const tint = (hex, amount) => `rgb(${hex.match(/[\da-f]{2}/gi).map(value => {
   const channel = parseInt(value, 16);
   return Math.round(amount > 0 ? channel + (255 - channel) * amount : channel * (1 + amount));
@@ -57,8 +61,10 @@ export class GameRenderer {
     this.tracks = []; this.lastContacts = [null, null]; this.lastLandingId = 0;
     this.landingContacts = [false, false];
     this.cameraVelocityX = 0; this.cameraVelocityY = 0; this.zoom = 1;
+    this.cameraTargetId = null;
     this.impactOffset = 0; this.impactVelocity = 0;
     this.dustSprites = new Map();
+    this.bodySprites = new Map(); this.bodySpriteBytes = 0;
     this.terrainSamples = new Float64Array(2048);
     this.terrainSampleKeys = new Float64Array(2048).fill(NaN);
     this.terrainPoints = [];
@@ -81,19 +87,24 @@ export class GameRenderer {
 
   resize() {
     const rect = this.canvas.getBoundingClientRect();
+    const previousWidth = this.width, previousHeight = this.height, previousDpr = this.dpr;
     this.width = rect.width; this.height = rect.height;
     this.dpr = Math.min(window.devicePixelRatio || 1, this.detail.dpr,
       Math.sqrt(this.detail.pixels / Math.max(1, rect.width * rect.height)));
     const width = Math.max(1, Math.round(rect.width * this.dpr));
     const height = Math.max(1, Math.round(rect.height * this.dpr));
     // Reassigning a canvas dimension destroys its backing store and drawing state.
-    if (this.canvas.width !== width || this.canvas.height !== height) {
+    const backingChanged = this.canvas.width !== width || this.canvas.height !== height;
+    if (backingChanged) {
       this.canvas.width = width; this.canvas.height = height;
     }
     if (this.background && (this.background.width !== width || this.background.height !== height)) {
       this.background.width = width; this.background.height = height;
     }
-    this.backgroundAge = Infinity;
+    if (backingChanged || previousWidth !== this.width || previousHeight !== this.height || previousDpr !== this.dpr) {
+      this.backgroundAge = Infinity;
+      this.onInvalidate?.();
+    }
   }
 
   setQuality(mode = 'auto') {
@@ -108,6 +119,7 @@ export class GameRenderer {
   _applyQuality(tier) {
     if (tier === this.quality) return;
     this.quality = tier; this.detail = QUALITY[tier];
+    this.bodySprites.clear(); this.bodySpriteBytes = 0;
     this.resize();
     if (this.particles.length > this.detail.particles) this.particles.splice(0, this.particles.length - this.detail.particles);
     if (this.tracks.length > this.detail.tracks) this.tracks.splice(0, this.tracks.length - this.detail.tracks);
@@ -117,7 +129,8 @@ export class GameRenderer {
     return { mode: this.qualityMode, tier: this.quality, renderMs: Number(this.renderMs.toFixed(2)),
       frameMs: Number(this.frameMs.toFixed(2)), dpr: Number(this.dpr.toFixed(2)),
       pixels: this.canvas.width * this.canvas.height,
-      canvasBytes: 4 * (this.canvas.width * this.canvas.height + (this.background ? this.background.width * this.background.height : 0)),
+      canvasBytes: 4 * (this.canvas.width * this.canvas.height + (this.background ? this.background.width * this.background.height : 0)) + this.bodySpriteBytes,
+      bodySpriteBytes: this.bodySpriteBytes,
       particles: this.particles.length, tracks: this.tracks.length };
   }
 
@@ -170,6 +183,8 @@ export class GameRenderer {
     this.landingContacts = [false, false];
     this.cameraVelocityX = 0; this.cameraVelocityY = 0; this.zoom = 1;
     this.impactOffset = 0; this.impactVelocity = 0; this.lastDust = 0; this.shake = 0;
+    this.cameraTargetId = null;
+    this.onInvalidate?.();
   }
 
   project(x, y) {
@@ -277,6 +292,16 @@ export class GameRenderer {
     if (!this.width || !this.height) return;
     const renderStarted = performance.now();
     const { state, map = 'meadow', vehicle = 'jeep', mode = 'home', time = 0, dt = 1 / 60, displayDt = dt, pickups = [], gas = false, opponents = [] } = options;
+    const cameraTargetId = options.cameraTargetId ?? null;
+    if (cameraTargetId !== this.cameraTargetId) {
+      // Spectators can switch between cars hundreds of metres apart. Start the
+      // camera at the new car and discard contacts from the previous vehicle.
+      this.reset();
+      this.cameraTargetId = cameraTargetId;
+      this.lastLandingId = state?.landingId || 0;
+      this.landingContacts = [true, true];
+      this.backgroundAge = Infinity;
+    }
     const c = this.ctx, w = this.width, h = this.height;
     const home = mode === 'home';
     const effectDt = mode === 'playing' || mode === 'ending' || home ? clamp(dt, 0, 0.05) : 0;
@@ -353,6 +378,7 @@ export class GameRenderer {
       const ownStyle = this.style;
       for (const opponent of opponents) {
         if (!opponent?.state || !Number.isFinite(opponent.state.x)) continue;
+        if (!this.isVehicleVisible(opponent.state)) continue;
         this.style = opponent.style || { paint: '#65b9d2' };
         c.save(); c.globalAlpha = opponent.status === 'crashed' ? 0.42 : 0.78;
         this.drawShadows(opponent.state, map);
@@ -364,7 +390,7 @@ export class GameRenderer {
     this.drawParticles(effectDt);
     if (!home && (options.playerLabel || opponents.length)) {
       this.drawPlayerLabels([
-        { state: car, name: options.playerLabel, style: this.style, self: true },
+        { state: car, name: options.playerLabel, style: this.style, self: options.playerIsSelf !== false },
         ...opponents,
       ]);
     }
@@ -752,6 +778,55 @@ export class GameRenderer {
     }
   }
 
+  isVehicleVisible(car) {
+    // Include the rotated roof, long wheelbase, tyres and suspension travel.
+    const extent = Math.max(3, (car.wheelbase || 2.7) / 2 + (car.wheelRadius || 0.7) + 0.8) * this.scale;
+    const x = (car.x - this.cameraX) * this.scale;
+    // A car above the screen can still cast a visible shadow onto the road.
+    return x + extent >= 0 && x - extent <= this.width;
+  }
+
+  jeepBodySprites(color) {
+    if (!this.bodySprites || typeof document === 'undefined') return null;
+    // Bucket at the unzoomed resolution: camera breathing must not rebuild the
+    // artwork. Round upwards so small panel lines stay sharp on HiDPI screens.
+    const density = Math.max(16, Math.ceil(this.scale / (this.zoom || 1) * this.dpr / 16) * 16);
+    const key = `${color}:${this.quality}:${density}`;
+    let sprites = this.bodySprites.get(key);
+    if (sprites) {
+      this.bodySprites.delete(key); this.bodySprites.set(key, sprites);
+      return sprites;
+    }
+    const width = Math.ceil(BODY_BOUNDS.width * density), height = Math.ceil(BODY_BOUNDS.height * density);
+    const bytes = width * height * 8;
+    while (this.bodySprites.size && (this.bodySprites.size >= MAX_BODY_SPRITES || this.bodySpriteBytes + bytes > MAX_BODY_BYTES)) {
+      const oldest = this.bodySprites.keys().next().value;
+      this.bodySpriteBytes -= this.bodySprites.get(oldest).bytes;
+      this.bodySprites.delete(oldest);
+    }
+    sprites = { bytes, width: width / density, height: height / density };
+    for (const layer of ['rear', 'front']) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width; canvas.height = height;
+      const brush = canvas.getContext('2d');
+      brush.setTransform(density, 0, 0, density, -BODY_BOUNDS.x * density, -BODY_BOUNDS.y * density);
+      drawJeepBodyLayer(brush, color, this.quality, layer);
+      sprites[layer] = canvas;
+    }
+    this.bodySprites.set(key, sprites); this.bodySpriteBytes += bytes;
+    return sprites;
+  }
+
+  drawJeep(c, time, color, motion) {
+    const sprites = this.jeepBodySprites(color);
+    if (!sprites) { drawJeepBody(c, time, color, this.quality, motion); return; }
+    const { x, y } = BODY_BOUNDS;
+    // The final row/column may include a fraction of a transparent pixel.
+    c.drawImage(sprites.rear, x, y, sprites.width, sprites.height);
+    drawDriver(c, -.17, -.13, time, '#d86642', { quality: this.quality, motion });
+    c.drawImage(sprites.front, x, y, sprites.width, sprites.height);
+  }
+
   drawVehicle(car, vehicle, time) {
     const c = this.ctx, s = this.scale, p = this.project(car.x, car.y);
     const color = /^#[0-9a-f]{6}$/i.test(this.style.paint || '') ? this.style.paint : vehicleColors[vehicle] || vehicleColors.jeep;
@@ -785,7 +860,7 @@ export class GameRenderer {
     c.save(); c.translate(p.x, p.y); c.rotate(-car.angle); c.scale(s, s);
     c.lineJoin = 'round'; c.lineCap = 'round';
     const motion = this.reducedMotion ? 0 : Math.min(1, Math.abs(car.vx || 0) / 20);
-    if (vehicle === 'jeep') drawJeepBody(c, time, color, this.quality, motion);
+    if (vehicle === 'jeep') this.drawJeep(c, time, color, motion);
     else drawAlternateBody(c, vehicle, time, color, this.quality, motion);
     this.drawDecal(c, vehicle);
     c.restore();

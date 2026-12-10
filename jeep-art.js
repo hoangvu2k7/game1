@@ -41,9 +41,22 @@ function bolt(c, x, y, size = .024) {
 
 /** Painted body only: the physics renderer draws the moving axles and tyres. */
 export function drawJeepBody(c, time = 0, paint = '#ec7249', quality = 'high', motion = 0) {
+  drawJeepBodyLayer(c, paint, quality, 'rear');
+  drawDriver(c, -.17, -.13, time, '#d86642', { quality, motion });
+  drawJeepBodyLayer(c, paint, quality, 'front');
+}
+
+// Separate static panels from the driver so the game can reuse sharp body
+// sprites while the scarf/head, suspension and wheels keep moving every frame.
+export function drawJeepBodyLayer(c, paint = '#ec7249', quality = 'high', layer = 'front') {
   const detailed = quality !== 'low';
-  const dark = tint(paint, -.38), light = tint(paint, .48);
   c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  if (layer === 'rear') {
+    drawRear(c, detailed);
+    c.restore();
+    return;
+  }
+  const dark = tint(paint, -.38), light = tint(paint, .48);
   const finish = c.createLinearGradient(0, -.59, 0, .39);
   finish.addColorStop(0, light); finish.addColorStop(.27, tint(paint, .13));
   finish.addColorStop(.6, paint); finish.addColorStop(1, dark);
@@ -51,6 +64,11 @@ export function drawJeepBody(c, time = 0, paint = '#ec7249', quality = 'high', m
   metal.addColorStop(0, '#c5d2cd'); metal.addColorStop(.3, '#7e9392');
   metal.addColorStop(.55, '#d4ded5'); metal.addColorStop(1, '#344951');
 
+  drawFront(c, detailed, paint, dark, light, finish, metal);
+  c.restore();
+}
+
+function drawRear(c, detailed) {
   // Rear spare, frame rail and the dark footwell sit behind the painted tub.
   box(c, -2.11, -.38, .36, 1.02, .14, '#1d292d', '#101d24', .04);
   box(c, -2.08, -.32, .16, .87, .06, '#47534e');
@@ -73,8 +91,9 @@ export function drawJeepBody(c, time = 0, paint = '#ec7249', quality = 'high', m
   path(c, [[.67,-.53],[.91,-.67],[1.1,-.48],[1.1,-.22],[.76,-.24]], '#34464a');
   circle(c, .8, -.49, .075, '#162930', '#92a7a6', .017);
   line(c, [[.8,-.49],[.83,-.53]], '#f5d580', .012);
-  drawDriver(c, -.17, -.13, time, '#d86642', { quality, motion });
+}
 
+function drawFront(c, detailed, paint, dark, light, finish, metal) {
   // Roll bar and canvas top have separate lit faces, stitching and brackets.
   line(c, [[-1.43,-.22],[-1.37,-1.44],[-1.23,-1.54],[.72,-1.54],[1.09,-.48]], '#172b31', .13);
   line(c, [[-1.4,-.26],[-1.34,-1.42],[-1.22,-1.5],[.7,-1.5]], '#718b82', .039);
@@ -169,5 +188,4 @@ export function drawJeepBody(c, time = 0, paint = '#ec7249', quality = 'high', m
     line(c, [[-1.78,.02],[-1.7,-.01]], '#e9c5a333', .016);
     line(c, [[.91,-.14],[1.04,-.13]], '#f5d2af38', .014);
   }
-  c.restore();
 }

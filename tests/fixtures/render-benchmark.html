@@ -1,0 +1,96 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Hill Rush renderer benchmark</title>
+<style>
+  body { margin: 24px; font: 16px system-ui; color: #e8f1ee; background: #182a32; }
+  canvas { width: 640px; height: 360px; max-width: 45vw; border: 1px solid #92aaa5; }
+  pre { white-space: pre-wrap; }
+  button, select { margin: 6px; padding: 8px 12px; }
+</style>
+<h1>Renderer CPU benchmark</h1>
+<p>Same deterministic driving frames, resolution and quality. Alternating runs include a canvas flush every 30 frames. These times measure local drawing workload, not FPS or total device RAM.</p>
+<select id="quality"><option>high</option><option>medium</option><option>low</option></select>
+<button id="run">Run comparison</button>
+<button id="compare">Compare identical frame</button>
+<pre id="results">Ready</pre>
+<canvas id="before"></canvas> <canvas id="after"></canvas>
+<p>Absolute pixel difference ×6 (dark pixels are unchanged; thin antialiasing edges can differ after caching).</p>
+<canvas id="diff"></canvas>
+<script type="module">
+  import { GameRenderer as Before } from '/baseline/renderer.js';
+  import { GameRenderer as After } from '/current/renderer.js';
+  import { GamePhysics } from '/current/physics.js';
+  const first = new Before(document.querySelector('#before'));
+  const second = new After(document.querySelector('#after'));
+  const physics = new GamePhysics({ map: 'meadow', vehicle: 'jeep', difficulty: 'hard' });
+  const frames = [];
+  for (let frame = 0; frame < 240; frame++) {
+    physics.update(1 / 60, { gas: 1, brake: 0, boost: 0 });
+    frames.push(structuredClone(physics.state));
+  }
+  function render(renderer, index) {
+    let seed = index + 1;
+    const random = Math.random;
+    Math.random = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    try {
+      renderer.render({ mode: 'playing', map: 'meadow', vehicle: 'jeep', difficulty: 'hard',
+        state: frames[index % frames.length], time: index / 60, dt: 1 / 60, displayDt: 1 / 60, gas: true });
+    } finally { Math.random = random; }
+  }
+  function measure(renderer) {
+    renderer.reset();
+    const started = performance.now();
+    for (let frame = 0; frame < 360; frame++) {
+      render(renderer, frame);
+      if (frame % 30 === 29) renderer.ctx.getImageData(0, 0, 1, 1);
+    }
+    return (performance.now() - started) / 360;
+  }
+  document.querySelector('#run').onclick = async () => {
+    const button = document.querySelector('#run'), output = document.querySelector('#results');
+    button.disabled = true;
+    const quality = document.querySelector('#quality').value;
+    first.setQuality(quality); second.setQuality(quality);
+    for (let frame = 0; frame < 60; frame++) { render(first, frame); render(second, frame); }
+    const before = [], after = [];
+    for (let round = 0; round < 5; round++) {
+      output.textContent = `Running ${quality}: ${round + 1}/5`;
+      await new Promise(requestAnimationFrame);
+      if (round % 2) { after.push(measure(second)); before.push(measure(first)); }
+      else { before.push(measure(first)); after.push(measure(second)); }
+    }
+    const median = values => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+    const a = median(before), b = median(after);
+    output.textContent = JSON.stringify({ quality, devicePixelRatio, width: first.width, height: first.height,
+      baselineMsPerFrame: +a.toFixed(3), optimizedMsPerFrame: +b.toFixed(3),
+      reductionPercent: +((a - b) / a * 100).toFixed(1), baselineRuns: before, optimizedRuns: after,
+      baselineMemory: first.getPerformanceStats(), optimizedMemory: second.getPerformanceStats() }, null, 2);
+    button.disabled = false;
+  };
+  document.querySelector('#compare').onclick = () => {
+    const quality = document.querySelector('#quality').value;
+    first.setQuality(quality); second.setQuality(quality);
+    first.reset(); second.reset();
+    first.backgroundAge = Infinity; second.backgroundAge = Infinity;
+    for (let frame = 0; frame < 120; frame++) { render(first, frame); render(second, frame); }
+    const width = first.canvas.width, height = first.canvas.height;
+    const before = first.ctx.getImageData(0, 0, width, height);
+    const after = second.ctx.getImageData(0, 0, width, height);
+    const canvas = document.querySelector('#diff'); canvas.width = width; canvas.height = height;
+    const context = canvas.getContext('2d'), diff = context.createImageData(width, height);
+    let changed = 0, total = 0;
+    for (let i = 0; i < before.data.length; i += 4) {
+      let max = 0;
+      for (let channel = 0; channel < 3; channel++) {
+        const value = Math.abs(before.data[i + channel] - after.data[i + channel]);
+        total += value; max = Math.max(max, value); diff.data[i + channel] = value * 6;
+      }
+      if (max > 8) changed++;
+      diff.data[i + 3] = 255;
+    }
+    context.putImageData(diff, 0, 0);
+    document.querySelector('#results').textContent = JSON.stringify({ quality,
+      changedPixelsAbove8Of255: changed, changedPercent: +(changed / (width * height) * 100).toFixed(3),
+      meanChannelDifferenceOf255: +(total / (width * height * 3)).toFixed(4) }, null, 2);
+  };
+</script>

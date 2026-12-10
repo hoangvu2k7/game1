@@ -4,19 +4,58 @@ const SESSION_KEY = 'hillrush-arena-session';
 const MOTION_KEYS = ['x', 'y', 'vx', 'vy', 'angle', 'speed', 'angularVelocity', 'distance', 'airHeight', 'time'];
 const WHEEL_KEYS = ['x', 'y', 'angle', 'mountX', 'mountY', 'contactX', 'contactY', 'compression', 'load'];
 
-export function interpolateState(previous, current, amount) {
-  if (!previous || !current) return current || previous;
-  const blend = (a, b, fields) => {
-    const result = { ...b };
-    for (const key of fields) {
-      if (Number.isFinite(a[key]) && Number.isFinite(b[key])) result[key] = a[key] + (b[key] - a[key]) * amount;
-    }
-    return result;
-  };
-  const state = blend(previous, current, MOTION_KEYS);
+function blendFields(a, b, fields, amount, buffer) {
+  const result = buffer && buffer !== a && buffer !== b ? buffer : {};
+  for (const key in result) if (!(key in b)) delete result[key];
+  Object.assign(result, b);
+  for (const key of fields) {
+    if (Number.isFinite(a[key]) && Number.isFinite(b[key])) result[key] = a[key] + (b[key] - a[key]) * amount;
+  }
+  return result;
+}
+
+/** Pick a live racer to watch after the local racer has stopped. */
+export function selectArenaSpectator(players, playerId, targetId = null, direction = 0) {
+  if (!Array.isArray(players)) return null;
+  const self = players.find(player => player.id === playerId);
+  if (!self?.status || self.status === 'racing' || self.status === 'waiting') return null;
+  const candidates = players.filter(player => player.id !== playerId && player.status === 'racing'
+    && player.connected !== false && Number.isFinite(player.state?.x) && Number.isFinite(player.state?.y));
+  if (!candidates.length) return null;
+  const currentIndex = candidates.findIndex(player => player.id === targetId);
+  if (currentIndex >= 0) {
+    const step = Math.sign(direction) || 0;
+    return candidates[(currentIndex + step + candidates.length) % candidates.length];
+  }
+  // Keep the room order for manual cycling; automatic selection follows the
+  // leader without mutating the snapshots shared by interpolation and the HUD.
+  const distance = player => Number.isFinite(player.distance) ? player.distance
+    : Number.isFinite(player.state.distance) ? player.state.distance : 0;
+  return candidates.reduce((leader, player) => distance(player) > distance(leader) ? player : leader);
+}
+
+// An independent output buffer lets a local render loop reuse its visual state
+// without allocating a chassis and two wheel objects on every display frame.
+// Omit it when callers need independently-owned snapshot results.
+export function interpolateState(previous, current, amount, output) {
+  if (!previous || !current) {
+    if (!output || !previous && !current) return current || previous;
+    previous = current = current || previous;
+  }
   const wheels = Array.isArray(current.wheels) ? current.wheels : [];
   const previousWheels = Array.isArray(previous.wheels) ? previous.wheels : [];
-  state.wheels = wheels.map((wheel, index) => blend(previousWheels[index] || wheel, wheel, WHEEL_KEYS));
+  const bufferedWheels = output && output !== previous && output !== current
+    && Array.isArray(output.wheels) && output.wheels !== wheels && output.wheels !== previousWheels ? output.wheels : [];
+  const state = blendFields(previous, current, MOTION_KEYS, amount, output);
+  for (let index = 0; index < wheels.length; index++) {
+    // A caller may have seeded a buffer with a shallow copy of a snapshot.
+    // Never write into wheel objects still owned by either input snapshot.
+    const buffer = bufferedWheels[index];
+    const independent = buffer && !wheels.includes(buffer) && !previousWheels.includes(buffer);
+    bufferedWheels[index] = blendFields(previousWheels[index] || wheels[index], wheels[index], WHEEL_KEYS, amount, independent ? buffer : undefined);
+  }
+  bufferedWheels.length = wheels.length;
+  state.wheels = bufferedWheels;
   return state;
 }
 
