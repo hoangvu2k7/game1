@@ -4,6 +4,8 @@
  */
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+// A rollover requires ground contact within 20 degrees of fully upside down.
+const ROLLOVER_COS_LIMIT = -Math.cos(Math.PI / 9);
 const smooth = (value) => {
   const t = clamp(value, 0, 1);
   return t * t * (3 - 2 * t);
@@ -399,7 +401,7 @@ export class GamePhysics {
           const ny = 1 / Math.hypot(1, surface.slope), nx = -surface.slope * ny;
           if (!positionOnly) this._contactImpulse(rx, ry, nx, ny, s.crashed ? 0.8 : 0.35);
           touchingBody = true;
-          if (!s.crashed && s.time > 0.3 && (point[1] > 0.55 || c < 0.2)) {
+          if (!s.crashed && s.time > 0.3 && c <= ROLLOVER_COS_LIMIT) {
             s.crashed = true; s.crashReason = 'rollover';
           }
         }

@@ -118,6 +118,64 @@ test('an ordinary upright landing is survivable but roof contact crashes', () =>
   assert.equal(inverted.state.crashReason, 'rollover');
 });
 
+test('ground contact only crashes vehicles within twenty degrees of fully upside down', () => {
+  const safeAngles = [60, 90, 120, 150, 159, 201];
+  const fatalAngles = [161, 180, 199];
+  for (const vehicle of Object.keys(VEHICLE_TUNING)) {
+    for (const degrees of [...safeAngles, ...fatalAngles]) {
+      for (const direction of [-1, 1]) {
+        const game = new GamePhysics({ vehicle });
+        const angle = degrees * direction * Math.PI / 180;
+        Object.assign(game.state, { time: 1, y: 0.7, angle });
+        assert.ok(VEHICLE_HULLS[vehicle].some(([x, y]) =>
+          game.state.y + x * Math.sin(angle) + y * Math.cos(angle) < 0),
+        `${vehicle} at ${degrees * direction} degrees must actually contact the flat road`);
+
+        game.update(1 / 240);
+        const expectedCrash = fatalAngles.includes(degrees);
+        assert.equal(game.state.crashed, expectedCrash, `${vehicle} at ${degrees * direction} degrees`);
+        assert.equal(game.state.crashReason, expectedCrash ? 'rollover' : '');
+      }
+    }
+  }
+});
+
+test('rollover detection treats negative angles and completed rotations consistently', () => {
+  for (const vehicle of Object.keys(VEHICLE_TUNING)) {
+    for (const turns of [-2, -1, 1, 2]) {
+      for (const [degrees, crashed] of [[159, false], [161, true], [199, true], [201, false]]) {
+        const game = new GamePhysics({ vehicle });
+        Object.assign(game.state, { time: 1, y: 0.7, angle: turns * Math.PI * 2 + degrees * Math.PI / 180 });
+        game.update(1 / 240);
+        assert.equal(game.state.crashed, crashed, `${vehicle}, ${turns} turns plus ${degrees} degrees`);
+      }
+    }
+  }
+});
+
+test('an inverted vehicle in the air stays alive and retains throttle and brake control', () => {
+  for (const vehicle of Object.keys(VEHICLE_TUNING)) {
+    for (const input of [{ gas: 1 }, { brake: 1 }]) {
+      const game = new GamePhysics({ vehicle });
+      Object.assign(game.state, { time: 1, y: 10, angle: Math.PI });
+      game.update(1 / 240, input);
+      assert.equal(game.state.crashed, false, `${vehicle} must survive an airborne flip`);
+      assert.equal(game.state.onGround, false);
+      assert.ok(input.gas ? game.state.angularVelocity > 0 : game.state.angularVelocity < 0,
+        `${vehicle} must retain air control while upside down`);
+    }
+  }
+});
+
+test('initial rollover grace period still permits inverted ground contact', () => {
+  for (const vehicle of Object.keys(VEHICLE_TUNING)) {
+    const game = new GamePhysics({ vehicle });
+    Object.assign(game.state, { y: 0.7, angle: Math.PI });
+    game.update(1 / 240);
+    assert.equal(game.state.crashed, false, `${vehicle} must retain its initial grace period`);
+  }
+});
+
 test('balancing the car during jumps gets farther than holding the throttle', () => {
   const game = new GamePhysics();
   while (!game.state.crashed && game.state.time < 35) {
