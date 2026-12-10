@@ -5,10 +5,11 @@ const MAPS = new Set(['meadow', 'desert', 'moon', 'alpine', 'volcano']);
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const NEUTRAL = Object.freeze({ gas: 0, brake: 0, boost: 0 });
 const DEFAULTS = Object.freeze({
-  maxRooms: 16, maxConnections: 100, maxPlayers: 4, countdownMs: 3000,
+  maxRooms: 16, maxConnections: 100, maxPlayers: 4, countdownMs: 5000,
   reconnectMs: 15000, emptyRoomMs: 15000, idleRoomMs: 30 * 60 * 1000,
   inputTimeoutMs: 350, distance: 300, duration: 90,
 });
+const validDistance = value => Number.isInteger(value) && value >= 50 && value <= 10000;
 
 /** A single-process, in-memory arena. Only the server simulates race positions. */
 async function attachArena(server, options = {}) {
@@ -50,7 +51,7 @@ async function attachArena(server, options = {}) {
   function describeRoom(room) {
     return {
       code: room.code, hostId: room.hostId, status: room.status,
-      map: room.map, difficulty: room.difficulty, distance: settings.distance,
+      map: room.map, difficulty: room.difficulty, distance: room.distance,
       duration: settings.duration, startAt: room.startAt, serverTime: Date.now(),
       players: [...room.players.values()].map(describePlayer), standings: standings(room),
     };
@@ -59,7 +60,7 @@ async function attachArena(server, options = {}) {
   function snapshot(room, socket) {
     const message = {
       type: 'snapshot', code: room.code, status: room.status,
-      serverTime: Date.now(), startAt: room.startAt,
+      serverTime: Date.now(), startAt: room.startAt, distance: room.distance, duration: settings.duration,
       remaining: Math.max(0, settings.duration - room.elapsed),
       players: [...room.players.values()].map(player => ({
         ...describePlayer(player), fuel: 100, nitro: player.nitro,
@@ -193,9 +194,10 @@ async function attachArena(server, options = {}) {
         if (rooms.size >= settings.maxRooms) return error(socket, 'SERVER_FULL', 'Đấu trường đang đông. Hãy thử lại sau.');
         if (message.map !== undefined && !MAPS.has(message.map)) return error(socket, 'BAD_MAP', 'Địa hình không hợp lệ.');
         if (message.difficulty !== undefined && !['hard', 'extreme'].includes(message.difficulty)) return error(socket, 'BAD_DIFFICULTY', 'Độ khó không hợp lệ.');
+        if (message.distance !== undefined && !validDistance(message.distance)) return error(socket, 'BAD_DISTANCE', 'Cự ly vạch đích phải là số nguyên từ 50 đến 10.000 mét.');
         const room = {
           code: nextCode(), hostId: player.id, status: 'lobby', map: message.map || 'meadow',
-          difficulty: message.difficulty || 'hard', players: new Map(),
+          difficulty: message.difficulty || 'hard', distance: message.distance ?? settings.distance, players: new Map(),
           startAt: null, elapsed: 0, lastActivity: Date.now(),
         };
         rooms.set(room.code, room); attach(player, room, message.name); return;
@@ -210,6 +212,17 @@ async function attachArena(server, options = {}) {
         attach(player, room, message.name); return;
       }
       case 'leave': leave(player); return;
+      case 'configure': {
+        const room = inRoom(socket); if (!room) return;
+        if (room.hostId !== player.id) return error(socket, 'HOST_ONLY', 'Chỉ chủ phòng có thể đổi cự ly vạch đích.');
+        if (room.status !== 'lobby') return error(socket, 'NOT_LOBBY', 'Chỉ có thể đổi cự ly trong phòng chờ.');
+        if (!validDistance(message.distance)) return error(socket, 'BAD_DISTANCE', 'Cự ly vạch đích phải là số nguyên từ 50 đến 10.000 mét.');
+        if (room.distance !== message.distance) {
+          room.distance = message.distance;
+          for (const racer of room.players.values()) racer.ready = racer.id === room.hostId;
+        }
+        room.lastActivity = Date.now(); sendRoom(room); return;
+      }
       case 'ready': {
         const room = inRoom(socket); if (!room) return;
         if (room.status !== 'lobby') return error(socket, 'NOT_LOBBY', 'Chỉ có thể sẵn sàng trong phòng chờ.');
@@ -318,7 +331,7 @@ async function attachArena(server, options = {}) {
         const boosting = input.gas && input.boost && player.nitro > 0;
         const state = player.physics.update(delta, { gas: input.gas, brake: input.brake, boost: Number(boosting) });
         player.nitro = Math.max(0, Math.min(100, player.nitro + delta * (boosting ? -26 : 8)));
-        if (state.distance >= settings.distance) { player.status = 'finished'; player.finishTime = room.elapsed; player.input = NEUTRAL; }
+        if (state.distance >= room.distance) { player.status = 'finished'; player.finishTime = room.elapsed; player.input = NEUTRAL; }
         else if (state.crashed) { player.status = 'crashed'; player.input = NEUTRAL; }
       }
       if (room.elapsed >= settings.duration) finishRace(room); else maybeFinish(room);

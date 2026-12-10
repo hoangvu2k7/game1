@@ -1,6 +1,7 @@
 const mapNames = { meadow: 'Đồi gãy', desert: 'Cồn cát', moon: 'Mặt trăng', alpine: 'Đèo băng', volcano: 'Núi lửa' };
 const statusNames = { waiting: 'Chờ xuất phát', racing: 'Đang đua', finished: 'Về đích', crashed: 'Lật xe', fuel: 'Hết xăng', timeout: 'Hết giờ', disconnected: 'Mất kết nối', left: 'Đã rời phòng', dnf: 'Dừng cuộc đua' };
 const distanceText = value => `${Math.max(0, Math.floor(Number(value) || 0))} m`;
+const validDistance = value => Number.isInteger(value) && value >= 50 && value <= 10000;
 const node = (tag, className, text) => {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -9,7 +10,7 @@ const node = (tag, className, text) => {
 };
 
 /** Lobby and race UI. Player-provided names and server text always use textContent. */
-export function createArenaUI({ onCreate, onJoin, onReady, onStart, onRematch, onLeave, onClose } = {}) {
+export function createArenaUI({ onCreate, onJoin, onConfigure, onReady, onStart, onRematch, onLeave, onClose } = {}) {
   const overlay = node('div', 'arena-overlay hidden');
   overlay.id = 'arenaModal';
   overlay.setAttribute('role', 'dialog');
@@ -24,10 +25,10 @@ export function createArenaUI({ onCreate, onJoin, onReady, onStart, onRematch, o
       <p id="arenaConnection" class="arena-connection" role="status">Tạo phòng rồi gửi mã cho bạn bè để đua cùng nhau.</p>
       <p id="arenaError" class="arena-error hidden" role="alert"></p>
       <div id="arenaEntry" class="arena-entry">
-        <div class="arena-intro"><span class="arena-kicker">2–4 TAY ĐUA</span><h3>HẸN NHAU<br>Ở VẠCH ĐÍCH.</h3><p>Đua trực tiếp trên cùng đường đồi. Tất cả dùng Jeep nguyên bản có Nitro.</p><div class="arena-rules"><span><b>300 m</b>VẠCH ĐÍCH</span><span><b>90 giây</b>MỖI TRẬN</span></div></div>
+        <div class="arena-intro"><span class="arena-kicker">2–4 TAY ĐUA</span><h3>HẸN NHAU<br>Ở VẠCH ĐÍCH.</h3><p>Đua trực tiếp trên cùng đường đồi. Tất cả dùng Jeep nguyên bản có Nitro. Chủ phòng chọn cự ly cho từng trận.</p><div class="arena-rules"><span><b>50–10.000 m</b>TÙY CHỈNH VẠCH ĐÍCH</span><span><b>5 giây</b>ĐẾM NGƯỢC</span></div></div>
         <div class="arena-entry-fields">
           <label class="arena-field" for="arenaName">TÊN TAY ĐUA<input id="arenaName" name="arena-name" autocomplete="nickname" maxlength="20" placeholder="Nhập tên của bạn" value="Tay đua" /></label>
-          <div class="arena-create-fields"><label class="arena-field" for="arenaMap">ĐỊA HÌNH<select id="arenaMap"><option value="meadow">Đồi gãy</option><option value="desert">Cồn cát</option><option value="moon">Mặt trăng</option><option value="alpine">Đèo băng</option><option value="volcano">Núi lửa</option></select></label><label class="arena-field" for="arenaDifficulty">ĐỘ KHÓ<select id="arenaDifficulty"><option value="hard">Thử thách</option><option value="extreme">Cực hạn</option></select></label></div>
+          <div class="arena-create-fields"><label class="arena-field" for="arenaMap">ĐỊA HÌNH<select id="arenaMap"><option value="meadow">Đồi gãy</option><option value="desert">Cồn cát</option><option value="moon">Mặt trăng</option><option value="alpine">Đèo băng</option><option value="volcano">Núi lửa</option></select></label><label class="arena-field" for="arenaDifficulty">ĐỘ KHÓ<select id="arenaDifficulty"><option value="hard">Thử thách</option><option value="extreme">Cực hạn</option></select></label><label class="arena-field" for="arenaDistance">VẠCH ĐÍCH (M)<input id="arenaDistance" name="arena-distance" type="number" inputmode="numeric" min="50" max="10000" step="1" value="300" required /></label></div>
           <button id="arenaCreateBtn" class="arena-button arena-primary" type="button">TẠO PHÒNG MỚI <span aria-hidden="true">↗</span></button>
           <div class="arena-divider"><span>HOẶC THAM GIA CÙNG BẠN</span></div>
           <div class="arena-join-fields"><label class="arena-field" for="arenaCode">MÃ PHÒNG<input id="arenaCode" name="arena-code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="VD: ABC234" /></label><button id="arenaJoinBtn" class="arena-button" type="button">VÀO PHÒNG</button></div>
@@ -35,11 +36,12 @@ export function createArenaUI({ onCreate, onJoin, onReady, onStart, onRematch, o
       </div>
       <div id="arenaRoom" class="arena-room hidden">
         <div class="arena-room-info"><div><span class="arena-eyebrow">MỜI BẠN BÈ BẰNG MÃ PHÒNG</span><strong id="arenaRoomCode" class="arena-room-code"></strong></div><button id="arenaCopyBtn" class="arena-button arena-copy" type="button">SAO CHÉP MÃ</button><span id="arenaTrack" class="arena-track"></span></div>
+        <div id="arenaDistanceSettings" class="arena-distance-settings hidden"><label class="arena-field" for="arenaRoomDistance">VẠCH ĐÍCH TRẬN NÀY (M)<input id="arenaRoomDistance" name="arena-room-distance" type="number" inputmode="numeric" min="50" max="10000" step="1" value="300" aria-describedby="arenaDistanceHint" required /></label><button id="arenaApplyDistanceBtn" class="arena-button" type="button">ÁP DỤNG</button><p id="arenaDistanceHint" class="arena-distance-hint" role="status"></p></div>
         <p id="arenaRoomHint" class="arena-room-hint" role="status"></p>
         <ol id="arenaPlayerList" class="arena-player-list" aria-label="Danh sách tay đua"></ol>
         <div class="arena-room-actions"><button id="arenaLeaveBtn" class="arena-button arena-leave" type="button">RỜI PHÒNG</button><button id="arenaReadyBtn" class="arena-button" type="button">SẴN SÀNG</button><button id="arenaStartBtn" class="arena-button arena-primary" type="button">BẮT ĐẦU ĐUA</button><button id="arenaRematchBtn" class="arena-button arena-primary hidden" type="button">ĐUA LẠI</button></div>
       </div>
-      <p class="arena-footnote">Ga / phanh để giữ thăng bằng · Giữ Nitro cùng ga để bứt tốc.</p>
+      <p class="arena-footnote">Mỗi trận tối đa 90 giây · Đếm ngược 5 giây trước khi xuất phát · Giữ Nitro cùng ga để bứt tốc.</p>
     </section>`;
   document.body.append(overlay);
   const get = id => overlay.querySelector(`#${id}`);
@@ -83,6 +85,28 @@ export function createArenaUI({ onCreate, onJoin, onReady, onStart, onRematch, o
     get('arenaError').textContent = String(message || '');
     setVisible(get('arenaError'), Boolean(message));
   };
+  const readDistance = element => {
+    const value = Number(element.value);
+    const valid = validDistance(value) && element.value.trim() !== '';
+    element.setAttribute('aria-invalid', String(!valid));
+    if (!valid) { showError('Vạch đích phải là số nguyên từ 50 đến 10.000 mét.'); element.focus(); return null; }
+    return value;
+  };
+  function updateDistanceSettings() {
+    const editable = room?.status === 'lobby' && room.hostId === playerId;
+    const dirty = editable && Number(get('arenaRoomDistance').value) !== room.distance;
+    get('arenaApplyDistanceBtn').disabled = !editable || !dirty;
+    get('arenaDistanceHint').textContent = dirty ? 'Bấm ÁP DỤNG để lưu cự ly trước khi bắt đầu.' : '50–10.000 m. Đổi cự ly sẽ yêu cầu các tay đua khác sẵn sàng lại.';
+    const players = room?.players || [];
+    get('arenaStartBtn').disabled = !editable || dirty || players.length < 2 || players.some(player => !player.ready || player.connected === false);
+  }
+  const applyDistance = () => {
+    if (room?.status !== 'lobby' || room.hostId !== playerId) return;
+    const distance = readDistance(get('arenaRoomDistance'));
+    if (distance === null) return;
+    showError('');
+    onConfigure?.({ distance });
+  };
   const requestClose = () => { if (onClose) onClose(); else close(); };
   get('arenaCloseBtn').addEventListener('click', requestClose);
   overlay.addEventListener('click', event => { if (event.target === overlay) requestClose(); });
@@ -97,7 +121,15 @@ export function createArenaUI({ onCreate, onJoin, onReady, onStart, onRematch, o
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
   });
   get('arenaCode').addEventListener('input', event => { event.target.value = event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
-  get('arenaCreateBtn').addEventListener('click', () => { showError(''); onCreate?.({ name: nameValue(), map: get('arenaMap').value, difficulty: get('arenaDifficulty').value }); });
+  get('arenaCreateBtn').addEventListener('click', () => {
+    const distance = readDistance(get('arenaDistance'));
+    if (distance === null) return;
+    showError(''); onCreate?.({ name: nameValue(), map: get('arenaMap').value, difficulty: get('arenaDifficulty').value, distance });
+  });
+  get('arenaDistance').addEventListener('input', () => get('arenaDistance').removeAttribute('aria-invalid'));
+  get('arenaRoomDistance').addEventListener('input', () => { get('arenaRoomDistance').removeAttribute('aria-invalid'); updateDistanceSettings(); });
+  get('arenaRoomDistance').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); applyDistance(); } });
+  get('arenaApplyDistanceBtn').addEventListener('click', applyDistance);
   const join = () => {
     const code = get('arenaCode').value.trim().toUpperCase();
     if (!/^[A-Z0-9]{6}$/.test(code)) { showError('Nhập mã phòng gồm 6 chữ hoặc số.'); get('arenaCode').focus(); return; }
@@ -106,7 +138,7 @@ export function createArenaUI({ onCreate, onJoin, onReady, onStart, onRematch, o
   get('arenaJoinBtn').addEventListener('click', join);
   get('arenaCode').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); join(); } });
   get('arenaReadyBtn').addEventListener('click', () => onReady?.(!room?.players?.find(player => player.id === playerId)?.ready));
-  get('arenaStartBtn').addEventListener('click', () => onStart?.());
+  get('arenaStartBtn').addEventListener('click', () => { if (!get('arenaStartBtn').disabled) onStart?.(); });
   get('arenaRematchBtn').addEventListener('click', () => onRematch?.());
   get('arenaLeaveBtn').addEventListener('click', () => onLeave?.());
   get('arenaCopyBtn').addEventListener('click', async () => {
@@ -124,6 +156,7 @@ export function createArenaUI({ onCreate, onJoin, onReady, onStart, onRematch, o
   });
 
   function setRoom(nextRoom, id) {
+    const preserveDistanceEdit = room?.code === nextRoom?.code && room?.status === 'lobby' && nextRoom?.status === 'lobby' && room?.hostId === id && nextRoom?.hostId === id && room?.distance === nextRoom?.distance;
     room = nextRoom;
     playerId = id;
     showError('');
@@ -136,11 +169,12 @@ export function createArenaUI({ onCreate, onJoin, onReady, onStart, onRematch, o
     const self = players.find(player => player.id === id);
     const lobby = room.status === 'lobby';
     const finished = room.status === 'finished';
+    setVisible(get('arenaDistanceSettings'), lobby && host);
+    if (!preserveDistanceEdit) { get('arenaRoomDistance').value = room.distance || 300; get('arenaRoomDistance').removeAttribute('aria-invalid'); }
     get('arenaRoomCode').textContent = room.code;
     get('arenaTrack').textContent = `${mapNames[room.map] || 'Đồi gãy'} · ${room.difficulty === 'extreme' ? 'Cực hạn' : 'Thử thách'} · ${room.distance || 300} m`;
     const connected = players.filter(player => player.connected !== false);
     const ready = connected.filter(player => player.ready);
-    const canStart = lobby && connected.length >= 2 && connected.every(player => player.ready) && players.every(player => player.connected !== false);
     get('arenaRoomHint').textContent = finished ? (host ? 'Trận đua đã kết thúc. Đua lại để trở về phòng chờ.' : 'Trận đua đã kết thúc. Chờ chủ phòng mở trận tiếp theo.') : lobby ? (connected.length < 2 ? 'Gửi mã phòng cho một người bạn. Cần ít nhất 2 người để xuất phát.' : `${ready.length}/${connected.length} tay đua sẵn sàng. ${host ? 'Bắt đầu khi cả phòng đã sẵn sàng.' : 'Chủ phòng sẽ bắt đầu khi cả phòng sẵn sàng.'}`) : room.status === 'countdown' ? 'Chuẩn bị xuất phát!' : 'Cuộc đua đang diễn ra.';
     const entries = finished && room.standings?.length ? room.standings : players;
     get('arenaPlayerList').replaceChildren(...entries.map((player, index) => {
@@ -157,7 +191,7 @@ export function createArenaUI({ onCreate, onJoin, onReady, onStart, onRematch, o
     get('arenaReadyBtn').textContent = self?.ready ? 'HỦY SẴN SÀNG' : 'SẴN SÀNG';
     get('arenaReadyBtn').setAttribute('aria-pressed', String(Boolean(self?.ready)));
     setVisible(get('arenaStartBtn'), lobby && host);
-    get('arenaStartBtn').disabled = !canStart;
+    updateDistanceSettings();
     setVisible(get('arenaRematchBtn'), finished && host);
     updateRace(room, id);
   }

@@ -10,9 +10,9 @@ Cần Node.js 22 trở lên. Chạy `npm ci` để cài thư viện WebSocket, s
 
 ## Đấu trường với bạn bè
 
-Mở **ĐẤU TRƯỜNG**, nhập tên và tạo phòng hoặc nhập mã phòng của bạn bè. Một phòng có 2–4 người; chủ phòng chọn địa hình và độ khó khi tạo. Mọi người bấm **SẴN SÀNG**, chủ phòng bấm bắt đầu để cùng xuất phát sau đếm ngược. Có thể sao chép mã phòng để gửi cho bạn bè; không cần tài khoản.
+Mở **ĐẤU TRƯỜNG**, nhập tên và tạo phòng hoặc nhập mã phòng của bạn bè. Một phòng có 2–4 người; chủ phòng chọn địa hình, độ khó và cự ly vạch đích từ 50 đến 10.000 mét khi tạo. Trong phòng chờ trước mỗi trận, chủ phòng có thể đổi cự ly rồi áp dụng; các tay đua khác cần bấm **SẴN SÀNG** lại khi cự ly thay đổi. Chủ phòng bấm bắt đầu để cùng xuất phát sau đếm ngược **5 giây**. Có thể sao chép mã phòng để gửi cho bạn bè; không cần tài khoản.
 
-Mọi tay đua dùng cùng Jeep cấp gốc, có Nitro Kit và xăng không giới hạn. Đối thủ xuất hiện trên cùng đường đua dưới dạng xe không va chạm. Máy chủ tính chuyển động và thứ hạng: người về đích 300 m được xếp theo thời gian, người chưa về đích xếp theo quãng đường. Ván kết thúc khi mọi người đã dừng/về đích hoặc hết 90 giây; chủ phòng có thể mở ván mới. Đấu trường không cộng xu hoặc ghi kỷ lục chơi một mình.
+Mọi tay đua dùng cùng Jeep cấp gốc, có Nitro Kit và xăng không giới hạn. Tên người chơi hiện bên trên mỗi xe; đối thủ xuất hiện trên cùng đường đua dưới dạng xe không va chạm. Vạch đích kẻ ô xuất hiện đúng cự ly đã chọn (mặc định 300 m). Máy chủ tính chuyển động và thứ hạng: người về đích được xếp theo thời gian, người chưa về đích xếp theo quãng đường. Ván kết thúc khi mọi người đã dừng/về đích hoặc hết 90 giây; chủ phòng có thể mở ván mới. Đấu trường không cộng xu hoặc ghi kỷ lục chơi một mình.
 
 Cần mở game qua cùng địa chỉ máy chủ Node, ví dụ URL Render bên dưới. Phòng được giữ trong bộ nhớ của một máy chủ, không dùng cơ sở dữ liệu. Khi mất mạng ngắn, trình duyệt tự thử nối lại trong thời gian giữ chỗ 15 giây nếu máy chủ vẫn hoạt động; ván đua vẫn tiếp tục. Phòng sẽ mất khi máy chủ khởi động lại hoặc triển khai bản mới.
 

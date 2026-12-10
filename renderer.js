@@ -344,6 +344,7 @@ export class GameRenderer {
     this.drawTerrain(map, time);
     this.drawTracks(effectDt);
     this.drawScenery(map, home);
+    if (!home) this.drawFinishLine(options.finishDistance, state.startX);
     if (!home) this.drawPickups(pickups, time);
     else this.drawHomeCoins(car, time, map);
     this.drawShadows(car, map);
@@ -361,6 +362,12 @@ export class GameRenderer {
       this.style = ownStyle;
     }
     this.drawParticles(effectDt);
+    if (!home && (options.playerLabel || opponents.length)) {
+      this.drawPlayerLabels([
+        { state: car, name: options.playerLabel, style: this.style, self: true },
+        ...opponents,
+      ]);
+    }
     if (home) this.drawHomeForeground(map, time);
     // A soft edge vignette keeps the scene legible without flattening the artwork.
     const shade = c.createLinearGradient(0, h - 65, 0, h);
@@ -640,6 +647,87 @@ export class GameRenderer {
         c.fillText(x === 0 ? 'START' : x + 'm', p.x, p.y + 28);
       }
     }
+  }
+
+  drawFinishLine(distance, startX = 6) {
+    if (!Number.isFinite(distance) || distance <= 0) return;
+    const x = (Number.isFinite(startX) ? startX : 6) + distance;
+    const screenX = (x - this.cameraX) * this.scale;
+    if (screenX < -160 || screenX > this.width + 30) return;
+    const c = this.ctx, ground = this.project(x, this.roadHeight(x));
+    const poleHeight = clamp(this.scale * 3.4, 92, 145);
+    const flagWidth = clamp(this.scale * 3.3, 108, 140);
+    const top = ground.y - poleHeight, square = flagWidth / 10;
+    c.save();
+    // The post is exactly where the server's travelled distance reaches the target.
+    c.strokeStyle = '#182e29'; c.lineWidth = 7;
+    c.beginPath(); c.moveTo(ground.x, ground.y + 8); c.lineTo(ground.x, top - 5); c.stroke();
+    c.strokeStyle = '#fff3cb'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(ground.x, ground.y + 8); c.lineTo(ground.x, top - 5); c.stroke();
+    c.fillStyle = '#172c29'; rounded(c, ground.x + 1, top - 1, flagWidth + 2, square * 2 + 28, 3); c.fill();
+    for (let row = 0; row < 2; row++) {
+      for (let column = 0; column < 10; column++) {
+        c.fillStyle = (row + column) % 2 ? '#172c29' : '#fff8df';
+        c.fillRect(ground.x + 2 + column * square, top + row * square, square, square);
+      }
+    }
+    c.fillStyle = '#ffe397'; c.font = '800 12px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(`ĐÍCH · ${distance} m`, ground.x + flagWidth / 2 + 2, top + square * 2 + 13);
+    // A road stripe makes the crossing visible even when the flag is above the car.
+    c.translate(ground.x, ground.y); c.rotate(-Math.atan(this.slope(x)));
+    c.fillStyle = '#fff8df'; c.fillRect(-6, -3, 12, 15);
+    c.fillStyle = '#172c29'; c.fillRect(-6, -3, 6, 7.5); c.fillRect(0, 4.5, 6, 7.5);
+    c.restore();
+  }
+
+  drawPlayerLabels(players) {
+    const c = this.ctx, placed = [];
+    const fontSize = this.width < 700 ? 11 : 13, height = fontSize + 12;
+    c.save(); c.globalAlpha = 1;
+    c.font = `700 ${fontSize}px Arial`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (const player of players) {
+      const car = player?.state;
+      if (!car || !Number.isFinite(car.x) || !Number.isFinite(car.y)) continue;
+      const point = this.project(car.x, car.y);
+      if (point.x < -this.scale * 2 || point.x > this.width + this.scale * 2 || point.y > this.height + this.scale * 2) continue;
+      const angle = car.angle || 0;
+      let roof = point.y - (Math.abs(Math.sin(angle)) * 2 + Math.abs(Math.cos(angle)) * 1.35) * this.scale;
+      for (const wheel of car.wheels || []) {
+        if (!Number.isFinite(wheel.x) || !Number.isFinite(wheel.y)) continue;
+        roof = Math.min(roof, this.project(wheel.x, wheel.y).y - (wheel.radius || car.wheelRadius || 0.5) * this.scale);
+      }
+      const suffix = player.self ? ' (bạn)' : '';
+      let name = String(player.name || 'Tay đua');
+      const maxText = Math.min(180, this.width - 24) - 30;
+      if (c.measureText(name + suffix).width > maxText) {
+        while (name.length > 1 && c.measureText(name + '…' + suffix).width > maxText) name = name.slice(0, -1);
+        name += '…';
+      }
+      const text = name + suffix, width = c.measureText(text).width + 30;
+      const baseX = clamp(point.x - width / 2, 8, this.width - width - 8);
+      const baseY = Math.max(8, roof - height - 10);
+      let bounds;
+      // Cars share the same road and can overlap; keep all four badges readable.
+      for (let row = 0; row < players.length + 1 && !bounds; row++) {
+        const y = Math.max(8, baseY - row * (height + 5));
+        for (const offset of [0, width + 8, -width - 8, (width + 8) * 2, -(width + 8) * 2]) {
+          const candidate = { x: clamp(baseX + offset, 8, this.width - width - 8), y, width, height };
+          const overlaps = placed.some(other => candidate.x < other.x + other.width + 4 && candidate.x + width + 4 > other.x && candidate.y < other.y + other.height + 4 && candidate.y + height + 4 > other.y);
+          if (!overlaps) { bounds = candidate; break; }
+        }
+      }
+      bounds ||= { x: baseX, y: Math.max(8, baseY - placed.length * (height + 5)), width, height };
+      placed.push(bounds);
+      const color = /^#[0-9a-f]{6}$/i.test(player.style?.paint || '') ? player.style.paint : player.self ? '#ec7249' : '#65b9d2';
+      const center = bounds.x + width / 2, bottom = bounds.y + height;
+      c.strokeStyle = color; c.lineWidth = 1.5;
+      c.beginPath(); c.moveTo(center, bottom); c.lineTo(point.x, roof + 5); c.stroke();
+      c.fillStyle = '#122722ed'; rounded(c, bounds.x, bounds.y, width, height, 6); c.fill();
+      c.strokeStyle = color; c.lineWidth = player.self ? 2 : 1; c.stroke();
+      c.fillStyle = color; c.beginPath(); c.arc(bounds.x + 11, bounds.y + height / 2, 3, 0, TAU); c.fill();
+      c.fillStyle = '#fff8e4'; c.fillText(text, center + 5, bounds.y + height / 2);
+    }
+    c.restore();
   }
 
   drawShadows(car, map) {

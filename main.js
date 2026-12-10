@@ -76,6 +76,7 @@ const arena = new ArenaClient(handleArenaEvent);
 const arenaUI = createArenaUI({
   onCreate: values => arenaRequest('create', values),
   onJoin: values => arenaRequest('join', values),
+  onConfigure: values => arena.send('configure', values),
   onReady: ready => arena.send('ready', { ready }),
   onStart: () => { requestLandscape(); arena.send('start'); },
   onRematch: () => arena.send('rematch'),
@@ -476,7 +477,7 @@ function updateHUD() {
   $('boostBtn').classList.toggle('depleted', run.nitro < 2);
   if (isArena()) {
     const player = arena.room?.players.find(candidate => candidate.id === arena.id);
-    $('terrainLabel').textContent = `${maps.find(m => m.id === run.map).name.toLocaleUpperCase('vi-VN')} · ${player?.status === 'crashed' ? 'LẬT XE · ĐANG XEM KẾT QUẢ TRỰC TIẾP' : 'ĐÍCH 300 m · XE ĐỐI THỦ KHÔNG VA CHẠM'}`;
+    $('terrainLabel').textContent = `${maps.find(m => m.id === run.map).name.toLocaleUpperCase('vi-VN')} · ${player?.status === 'crashed' ? 'LẬT XE · ĐANG XEM KẾT QUẢ TRỰC TIẾP' : `ĐÍCH ${arena.room?.distance || 300} m · XE ĐỐI THỦ KHÔNG VA CHẠM`}`;
     return;
   }
   $('bestDistance').textContent = format(Math.max(save.bests[bestKey(run.map, run.difficulty)] || 0, distanceCovered));
