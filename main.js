@@ -73,6 +73,8 @@ const shop = createShop(save, {
   onSound: () => audio.click(),
 });
 const arena = new ArenaClient(handleArenaEvent);
+const canDriveArena = () => isArena() && arena.connected && !arenaUI.isOpen && !document.hidden
+  && arena.room?.status === 'racing' && arena.room.players.find(player => player.id === arena.id)?.status === 'racing';
 const arenaUI = createArenaUI({
   onCreate: values => arenaRequest('create', values),
   onJoin: values => arenaRequest('join', values),
@@ -193,7 +195,8 @@ function updateProfile() {
 function updateMode() {
   const active = mode !== 'home';
   const arenaRace = isArena();
-  const arenaDriving = arenaRace && arena.connected && arena.room?.status === 'racing' && arena.room.players.find(player => player.id === arena.id)?.status === 'racing';
+  const arenaDriving = canDriveArena();
+  if (arenaRace && !arenaDriving) clearInput();
   show($('homeOverlay'), mode === 'home');
   show($('gameHud'), active && !arenaRace);
   show($('pauseBtn'), mode === 'playing' && !arenaRace);
@@ -287,6 +290,7 @@ function clearInput() {
 }
 
 function readInput() {
+  if (isArena() && !canDriveArena()) { clearInput(); return; }
   input.gas = Number(pointers.gas.size > 0 || ['ArrowRight', 'KeyD', 'ArrowUp', 'KeyW'].some(k => keys.has(k)));
   input.brake = Number(pointers.brake.size > 0 || ['ArrowLeft', 'KeyA', 'ArrowDown', 'KeyS'].some(k => keys.has(k)));
   input.boost = Number(pointers.boost.size > 0 || keys.has('KeyN') || keys.has('ShiftLeft'));
@@ -477,7 +481,10 @@ function updateHUD() {
   $('boostBtn').classList.toggle('depleted', run.nitro < 2);
   if (isArena()) {
     const player = arena.room?.players.find(candidate => candidate.id === arena.id);
-    $('terrainLabel').textContent = `${maps.find(m => m.id === run.map).name.toLocaleUpperCase('vi-VN')} · ${player?.status === 'crashed' ? 'LẬT XE · ĐANG XEM KẾT QUẢ TRỰC TIẾP' : `ĐÍCH ${arena.room?.distance || 300} m · XE ĐỐI THỦ KHÔNG VA CHẠM`}`;
+    const raceHint = player?.status === 'finished' ? 'ĐÃ VỀ ĐÍCH · ĐANG CHỜ CÁC TAY ĐUA KHÁC'
+      : player?.status === 'crashed' ? 'LẬT XE · ĐANG XEM KẾT QUẢ TRỰC TIẾP'
+        : `ĐÍCH ${arena.room?.distance || 300} m · XE ĐỐI THỦ KHÔNG VA CHẠM`;
+    $('terrainLabel').textContent = `${maps.find(m => m.id === run.map).name.toLocaleUpperCase('vi-VN')} · ${raceHint}`;
     return;
   }
   $('bestDistance').textContent = format(Math.max(save.bests[bestKey(run.map, run.difficulty)] || 0, distanceCovered));
@@ -497,7 +504,7 @@ function frame(timestamp) {
     arenaInputTimer += dt; arenaUiTimer += dt;
     if (arenaInputTimer >= 0.05) {
       arenaInputTimer = 0;
-      const driving = arena.room?.status === 'racing' && !arenaUI.isOpen && !document.hidden;
+      const driving = canDriveArena();
       arena.send('input', { gas: driving ? input.gas : 0, brake: driving ? input.brake : 0, boost: driving ? input.boost : 0 });
     }
     if (arenaUiTimer >= 0.1) {
@@ -677,7 +684,7 @@ document.addEventListener('fullscreenchange', () => {
 for (const [id, control] of [['gasBtn', 'gas'], ['brakeBtn', 'brake'], ['boostBtn', 'boost']]) {
   const button = $(id);
   button.addEventListener('pointerdown', event => {
-    event.preventDefault(); if (mode !== 'playing' && !isArena()) return;
+    event.preventDefault(); if (mode !== 'playing' && !canDriveArena()) return;
     button.setPointerCapture(event.pointerId); pointers[control].add(event.pointerId); readInput();
     if (save.sound) audio.unlock();
   });
@@ -700,7 +707,10 @@ document.addEventListener('keydown', event => {
   }
   if (event.target.closest?.('select, input, textarea')) return;
   if (['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'KeyD', 'KeyA', 'KeyW', 'KeyS', 'KeyN', 'ShiftLeft'].includes(event.code)) {
-    if (mode === 'playing' || isArena()) { event.preventDefault(); keys.add(event.code); readInput(); }
+    if (mode === 'playing' || isArena()) {
+      event.preventDefault();
+      if (mode === 'playing' || canDriveArena()) { keys.add(event.code); readInput(); }
+    }
   }
   if (event.repeat) return;
   const interactive = event.target.closest?.('button, a, input, select, textarea');

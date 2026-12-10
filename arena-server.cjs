@@ -4,6 +4,7 @@ const { WebSocketServer, WebSocket } = require('ws');
 const MAPS = new Set(['meadow', 'desert', 'moon', 'alpine', 'volcano']);
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const NEUTRAL = Object.freeze({ gas: 0, brake: 0, boost: 0 });
+const FINISH_COAST_SECONDS = 2;
 const DEFAULTS = Object.freeze({
   maxRooms: 16, maxConnections: 100, maxPlayers: 4, countdownMs: 5000,
   reconnectMs: 15000, emptyRoomMs: 15000, idleRoomMs: 30 * 60 * 1000,
@@ -125,7 +126,9 @@ async function attachArena(server, options = {}) {
     snapshot(room); sendRoom(room);
   }
   function maybeFinish(room) {
-    if (room.status === 'racing' && ![...room.players.values()].some(player => player.status === 'racing')) finishRace(room);
+    if (room.status === 'racing' && ![...room.players.values()].some(player =>
+      player.status === 'racing' || player.status === 'finished' && room.elapsed < player.finishTime + FINISH_COAST_SECONDS
+    )) finishRace(room);
   }
   function leave(player, notify = true) {
     const room = player.room;
@@ -325,16 +328,30 @@ async function attachArena(server, options = {}) {
       }
       if (room.status !== 'racing') continue;
       room.elapsed += delta;
+      const racingDelta = Math.min(delta, Math.max(0, settings.duration - (room.elapsed - delta)));
       for (const player of room.players.values()) {
+        if (player.status === 'finished') {
+          // Preserve the crossing time while momentum carries the car through the flag.
+          // This short, server-controlled rollout cannot accept gas, brake or Nitro.
+          const coastRemaining = player.finishTime + FINISH_COAST_SECONDS - (room.elapsed - delta);
+          if (coastRemaining > 0) player.physics.update(Math.min(delta, coastRemaining), NEUTRAL);
+          continue;
+        }
         if (player.status !== 'racing') continue;
+        if (!racingDelta) { player.status = 'timeout'; player.input = NEUTRAL; continue; }
         const input = player.socket && wallNow - player.inputAt <= settings.inputTimeoutMs ? player.input : NEUTRAL;
         const boosting = input.gas && input.boost && player.nitro > 0;
-        const state = player.physics.update(delta, { gas: input.gas, brake: input.brake, boost: Number(boosting) });
-        player.nitro = Math.max(0, Math.min(100, player.nitro + delta * (boosting ? -26 : 8)));
-        if (state.distance >= room.distance) { player.status = 'finished'; player.finishTime = room.elapsed; player.input = NEUTRAL; }
+        const state = player.physics.update(racingDelta, { gas: input.gas, brake: input.brake, boost: Number(boosting) });
+        player.nitro = Math.max(0, Math.min(100, player.nitro + racingDelta * (boosting ? -26 : 8)));
+        if (state.distance >= room.distance) { player.status = 'finished'; player.finishTime = Math.min(room.elapsed, settings.duration); player.input = NEUTRAL; }
         else if (state.crashed) { player.status = 'crashed'; player.input = NEUTRAL; }
       }
-      if (room.elapsed >= settings.duration) finishRace(room); else maybeFinish(room);
+      if (room.elapsed >= settings.duration) {
+        for (const player of room.players.values()) {
+          if (player.status === 'racing') { player.status = 'timeout'; player.input = NEUTRAL; }
+        }
+      }
+      maybeFinish(room);
       if (sendSnapshot && room.status === 'racing') snapshot(room);
     }
   }
