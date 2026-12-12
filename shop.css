@@ -246,11 +246,11 @@
 .garage-panel .character-details .card-kicker{font-size:clamp(6px,calc(var(--u)*.65),10px);color:#a1c9dc}
 .garage-panel .character-card .card-action{grid-column:2;grid-row:2;font-size:clamp(8px,calc(var(--u)*.85),13px)}
 @media(orientation:landscape) and (min-height:601px){
-  .garage-panel .build-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;font-size:9px}
-  .garage-panel .build-summary>span{min-width:0;padding:5px 6px;background:#172c39;border:1px solid #769aaa33}
+  .garage-panel .build-summary{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;font-size:8px}
+  .garage-panel .build-summary>span{min-width:0;padding:3px 4px;background:#172c39;border:1px solid #769aaa33}
   .garage-panel .build-summary small,.garage-panel .build-summary strong{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-  .garage-panel .build-summary small{color:#88a9bb;font-size:8px;margin-bottom:3px}
-  .garage-panel .build-summary strong{color:#dcebdc;font-size:10px}
+  .garage-panel .build-summary small{color:#88a9bb;font-size:6px;margin-bottom:2px}
+  .garage-panel .build-summary strong{color:#dcebdc;font-size:7px}
 }
 @media(orientation:landscape) and (max-height:600px){
   .garage-panel .character-card{padding:5px;gap:5px}
