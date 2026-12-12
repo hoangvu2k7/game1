@@ -20,6 +20,9 @@ const TERRAIN_WAVES = {
   moon: [[2.65, 0.078, 0], [-1.7, 0.165, 0], [0.85, 0.31, 0], [0.29, 0.59, 0]],
   alpine: [[4.3, 0.066, 0], [1.6, 0.182, 0], [0.54, 0.43, 0], [0.2, 0.82, 0]],
   volcano: [[3.6, 0.092, 0], [1.9, 0.207, 0.3], [0.65, 0.49, 0], [0.24, 0.91, 0]],
+  forest: [[2.6, 0.1, 0.2], [1.05, 0.245, 0.5], [0.5, 0.46, 0], [0.18, 0.86, 0.2]],
+  canyon: [[4.6, 0.061, 0], [1.2, 0.156, 0.8], [0.55, 0.35, 0.2], [0.22, 0.69, 0]],
+  coast: [[1.9, 0.072, 0], [0.66, 0.173, 0.3], [0.22, 0.36, 0], [0.09, 0.64, 0]],
 };
 
 // Height, slope and curvature share one sample in the collision solver. The
@@ -72,23 +75,9 @@ export function terrainHeight(x, map = 'meadow', difficulty = 'hard') {
   const extreme = difficulty === 'extreme';
   const opening = stage === 'meadow' ? 0.64 + 0.36 * smooth((x - 20) / 85) : 1;
   const multiplier = progression * opening * (extreme ? 1.22 : 1);
-  let height;
-  if (stage === 'desert') {
-    height = 3.6 * Math.sin(p * 0.083) + 1.35 * Math.sin(p * 0.191 + 0.4)
-      + 0.48 * Math.sin(p * 0.372) + 0.16 * Math.sin(p * 0.8);
-  } else if (stage === 'moon') {
-    height = 2.65 * Math.sin(p * 0.078) - 1.7 * Math.sin(p * 0.165)
-      + 0.85 * Math.sin(p * 0.31) + 0.29 * Math.sin(p * 0.59);
-  } else if (stage === 'alpine') {
-    height = 4.3 * Math.sin(p * 0.066) + 1.6 * Math.sin(p * 0.182)
-      + 0.54 * Math.sin(p * 0.43) + 0.2 * Math.sin(p * 0.82);
-  } else if (stage === 'volcano') {
-    height = 3.6 * Math.sin(p * 0.092) + 1.9 * Math.sin(p * 0.207 + 0.3)
-      + 0.65 * Math.sin(p * 0.49) + 0.24 * Math.sin(p * 0.91);
-  } else {
-    height = 2.9 * Math.sin(p * 0.09) + 1.15 * Math.sin(p * 0.219)
-      + 0.43 * Math.sin(p * 0.435) + 0.2 * Math.sin(p * 0.73);
-  }
+  let height = 0;
+  const waves = TERRAIN_WAVES[stage] || TERRAIN_WAVES.meadow;
+  for (const [amplitude, frequency, phase] of waves) height += amplitude * Math.sin(p * frequency + phase);
   const chop = extreme ? 0.2 * Math.sin(p * 0.98) : 0;
   return fade * multiplier * (height + chop);
 }
@@ -107,6 +96,10 @@ export const VEHICLE_TUNING = Object.freeze({
   crawler: { mass: 290, wheelbase: 3.0, radius: 0.68, drop: 0.78, inertia: 3.0, engine: 9.4, speed: 19, grip: 2.1, air: 1.1 },
   rover: { mass: 180, wheelbase: 3.2, radius: 0.57, drop: 0.7, inertia: 3.0, engine: 7.0, speed: 24, grip: 2.0, air: 1.85 },
   hotrod: { mass: 205, wheelbase: 3.05, radius: 0.49, drop: 0.55, inertia: 2.5, engine: 9.5, speed: 40, grip: 1.4, air: 1.35 },
+  atv: { mass: 145, wheelbase: 2.2, radius: 0.44, drop: 0.54, inertia: 1.7, engine: 7.2, speed: 28, grip: 1.55, air: 2.05 },
+  pickup: { mass: 305, wheelbase: 3.25, radius: 0.59, drop: 0.73, inertia: 2.85, engine: 8.2, speed: 31, grip: 1.7, air: 1.18 },
+  supercar: { mass: 210, wheelbase: 2.95, radius: 0.42, drop: 0.48, inertia: 2.65, engine: 8.8, speed: 43, grip: 1.48, air: 1.13 },
+  safari: { mass: 325, wheelbase: 3.3, radius: 0.62, drop: 0.77, inertia: 3.25, engine: 8.1, speed: 25, grip: 1.95, air: 1.08 },
 });
 
 // Collision outlines follow the rendered bumpers, underbody and roof, in metres
@@ -120,15 +113,20 @@ export const VEHICLE_HULLS = Object.freeze({
   crawler: [[-2.08, -0.6], [-1.98, 0.24], [-1.24, 0.51], [-0.9, 1.59], [0.36, 1.59], [1.17, 0.46], [2.29, -0.28], [2.29, -0.54]],
   rover: [[-1.99, -0.4], [-2.06, 0.54], [-2.04, 1.86], [-1.62, 1.92], [-0.55, 1.65], [0.48, 1.53], [1.04, 0.85], [2.14, 0.2], [2.14, -0.4]],
   hotrod: [[-2.13, -0.4], [-2.07, 0.58], [-1.25, 0.69], [-0.83, 1.53], [0.4, 1.53], [0.95, 0.63], [2.19, 0.63], [2.19, -0.4]],
+  atv: [[-1.8, -0.4], [-1.77, 0.42], [-0.78, 0.68], [-0.62, 1.55], [0.25, 1.55], [0.4, 1.06], [0.78, 1.12], [1.8, 0.34], [1.8, -0.4]],
+  pickup: [[-2.25, -0.42], [-2.25, 0.65], [-0.7, 0.65], [-0.61, 1.55], [0.6, 1.55], [1.02, 0.65], [2.25, 0.48], [2.25, -0.42]],
+  supercar: [[-2.2, -0.38], [-2.2, 0.62], [-1.15, 0.6], [-0.62, 1.18], [0.51, 1.18], [1.08, 0.55], [2.2, 0.3], [2.2, -0.38]],
+  safari: [[-2.2, -0.46], [-2.2, 0.65], [-1.72, 0.9], [-1.5, 1.85], [0.69, 1.85], [1.02, 0.73], [2.2, 0.6], [2.2, -0.46]],
 });
 
-export const DEFAULT_PARTS = Object.freeze({ tires: 'allterrain', suspension: 'stock', engine: 'stock', gearbox: 'balanced', boost: 'none' });
+export const DEFAULT_PARTS = Object.freeze({ tires: 'allterrain', suspension: 'stock', engine: 'stock', gearbox: 'balanced', boost: 'none', tank: 'stock', utility: 'none', protection: 'none' });
 const tyreParts = {
-  road: { grip: 0.91, speed: 1.07, radius: 0.97, matches: [] },
+  road: { grip: 0.91, speed: 1.07, radius: 0.97, matches: ['coast'] },
   allterrain: { grip: 1, speed: 1, radius: 1, matches: ['meadow'] },
-  mud: { grip: 1.15, speed: 0.94, radius: 1.06, matches: ['meadow', 'volcano'] },
+  mud: { grip: 1.15, speed: 0.94, radius: 1.06, matches: ['meadow', 'volcano', 'forest'] },
   paddle: { grip: 0.95, speed: 0.96, radius: 1.04, matches: ['desert'] },
   studded: { grip: 1.03, speed: 0.96, radius: 1, matches: ['alpine', 'moon'] },
+  rock: { grip: 1.17, speed: 0.91, radius: 1.05, matches: ['canyon', 'volcano'] },
 };
 const suspensionParts = {
   stock: { spring: 1, damping: 1, travel: 1, air: 1 },
@@ -141,6 +139,7 @@ const engineParts = {
   torque: { torque: 1.28, speed: 0.92, mass: 1.04 },
   racing: { torque: 1.15, speed: 1.18, mass: 0.99 },
   electric: { torque: 1.22, speed: 1.05, mass: 1.09 },
+  hybrid: { torque: 1.16, speed: 1.1, mass: 1.06 },
 };
 const gearParts = {
   balanced: { torque: 1, speed: 1 },
@@ -207,9 +206,9 @@ export class GamePhysics {
     this.engineForce = v.mass * (v.engine + engine * 0.55) * motor.torque * gears.torque * (1 + level('gearbox') * 0.035) * (1 + level('turbo') * 0.045);
     this.maxSpeed = (v.speed + engine * 1.1 + level('gearbox') * 0.45 + level('turbo') * 0.6) * motor.speed * gears.speed * tyre.speed;
     const matched = tyre.matches.includes(this.config.map);
-    const terrainGrip = this.config.map === 'alpine' ? 0.8 : this.config.map === 'desert' ? 0.9 : this.config.map === 'volcano' ? 0.87 : 1;
+    const terrainGrip = ({ alpine: 0.8, desert: 0.9, volcano: 0.87, forest: 0.84, canyon: 0.93, coast: 1.06 })[this.config.map] || 1;
     this.grip = (v.grip + tires * 0.13) * tyre.grip * terrainGrip * (matched ? parts.tires === 'allterrain' ? 1.04 : 1.25 : 1);
-    this.airControl = (v.air + suspension * 0.035) * shocks.air;
+    this.airControl = (v.air + suspension * 0.035 + level('handling') * 0.09) * shocks.air;
     this.brakeForce = 1.8 + level('brakes') * 0.15;
     this.brakeAirControl = 1 + level('brakes') * 0.025;
     this.boostMultiplier = parts.boost === 'nitro' ? 1.7 + level('turbo') * 0.045 : 1;

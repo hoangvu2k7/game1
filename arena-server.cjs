@@ -1,7 +1,7 @@
 const { randomBytes, randomUUID } = require('node:crypto');
 const { WebSocketServer, WebSocket } = require('ws');
 
-const MAPS = new Set(['meadow', 'desert', 'moon', 'alpine', 'volcano']);
+const MAPS = new Set(['meadow', 'desert', 'moon', 'alpine', 'volcano', 'forest', 'canyon', 'coast']);
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const NEUTRAL = Object.freeze({ gas: 0, brake: 0, boost: 0 });
 const FINISH_COAST_SECONDS = 2;

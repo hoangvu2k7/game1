@@ -1,6 +1,7 @@
 import { terrainHeight } from './physics.js';
+import { maps } from './catalog.js';
 
-const mapNames = { meadow: 'Đồi gãy', desert: 'Cồn cát', moon: 'Mặt trăng', alpine: 'Đèo băng', volcano: 'Núi lửa' };
+const mapNames = Object.fromEntries(maps.map(map => [map.id, map.name]));
 const playerColors = ['#ec7249', '#65b9d2', '#b6d65c', '#c58dc9'];
 const statusNames = { waiting: 'Chờ xuất phát', racing: 'Đang đua', finished: 'Về đích', crashed: 'Lật xe', fuel: 'Hết xăng', timeout: 'Hết giờ', disconnected: 'Mất kết nối', left: 'Đã rời phòng', dnf: 'Dừng cuộc đua' };
 const distanceText = value => `${Math.max(0, Math.floor(Number(value) || 0))} m`;
@@ -31,7 +32,7 @@ export function createArenaUI({ onCreate, onJoin, onConfigure, onReady, onStart,
         <div class="arena-intro"><span class="arena-kicker">2–4 TAY ĐUA</span><h3>HẸN NHAU<br>Ở VẠCH ĐÍCH.</h3><p>Đua trực tiếp trên cùng đường đồi. Tất cả dùng Jeep nguyên bản có Nitro. Chủ phòng chọn cự ly cho từng trận.</p><div class="arena-rules"><span><b>50–10.000 m</b>TÙY CHỈNH VẠCH ĐÍCH</span><span><b>5 giây</b>ĐẾM NGƯỢC</span></div></div>
         <div class="arena-entry-fields">
           <label class="arena-field" for="arenaName">TÊN TAY ĐUA<input id="arenaName" name="arena-name" autocomplete="nickname" maxlength="20" placeholder="Nhập tên của bạn" value="Tay đua" /></label>
-          <div class="arena-create-fields"><label class="arena-field" for="arenaMap">ĐỊA HÌNH<select id="arenaMap"><option value="meadow">Đồi gãy</option><option value="desert">Cồn cát</option><option value="moon">Mặt trăng</option><option value="alpine">Đèo băng</option><option value="volcano">Núi lửa</option></select></label><label class="arena-field" for="arenaDifficulty">ĐỘ KHÓ<select id="arenaDifficulty"><option value="hard">Thử thách</option><option value="extreme">Cực hạn</option></select></label><label class="arena-field" for="arenaDistance">VẠCH ĐÍCH (M)<input id="arenaDistance" name="arena-distance" type="number" inputmode="numeric" min="50" max="10000" step="1" value="300" required /></label></div>
+          <div class="arena-create-fields"><label class="arena-field" for="arenaMap">ĐỊA HÌNH<select id="arenaMap">${maps.map(map => `<option value="${map.id}">${map.name}</option>`).join('')}</select></label><label class="arena-field" for="arenaDifficulty">ĐỘ KHÓ<select id="arenaDifficulty"><option value="hard">Thử thách</option><option value="extreme">Cực hạn</option></select></label><label class="arena-field" for="arenaDistance">VẠCH ĐÍCH (M)<input id="arenaDistance" name="arena-distance" type="number" inputmode="numeric" min="50" max="10000" step="1" value="300" required /></label></div>
           <button id="arenaCreateBtn" class="arena-button arena-primary" type="button">TẠO PHÒNG MỚI <span aria-hidden="true">↗</span></button>
           <div class="arena-divider"><span>HOẶC THAM GIA CÙNG BẠN</span></div>
           <div class="arena-join-fields"><label class="arena-field" for="arenaCode">MÃ PHÒNG<input id="arenaCode" name="arena-code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="VD: ABC234" /></label><button id="arenaJoinBtn" class="arena-button" type="button">VÀO PHÒNG</button></div>

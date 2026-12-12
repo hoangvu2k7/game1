@@ -1,5 +1,5 @@
-const CACHE = 'hill-rush-arena-v13';
-const SHELL = ['./', './index.html', './styles.css', './shop.css', './arena.css', './main.js', './arena-client.js', './arena-ui.js', './lobby-art.js', './driver-art.js', './jeep-art.js', './wheel-art.js', './physics.js', './renderer.js', './vehicle-art.js', './audio.js', './catalog.js', './shop.js', './app-platform.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
+const CACHE = 'hill-rush-expansion-v14';
+const SHELL = ['./', './index.html', './styles.css', './shop.css', './arena.css', './main.js', './gameplay.js', './arena-client.js', './arena-ui.js', './lobby-art.js', './driver-art.js', './jeep-art.js', './wheel-art.js', './physics.js', './renderer.js', './vehicle-art.js', './audio.js', './catalog.js', './shop.js', './app-platform.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)));
   // An updated worker waits until existing game windows close to avoid mixing versions.

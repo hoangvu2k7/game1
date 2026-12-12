@@ -1,7 +1,7 @@
 import { terrainHeight, VEHICLE_TUNING } from './physics.js';
 import { drawAlternateBody } from './vehicle-art.js';
 import { drawJeepBody, drawJeepBodyLayer } from './jeep-art.js';
-import { drawDriver } from './driver-art.js';
+import { drawDriver, driverAppearance } from './driver-art.js';
 import { drawWheelArt } from './wheel-art.js';
 
 const TAU = Math.PI * 2;
@@ -32,8 +32,11 @@ const palettes = {
   moon: { sky: '#263244', skyTop: '#172335', sun: '#ece9ca', far: '#3c4a60', middle: '#4c5b70', near: '#617080', trees: '#7a8790', grass: '#a2a8a4', edge: '#cbd0c5', dirt: '#7b858b', strata: '#626f79', rock: '#64707b', cloud: '#bfcbd1' },
   alpine: { sky: '#dce9ed', skyTop: '#b9d5e1', sun: '#f7edc5', far: '#bacfd9', middle: '#93b0bf', near: '#6f929f', trees: '#4e757b', grass: '#e3e9df', edge: '#fbfff6', dirt: '#809190', strata: '#687c7d', rock: '#a7b9b4', cloud: '#f6faf6' },
   volcano: { sky: '#805d57', skyTop: '#3b3c42', sun: '#eaa06e', far: '#755a58', middle: '#614e50', near: '#4c4948', trees: '#3f4440', grass: '#65554a', edge: '#df8a51', dirt: '#5e5750', strata: '#454a48', rock: '#a97151', cloud: '#c4a18b' },
+  forest: { sky: '#d6e7ce', skyTop: '#7eaea2', sun: '#f6e0a2', far: '#a4bda0', middle: '#698f76', near: '#3a6755', trees: '#244e40', grass: '#80a35b', edge: '#b9d088', dirt: '#806c4c', strata: '#554b38', rock: '#84917a', cloud: '#e9efd4' },
+  canyon: { sky: '#f2ccaf', skyTop: '#c69492', sun: '#ffe3a1', far: '#d9a185', middle: '#ba7862', near: '#905442', trees: '#6a7050', grass: '#ad874e', edge: '#f0c189', dirt: '#b67450', strata: '#774b3d', rock: '#cb966e', cloud: '#ffe6ca' },
+  coast: { sky: '#d8eff0', skyTop: '#8bc5da', sun: '#fff0ba', far: '#96c9d1', middle: '#64aebc', near: '#3a899b', trees: '#437d62', grass: '#b1be7b', edge: '#f2dfaa', dirt: '#c0aa7d', strata: '#8d8064', rock: '#9ca79b', cloud: '#f5fae9' },
 };
-export const vehicleColors = { jeep: '#ec7249', buggy: '#e4b33b', truck: '#75a5a0', rally: '#cd6154', monster: '#8da352', crawler: '#bc8b54', rover: '#c9d5ca', hotrod: '#a86b9f' };
+export const vehicleColors = { jeep: '#ec7249', buggy: '#e4b33b', truck: '#75a5a0', rally: '#cd6154', monster: '#8da352', crawler: '#bc8b54', rover: '#c9d5ca', hotrod: '#a86b9f', atv: '#dd7f9d', pickup: '#568faa', supercar: '#cb4d42', safari: '#60856b' };
 
 function rounded(ctx, x, y, w, h, r = 6) {
   ctx.beginPath(); ctx.roundRect(x, y, w, h, r);
@@ -501,7 +504,8 @@ export class GameRenderer {
       for (let sx = -20; sx <= w + 20; sx += this.detail.mountainStep) {
         const x = sx + shift;
         const wave = Math.sin(x / period * TAU) * 0.55 + Math.sin(x / (period * 0.58) * TAU + layer) * 0.23;
-        const yy = baseline - (map === 'desert' ? Math.abs(wave) : wave) * h * (0.18 - layer * 0.025);
+        const profile = map === 'desert' ? Math.abs(wave) : map === 'canyon' ? Math.round(wave * 3) / 3 : wave;
+        const yy = baseline - profile * h * (map === 'coast' ? 0.07 - layer * 0.015 : 0.18 - layer * 0.025);
         const point = ridge[ridgeCount] || (ridge[ridgeCount] = { x: 0, y: 0 });
         point.x = sx; point.y = yy; ridgeCount++;
         c.lineTo(sx, yy);
@@ -529,13 +533,28 @@ export class GameRenderer {
         c.beginPath(); c.moveTo(w * 0.39, h * 0.59); c.bezierCurveTo(w * 0.52, h * 0.36, w * 0.55, h * 0.42, w * 0.64, h * 0.52); c.bezierCurveTo(w * 0.55, h * 0.51, w * 0.47, h * 0.63, w * 0.39, h * 0.59); c.fill(); c.restore();
       }
     }
-    if (map === 'meadow' || map === 'alpine') {
+    if (map === 'meadow' || map === 'alpine' || map === 'forest') {
       for (let i = -1; i <= Math.ceil(w / this.detail.treeStep) + 1; i++) {
         const shift = (this.cameraX * 2) % this.detail.treeStep;
         const x = i * this.detail.treeStep - shift;
         const y = h * 0.66 + Math.sin((x + this.cameraX * 2) / 115) * 14;
-        this.pine(x, y, (34 + Math.sin(i * 4.1) * 16), p.trees, 0.5);
+        this.pine(x, y, (map === 'forest' ? 65 : 34) + Math.sin(i * 4.1) * 16, p.trees, map === 'forest' ? .67 : .5);
       }
+    }
+    if (map === 'coast') {
+      const sea = c.createLinearGradient(0,h*.5,0,h*.83);
+      sea.addColorStop(0,'#62b4c8');sea.addColorStop(1,'#aed8cd');
+      c.fillStyle=sea;c.fillRect(0,h*.53,w,h*.36);
+      c.strokeStyle='#e7f8e677';c.lineWidth=2;
+      for(let i=0;i<(this.quality==='low'?5:10);i++){
+        const x=((i*137-this.cameraX*(1+i*.03))%(w+140)+w+140)%(w+140)-70;
+        const y=h*(.56+i*.022);
+        c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+24,y-2,x+48,y);c.stroke();
+      }
+      const x=w*.72-this.cameraX*.15;
+      c.fillStyle='#f3edd0';c.beginPath();c.moveTo(x,h*.55);c.lineTo(x,h*.4);c.lineTo(x+44,h*.55);c.closePath();c.fill();
+      c.strokeStyle='#4e7478';c.lineWidth=2;c.beginPath();c.moveTo(x,h*.4);c.lineTo(x,h*.58);c.stroke();
+      c.fillStyle='#315f6c';c.beginPath();c.moveTo(x-22,h*.56);c.lineTo(x+50,h*.56);c.lineTo(x+39,h*.58);c.lineTo(x-11,h*.58);c.closePath();c.fill();
     }
   }
 
@@ -610,7 +629,24 @@ export class GameRenderer {
       // Lit and shaded faces follow the actual road normal.
       c.strokeStyle = slope < 0 ? '#fff0b846' : '#263e3524'; c.lineWidth = 1.5;
       c.beginPath(); c.moveTo(-step * this.scale * 0.35, 1); c.lineTo(step * this.scale * 0.35, 1); c.stroke();
-      if (map === 'meadow') {
+      if (map === 'forest') {
+        if (i % 2 === 0 && (!home || wx < this.cameraX + 5)) this.pine(p.x, p.y - 7, this.scale * (2.3 + seed), this.palette.trees);
+        else {
+          c.fillStyle='#507447';c.beginPath();c.ellipse(p.x,p.y-9,this.scale*.4,this.scale*.18,0,Math.PI,0);c.fill();
+          c.fillStyle='#e5bd8b';c.fillRect(p.x+8,p.y-13,3,6);
+          c.fillStyle='#cd684b';c.beginPath();c.ellipse(p.x+9,p.y-13,5,3,0,Math.PI,0);c.fill();
+        }
+      } else if (map === 'canyon') {
+        c.fillStyle='#ac7657';c.beginPath();c.moveTo(p.x-14,p.y-5);c.lineTo(p.x-9,p.y-18-seed*17);c.lineTo(p.x+7,p.y-18-seed*17);c.lineTo(p.x+13,p.y-5);c.closePath();c.fill();
+        c.strokeStyle='#e2b182';c.lineWidth=2;c.beginPath();c.moveTo(p.x-9,p.y-13);c.lineTo(p.x+8,p.y-13);c.stroke();
+        if(i%3===0){c.strokeStyle='#8b925e';c.beginPath();c.moveTo(p.x+21,p.y-4);c.lineTo(p.x+16,p.y-17);c.moveTo(p.x+21,p.y-4);c.lineTo(p.x+27,p.y-15);c.stroke();}
+      } else if (map === 'coast') {
+        if(i%3===0 && (!home || wx < this.cameraX + 5)) this.palm(p.x,p.y-7,this.scale*(1.7+seed));
+        else {
+          c.fillStyle='#e9dcba';c.beginPath();c.ellipse(p.x,p.y-6,7,3,0,Math.PI,0);c.fill();
+          c.strokeStyle='#77a284';c.lineWidth=1.5;c.beginPath();c.moveTo(p.x+15,p.y-5);c.quadraticCurveTo(p.x+12,p.y-14,p.x+17,p.y-18);c.stroke();
+        }
+      } else if (map === 'meadow') {
         c.strokeStyle = i % 3 ? p.grass : '#d2d492'; c.lineWidth = 1;
         c.beginPath(); c.moveTo(0, -5); c.lineTo(-2 + seed * 4, -8 - seed * 5); c.stroke();
       } else if (seed > 0.42) {
@@ -673,6 +709,18 @@ export class GameRenderer {
         c.fillText(x === 0 ? 'START' : x + 'm', p.x, p.y + 28);
       }
     }
+  }
+
+  palm(x, y, height) {
+    const c=this.ctx;
+    c.save();c.lineCap='round';c.strokeStyle='#8a7553';c.lineWidth=height*.075;
+    c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+height*.13,y-height*.6,x,y-height);c.stroke();
+    c.strokeStyle='#426f50';c.lineWidth=height*.07;
+    for(let i=0;i<5;i++){
+      const angle=-Math.PI+i*Math.PI/4;const dx=Math.cos(angle)*height*.5,dy=Math.sin(angle)*height*.21;
+      c.beginPath();c.moveTo(x,y-height);c.quadraticCurveTo(x+dx*.7,y-height+dy-height*.2,x+dx,y-height+dy+height*.14);c.stroke();
+    }
+    c.restore();
   }
 
   drawFinishLine(distance, startX = 6) {
@@ -817,13 +865,13 @@ export class GameRenderer {
     return sprites;
   }
 
-  drawJeep(c, time, color, motion) {
+  drawJeep(c, time, color, motion, appearance) {
     const sprites = this.jeepBodySprites(color);
-    if (!sprites) { drawJeepBody(c, time, color, this.quality, motion); return; }
+    if (!sprites) { drawJeepBody(c, time, color, this.quality, motion, appearance); return; }
     const { x, y } = BODY_BOUNDS;
     // The final row/column may include a fraction of a transparent pixel.
     c.drawImage(sprites.rear, x, y, sprites.width, sprites.height);
-    drawDriver(c, -.17, -.13, time, '#d86642', { quality: this.quality, motion });
+    drawDriver(c, -.17, -.13, time, '#d86642', { quality: this.quality, motion, driver: appearance });
     c.drawImage(sprites.front, x, y, sprites.width, sprites.height);
   }
 
@@ -860,8 +908,8 @@ export class GameRenderer {
     c.save(); c.translate(p.x, p.y); c.rotate(-car.angle); c.scale(s, s);
     c.lineJoin = 'round'; c.lineCap = 'round';
     const motion = this.reducedMotion ? 0 : Math.min(1, Math.abs(car.vx || 0) / 20);
-    if (vehicle === 'jeep') this.drawJeep(c, time, color, motion);
-    else drawAlternateBody(c, vehicle, time, color, this.quality, motion);
+    if (vehicle === 'jeep') this.drawJeep(c, time, color, motion, this.style.driver);
+    else drawAlternateBody(c, vehicle, time, color, this.quality, motion, this.style.driver);
     this.drawDecal(c, vehicle);
     c.restore();
     for (const wheel of car.wheels) this.drawWheel(wheel, vehicle);
@@ -972,7 +1020,7 @@ export class GameRenderer {
   drawHomeForeground(map) {
     const c = this.ctx;
     const gradient = c.createLinearGradient(0, 0, this.width * 0.68, 0);
-    const rgb = map === 'moon' ? '30,43,59' : map === 'desert' ? '241,220,189' : map === 'alpine' ? '218,233,237' : map === 'volcano' ? '76,65,64' : '222,235,218';
+    const rgb = map === 'moon' ? '30,43,59' : map === 'desert' ? '241,220,189' : map === 'alpine' ? '218,233,237' : map === 'volcano' ? '76,65,64' : map === 'forest' ? '190,217,187' : map === 'canyon' ? '236,194,159' : map === 'coast' ? '204,235,231' : '222,235,218';
     gradient.addColorStop(0, `rgba(${rgb},.95)`); gradient.addColorStop(0.6, `rgba(${rgb},.57)`); gradient.addColorStop(1, `rgba(${rgb},0)`);
     c.fillStyle = gradient; c.fillRect(0, 0, this.width * 0.7, this.height);
   }
@@ -990,17 +1038,30 @@ export function vehicleSVG(type = 'jeep', style = {}) {
     crawler: { body:'M24 77L58 64L91 73H146L171 62L210 75L204 84H29Z', glass:'', extra:'<path d="M39 75L81 24H133L187 75M81 24L148 78M134 24L73 77" stroke="#344e41" stroke-width="5"/>', radius:24 },
     rover: { body:'M26 68H211V85H26Z', glass:'M65 66V51A52 36 0 0 1 169 51V66Z', extra:'<path d="M55 64L45 23M165 42V64M110 19V64" stroke="#8bada2" stroke-width="3"/><path d="M32 52H58V65H32Z" fill="#5a7580"/>', radius:21 },
     hotrod: { body:'M29 65L62 57L82 29H116L141 61L208 65L216 85H27Z', glass:'M72 57L87 34H112L129 59Z', extra:'<path d="M151 60V45H183V61" fill="#9caa9a" stroke="#344e41" stroke-width="3"/><path d="M154 46V37M165 46V37M178 46V37" stroke="#344e41" stroke-width="6"/>', radius:19 },
+    atv: { body:'M35 76L48 59H80L94 74H141L158 58L194 62L208 78L180 83L153 75H87L61 84Z', glass:'', extra:'<path d="M76 72H122" stroke="#293c40" stroke-width="8" stroke-linecap="round"/><path d="M140 72L149 45H166M45 55H76" stroke="#344e41" stroke-width="4" stroke-linecap="round"/>', radius:20 },
+    pickup: { body:'M24 56H93L99 25H137L158 58L207 64L216 83H24Z', glass:'M104 31H134L147 56H101Z', extra:'<path d="M28 54H89" stroke="#dce6d2" stroke-width="5"/><path d="M96 61V79H151V61" stroke="#344e41" stroke-width="2"/>', radius:21 },
+    supercar: { body:'M21 71L58 62L92 38H136L174 65L218 72V87H22Z', glass:'M73 63L97 43H132L158 63Z', extra:'<path d="M20 62H52M27 62V73" stroke="#344e41" stroke-width="5"/><path d="M25 86H218" stroke="#253641" stroke-width="5"/><path d="M62 73L79 69L76 82H61Z" fill="#253641"/>', radius:17 },
+    safari: { body:'M23 83V33L32 25H145L167 59L211 65L218 83Z', glass:'M34 32H63V56H34ZM69 32H96V56H69ZM102 32H141L155 56H102Z', extra:'<path d="M31 21H148M39 21V27M139 21V27" stroke="#344e41" stroke-width="5"/><path d="M45 17H81M88 17H117" stroke="#b19b6d" stroke-width="8"/><circle cx="25" cy="62" r="14" fill="#344e41" stroke="#a9b49a" stroke-width="3"/>', radius:22 },
   };
   const art = silhouettes[type] || silhouettes.jeep;
   const rim = style.rims || 'classic';
   const radius = art.radius;
   const wheels = [67,174].map(x => `<g><circle cx="${x}" cy="84" r="${radius}" fill="#293f34" stroke="#4b604d" stroke-width="4"/><circle cx="${x}" cy="84" r="${radius*.53}" fill="${rim === 'beadlock' ? '#baa46c' : '#c7ccb6'}"/><circle cx="${x}" cy="84" r="${radius*.36}" fill="#586e5c"/>${Array.from({length:rim === 'sport' ? 8 : 5},(_,i)=>{const a=i/(rim === 'sport' ? 8 : 5)*Math.PI*2;return `<path d="M${x+Math.cos(a)*2} ${84+Math.sin(a)*2}L${x+Math.cos(a)*radius*.33} ${84+Math.sin(a)*radius*.33}" stroke="#d1d5bc" stroke-width="2"/>`;}).join('')}<circle cx="${x}" cy="84" r="3" fill="${color}"/></g>`).join('');
   const decal = style.decal === 'stripes' ? '<path d="M94 74H143M94 79H143" stroke="#fff0c8" stroke-width="2"/>' : style.decal === 'flames' ? '<path d="M93 80L106 66L109 75L122 64L121 78L144 70L137 80Z" fill="#f4d06d"/>' : style.decal === 'number' ? '<rect x="104" y="65" width="25" height="18" rx="2" fill="#f5ecd1"/><text x="116.5" y="78" fill="#344e41" text-anchor="middle" font-family="Arial" font-size="12" font-weight="bold">88</text>' : '';
-  return `<svg viewBox="0 0 240 116" fill="none" aria-hidden="true"><ellipse cx="120" cy="107" rx="98" ry="6" fill="#233d3310"/><path d="${art.body}" fill="${color}" stroke="#344e41" stroke-width="2" stroke-linejoin="round"/>${art.glass ? `<path d="${art.glass}" fill="#bfdcd2" stroke="#344e41" stroke-width="2"/>` : ''}${art.extra}<path d="M32 83H211" stroke="#2f483d" stroke-width="5" stroke-linecap="round"/>${decal}<rect x="196" y="66" width="12" height="7" rx="2" fill="#f8e4a8"/>${wheels}</svg>`;
+  const a=driverAppearance(style.driver);
+  const driver=style.driver ? `<g transform="translate(${type==='atv'?102:112} ${type==='supercar'?48:type==='atv'?32:38}) scale(${type==='supercar'?.7:1})"><path d="M-5 18L-7 7H6L10 18" fill="${a.color}"/><circle cy="0" r="7" fill="${a.skin}"/><path d="M-8 0Q-9-12 0-12Q10-11 9 0H-1L-6 3Z" fill="${a.helmet}" stroke="#344e41" stroke-width="1.3"/><path d="M-1-11L2-1" stroke="${a.accent}" stroke-width="3"/><path d="M4 10L13 12L18 7" stroke="${a.color}" stroke-width="4" stroke-linecap="round"/></g>` : '';
+  return `<svg viewBox="0 0 240 116" fill="none" aria-hidden="true"><ellipse cx="120" cy="107" rx="98" ry="6" fill="#233d3310"/><path d="${art.body}" fill="${color}" stroke="#344e41" stroke-width="2" stroke-linejoin="round"/>${art.glass ? `<path d="${art.glass}" fill="#bfdcd2" stroke="#344e41" stroke-width="2"/>` : ''}${driver}${art.extra}<path d="M32 83H211" stroke="#2f483d" stroke-width="5" stroke-linecap="round"/>${decal}<rect x="196" y="66" width="12" height="7" rx="2" fill="#f8e4a8"/>${wheels}</svg>`;
 }
 
 export function mapSVG(map) {
   const p = palettes[map] || palettes.meadow;
-  const detail = map === 'meadow' ? '<path d="M62 113V70M46 94L62 62L78 94ZM50 105L62 82L74 105Z" fill="#507b65" stroke="#507b65" stroke-width="3"/>' : map === 'alpine' ? '<path d="M48 54L74 28L105 57L82 48L74 56L64 46Z" fill="#edf5ef"/>' : map === 'volcano' ? '<path d="M64 47L74 28L88 47L81 44L78 58L70 46Z" fill="#df9b6e"/>' : '';
-  return `<svg viewBox="0 0 320 140" fill="none" aria-hidden="true"><rect width="320" height="140" fill="${p.sky}"/><circle cx="251" cy="33" r="18" fill="${p.sun}"/><path d="M0 93L74 28L148 94L217 54L320 107V140H0Z" fill="${p.far}"/>${detail}<path d="M0 114Q69 62 123 108T246 91T320 101V140H0Z" fill="${p.near}"/><path d="M0 125Q53 100 109 123T219 113T320 107V140H0Z" fill="${p.dirt}"/><path d="M0 125Q53 100 109 123T219 113T320 107" stroke="${p.grass}" stroke-width="8"/></svg>`;
+  const details = {
+    meadow: '<path d="M62 113V70M46 94L62 62L78 94ZM50 105L62 82L74 105Z" fill="#507b65" stroke="#507b65" stroke-width="3"/>',
+    alpine: '<path d="M48 54L74 28L105 57L82 48L74 56L64 46Z" fill="#edf5ef"/>',
+    volcano: '<path d="M64 47L74 28L88 47L81 44L78 58L70 46Z" fill="#df9b6e"/>',
+    forest: '<path d="M0 112L20 50L40 112ZM27 111L51 32L75 111ZM65 112L90 47L115 112ZM190 118L219 36L248 118ZM233 121L268 45L302 121Z" fill="#345e48"/><path d="M50 113V61M219 119V61" stroke="#325441" stroke-width="5"/>',
+    canyon: '<path d="M0 100L16 53H55L64 30H103L119 102ZM164 108L179 55H220L232 42H261L280 108Z" fill="#ac6c52"/><path d="M17 64H112M8 84H117M180 70H269M173 88H273" stroke="#db9a70" stroke-width="5"/>',
+    coast: '<path d="M0 72H320V124H0Z" fill="#77bccb"/><path d="M22 87H66M100 96H157M224 84H286" stroke="#dbefe2" stroke-width="3"/><path d="M245 81V48L270 78H234L240 84H265" fill="#fff0cd"/><path d="M67 120Q79 80 67 61" stroke="#917754" stroke-width="6"/><path d="M67 61Q44 40 28 62M67 61Q93 39 110 65M67 61Q48 62 43 82M67 61Q90 64 93 82" stroke="#4a805d" stroke-width="7" stroke-linecap="round"/>',
+  };
+  return `<svg viewBox="0 0 320 140" fill="none" aria-hidden="true"><rect width="320" height="140" fill="${p.sky}"/><circle cx="251" cy="33" r="18" fill="${p.sun}"/><path d="M0 93L74 28L148 94L217 54L320 107V140H0Z" fill="${p.far}"/>${details[map] || ''}<path d="M0 114Q69 62 123 108T246 91T320 101V140H0Z" fill="${p.near}" fill-opacity="${map==='coast'?.42:1}"/><path d="M0 125Q53 100 109 123T219 113T320 107V140H0Z" fill="${p.dirt}"/><path d="M0 125Q53 100 109 123T219 113T320 107" stroke="${p.grass}" stroke-width="8"/></svg>`;
 }

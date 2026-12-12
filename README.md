@@ -2,7 +2,7 @@
 
 Game đua xe địa hình 2D dành cho màn hình ngang, với gara độ xe riêng.
 
-Giao diện gara tối toàn màn hình: vuốt/chạm nút mũi tên để xem xe hoặc địa hình, chọn ở thẻ giữa và dùng thanh Cửa hàng / Địa hình / Chọn xe / Nâng cấp / Bắt đầu bên dưới. Có nút phối màu, âm thanh, toàn màn hình, kỷ lục và cài đặt ngay phía trên. Cửa hàng phân trang xe/nâng cấp, lọc nhóm phụ tùng; các menu nằm gọn trong màn hình, không cần cuộn trang. Bắt đầu áp dụng xe/địa hình đang xem; xe chưa mở khóa cần đủ xu.
+Giao diện gara tối toàn màn hình: chọn giữa 3 chế độ (Tự do, Nước rút 500 m hoặc Biểu diễn), mở khóa tay đua, rồi vuốt/chạm nút mũi tên để xem xe hoặc địa hình. Chọn xe, phụ tùng và nâng cấp ở thanh bên dưới. Có nút phối màu, âm thanh, toàn màn hình, kỷ lục và cài đặt ngay phía trên. Cửa hàng có 12 xe, 6 nhân vật, 10 hạng nâng cấp và 8 nhóm phụ tùng; xe mua và phụ tùng được lưu riêng.
 
 ## Chạy game
 
@@ -49,10 +49,12 @@ GitHub Pages phục vụ bản web tĩnh, không chạy `server.cjs`, nên chỉ
 
 ## Nội dung
 
-- 8 xe có khối lượng, bán kính bánh, lực kéo và tốc độ riêng: Jeep, Buggy, Truck, Rally, Monster, Crawler, Rover, Hot Rod.
-- 5 địa hình: Đồi gãy, Cồn cát, Mặt trăng, Đèo băng, Núi lửa. Hai mức Thử thách / Cực hạn; độ dốc và độ gồ ghề tăng theo quãng đường.
-- 8 hạng nâng cấp, mỗi hạng 8 cấp: động cơ, phuộc, bám đường, xăng, truyền động, turbo, phanh, trọng lượng.
-- 18 lựa chọn phụ tùng thuộc 5 nhóm lốp, phuộc, động cơ, tỷ số truyền và tăng lực. Lốp cát/băng có lợi thế đúng địa hình; số ngắn tăng sức leo, số dài tăng tốc độ cuối; động cơ đua tốn xăng hơn và động cơ điện tiết kiệm hơn.
+- 12 xe có khung, bánh, lực kéo và tốc độ riêng; bốn mẫu mới: ATV Wildcat, Baja Pickup, Neon GT và Safari Expedition.
+- 8 bản đồ có đường đua, phong cảnh và đặc tính địa hình riêng: Đồi gãy, Cồn cát, Mặt trăng, Đèo băng, Núi lửa, Rừng sương, Hẻm núi đỏ và Bờ biển. Hai mức Thử thách / Cực hạn; độ dốc và độ gồ ghề tăng theo quãng đường.
+- 3 chế độ chơi: Tự do để chinh phục kỷ lục đường dài; Nước rút cán đích 500 m trong 90 giây; Biểu diễn ghi 500 điểm từ những cú bay và lần tiếp đất an toàn. Vượt thử thách nhận thưởng xu.
+- 6 nhân vật phong cách khác nhau; mở khóa một lần và dùng trên mọi xe. Ngoại hình nhân vật không làm thay đổi chỉ số.
+- 10 hạng nâng cấp, mỗi hạng 8 cấp: động cơ, phuộc, bám đường, xăng, truyền động, turbo, phanh, trọng lượng, điều khiển trên không và làm mát Nitro.
+- 8 nhóm phụ tùng gồm lốp, phuộc, động cơ, tỷ số truyền, Nitro, bình xăng, tiện ích và khung bảo vệ. Lốp có gai tăng bám mặt đá; lốp cát/băng có lợi thế đúng địa hình; động cơ lai và bình nhiên liệu kéo dài chuyến đi; bộ hút xu mở rộng tầm thu gom; khung chống lật cứu xe một lần mỗi chuyến.
 - 10 màu sơn, 4 mẫu mâm, 4 mẫu tem hiện trên xe khi chơi. Bản độ lưu riêng theo từng xe.
 
 ## Đồ họa và cảm giác lái

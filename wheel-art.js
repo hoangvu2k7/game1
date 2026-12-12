@@ -37,12 +37,14 @@ function paintWheel(c, rim, paint, quality, tires) {
   disc(c,0,0,1, low ? '#263336' : radial(c,[[0,'#68736c'],[.38,'#3b4947'],[.79,'#243338'],[1,'#111e25']]));
   c.clip();
   // Shoulder lugs stay strictly inside the physical tyre circle.
-  const lugs = low ? 10 : tires === 'road' ? 24 : 20;
+  const lugs = low ? 10 : tires === 'road' ? 24 : tires === 'rock' ? 16 : 20;
   for (let i = 0; i < lugs; i++) {
     c.save(); c.rotate(i / lugs * TAU);
     c.beginPath();
     if (tires === 'paddle') {
       c.moveTo(-.15,-.86); c.lineTo(.08,-.84); c.lineTo(.15,-1.005); c.lineTo(-.08,-1.005);
+    } else if (tires === 'rock') {
+      c.moveTo(-.17,-.82); c.lineTo(.09,-.83); c.lineTo(.16,-1.005); c.lineTo(-.12,-1.005);
     } else {
       c.moveTo(-.115,-.87); c.lineTo(.055,-.85); c.lineTo(.12,-1.005); c.lineTo(-.08,-1.005);
     }
@@ -56,7 +58,7 @@ function paintWheel(c, rim, paint, quality, tires) {
   disc(c,0,0,.655,null,'#6a766d',.023);
   disc(c,0,0,.616,null,'#11262f',.037);
   if (detailed) {
-    arcLabel(c, tires === 'road' ? 'STREET SPORT' : tires === 'paddle' ? 'SAND PADDLE' : tires === 'studded' ? 'ICE STUDDED' : 'ALL TERRAIN',.739,0);
+    arcLabel(c, tires === 'road' ? 'STREET SPORT' : tires === 'paddle' ? 'SAND PADDLE' : tires === 'studded' ? 'ICE STUDDED' : tires === 'rock' ? 'ROCK GRIP' : 'ALL TERRAIN',.739,0);
     arcLabel(c,'HILL RUSH',.738,Math.PI);
     for (let i = 0; i < 12; i++) {
       const a = i / 12 * TAU + .15;

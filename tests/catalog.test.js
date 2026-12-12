@@ -2,18 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   normalizeSave, defaultUpgrades, defaultParts, defaultStyle,
-  vehicles, maps, upgrades, partSlots, paints, rims, decals, bestKey, partKey, upgradePrice,
+  vehicles, maps, characters, gameModes, upgrades, partSlots, paints, rims, decals, bestKey, partKey, upgradePrice,
 } from '../catalog.js';
 
 test('a new save has independent defaults for every vehicle and repeated load', () => {
   const first = normalizeSave(), second = normalizeSave();
-  assert.equal(first.version, 2);
+  assert.equal(first.version, 3);
   assert.equal(first.coins, 1000);
   assert.deepEqual(first.unlocked, ['jeep']);
   assert.equal(first.vehicle, 'jeep');
   assert.equal(first.map, 'meadow');
   assert.equal(first.difficulty, 'hard');
-  assert.equal(vehicles.length, 8);
+  assert.ok(vehicles.length >= 12);
+  assert.equal(first.character, 'rookie');
+  assert.deepEqual(first.unlockedCharacters, ['rookie']);
+  assert.equal(first.gameMode, 'endless');
   for (const v of vehicles) {
     assert.deepEqual(first.upgrades[v.id], defaultUpgrades());
     assert.deepEqual(first.parts[v.id], defaultParts());
@@ -131,13 +134,13 @@ test('records stay separate for each course and difficulty across repeated migra
   assert.equal(save.bests[bestKey('volcano', 'hard')], 201);
   assert.equal(save.bests[bestKey('volcano', 'extreme')], 43);
   assert.equal(save.legacyBests.meadow, 900, 'existing migration history should take priority');
-  assert.equal(Object.keys(save.bests).length, maps.length * 2);
+  assert.equal(Object.keys(save.bests).length, maps.length * 2 * gameModes.length);
   assert.ok(!('unknown:hard' in save.bests));
   assert.deepEqual(reloaded, save, 'normalization should be safe on every reload');
 });
 
 test('catalog identifiers and prices are valid for all shop transaction paths', () => {
-  for (const list of [vehicles, maps, upgrades, paints, rims, decals, ...partSlots.map(slot => slot.items)]) {
+  for (const list of [vehicles, maps, characters, gameModes, upgrades, paints, rims, decals, ...partSlots.map(slot => slot.items)]) {
     assert.equal(new Set(list.map(item => item.id)).size, list.length, 'IDs within a shop category must be unique');
     for (const item of list) if ('price' in item) assert.ok(Number.isFinite(item.price) && item.price >= 0, 'prices must not credit the wallet');
   }
@@ -149,4 +152,61 @@ test('catalog identifiers and prices are valid for all shop transaction paths', 
       previous = price;
     }
   }
+});
+
+test('version-two progress survives the content update with new defaults', () => {
+  const raw = { version: 2, coins: 4200, vehicle: 'rally', map: 'alpine', unlocked: ['jeep', 'rally'],
+    parts: { rally: { tires: 'studded' } }, ownedParts: { rally: ['tires:studded'] },
+    upgrades: { rally: { engine: 4, turbo: 2 } }, bests: { 'alpine:hard': 398 } };
+  const save = normalizeSave(raw);
+  assert.equal(save.coins, 4200);
+  assert.equal(save.vehicle, 'rally');
+  assert.equal(save.upgrades.rally.engine, 4);
+  assert.equal(save.parts.rally.tires, 'studded');
+  assert.equal(save.bests[bestKey('alpine')], 398);
+  assert.equal(save.upgrades.rally.handling, 0);
+  assert.equal(save.upgrades.rally.cooling, 0);
+  assert.equal(save.parts.rally.tank, 'stock');
+  assert.equal(save.parts.rally.utility, 'none');
+  assert.equal(save.parts.rally.protection, 'none');
+  assert.deepEqual(save.parts.atv, defaultParts());
+  assert.deepEqual(normalizeSave(JSON.parse(JSON.stringify(save))), save);
+});
+
+test('characters require ownership, reject unknown IDs and remain cosmetic', () => {
+  const save = normalizeSave({ character: 'astronaut', unlockedCharacters: ['astronaut', 'astronaut', 'invented'],
+    gameMode: 'stunt', map: 'canyon' });
+  assert.equal(save.character, 'astronaut');
+  assert.deepEqual(save.unlockedCharacters, ['rookie', 'astronaut']);
+  assert.equal(save.gameMode, 'stunt');
+  assert.equal(save.map, 'canyon');
+  assert.equal(normalizeSave({ character: 'racer' }).character, 'rookie');
+  assert.equal(normalizeSave({ character: 'missing', unlockedCharacters: 'racer', gameMode: 'missing' }).gameMode, 'endless');
+  for (const character of characters) {
+    for (const key of ['color', 'helmet', 'skin', 'accent']) assert.match(character[key], /^#[a-f\d]{6}$/i);
+    assert.ok(!Object.keys(character).some(key => ['speed', 'grip', 'air'].includes(key)), 'characters must not change racing performance');
+  }
+  assert.deepEqual(normalizeSave(JSON.parse(JSON.stringify(save))), save);
+});
+
+test('challenge records stay separate from endless records and preserve all modes', () => {
+  assert.equal(bestKey('meadow', 'hard', 'endless'), 'meadow:hard');
+  const save = normalizeSave({ gameMode: 'sprint', bests: { 'meadow:hard': 800, 'meadow:hard:sprint': 500, 'meadow:hard:stunt': 615, 'coast:extreme:sprint': 300 } });
+  assert.equal(save.bests[bestKey('meadow')], 800);
+  assert.equal(save.bests[bestKey('meadow', 'hard', 'sprint')], 500);
+  assert.equal(save.bests[bestKey('meadow', 'hard', 'stunt')], 615);
+  assert.equal(save.bests[bestKey('coast', 'extreme', 'sprint')], 300);
+  for (const mode of gameModes.filter(mode => mode.id !== 'endless')) {
+    assert.ok(mode.target > 0 && mode.timeLimit > 0 && mode.reward > 0);
+  }
+});
+
+test('new equipment retains independent ownership for every vehicle', () => {
+  const save = normalizeSave({ parts: { jeep: { tank: 'endurance', utility: 'collector', protection: 'rollcage' }, pickup: { utility: 'collector' } },
+    ownedParts: { jeep: ['tank:endurance', 'utility:collector', 'protection:rollcage'] } });
+  assert.equal(save.parts.jeep.tank, 'endurance');
+  assert.equal(save.parts.jeep.utility, 'collector');
+  assert.equal(save.parts.jeep.protection, 'rollcage');
+  assert.equal(save.parts.pickup.utility, 'none');
+  assert.deepEqual(normalizeSave(JSON.parse(JSON.stringify(save))), save);
 });

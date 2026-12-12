@@ -4,7 +4,7 @@ const path = require('node:path');
 const { attachArena } = require('./arena-server.cjs');
 const root = __dirname;
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
-const publicFiles = new Set(['index.html','styles.css','shop.css','main.js','arena-client.js','arena-ui.js','arena.css','lobby-art.js','driver-art.js','jeep-art.js','wheel-art.js','physics.js','renderer.js','vehicle-art.js','audio.js','catalog.js','shop.js','app-platform.js','manifest.webmanifest','sw.js','build-info.json','preview.png','icons/icon.svg','icons/icon-192.png','icons/icon-512.png']);
+const publicFiles = new Set(['index.html','styles.css','shop.css','main.js','gameplay.js','arena-client.js','arena-ui.js','arena.css','lobby-art.js','driver-art.js','jeep-art.js','wheel-art.js','physics.js','renderer.js','vehicle-art.js','audio.js','catalog.js','shop.js','app-platform.js','manifest.webmanifest','sw.js','build-info.json','preview.png','icons/icon.svg','icons/icon-192.png','icons/icon-512.png']);
 async function createGameServer({ arena: arenaOptions } = {}) {
   const server = http.createServer((req, res) => {
     let pathname; try { pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname); } catch { res.writeHead(400); res.end('Bad request'); return; }

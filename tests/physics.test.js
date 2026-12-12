@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GamePhysics, terrainHeight, terrainSlope, VEHICLE_TUNING, VEHICLE_HULLS } from '../physics.js';
+import { GamePhysics, terrainHeight, terrainSlope, VEHICLE_TUNING, VEHICLE_HULLS, DEFAULT_PARTS } from '../physics.js';
+import { maps, vehicles, defaultParts } from '../catalog.js';
 
 /** Simulate wall-clock time with the same public API used by the game. */
 function simulate(game, seconds, input = {}, fps = 120) {
@@ -81,7 +82,7 @@ test('throttle moves the vehicle forward and braking reduces forward momentum', 
   assert.equal(driven.state.crashed, false);
 });
 
-for (const map of ['meadow', 'desert', 'moon', 'alpine', 'volcano']) {
+for (const { id: map } of maps) {
   test(`${map}: terrain, suspension and wheel states stay finite through driving and landings`, () => {
     for (let x = -10; x <= 1000; x += 2) {
       assert.ok(Number.isFinite(terrainHeight(x, map)), 'terrain height must remain finite');
@@ -267,7 +268,7 @@ test('balancing the car during jumps gets farther than holding the throttle', ()
 });
 
 test('extreme terrain is rougher while preserving the safe starting grid', () => {
-  for (const map of ['meadow', 'desert', 'moon', 'alpine', 'volcano']) {
+  for (const { id: map } of maps) {
     for (const difficulty of ['hard', 'extreme']) {
       assert.equal(terrainHeight(6, map, difficulty), 0, 'starting grid should stay level');
       assert.equal(terrainSlope(6, map, difficulty), 0, 'starting grid must not roll the car');
@@ -281,8 +282,8 @@ test('extreme terrain is rougher while preserving the safe starting grid', () =>
   }
 });
 
-test('all eight chassis are distinct and remain renderable through a challenging run', () => {
-  assert.equal(Object.keys(VEHICLE_TUNING).length, 8);
+test('all chassis are distinct and remain renderable through a challenging run', () => {
+  assert.deepEqual(Object.keys(VEHICLE_TUNING).sort(), vehicles.map(vehicle => vehicle.id).sort());
   const chassis = new Set();
   for (const vehicle of Object.keys(VEHICLE_TUNING)) {
     const game = new GamePhysics({ vehicle });
@@ -292,7 +293,7 @@ test('all eight chassis are distinct and remain renderable through a challenging
       assertFiniteState(game.state, vehicle);
     }
   }
-  assert.equal(chassis.size, 8, 'each vehicle must have a distinct chassis and driving profile');
+  assert.equal(chassis.size, vehicles.length, 'each vehicle must have a distinct chassis and driving profile');
 });
 
 test('installed engines, gear ratios, brake upgrades, weight reduction and nitro affect driving', () => {
@@ -528,7 +529,7 @@ test('wrecked chassis and tyres remain solid through rollover at every orientati
 });
 
 test('fast falls onto steep terrain stop at the actual wheel and hull surfaces', () => {
-  for (const map of ['meadow', 'desert', 'moon', 'alpine', 'volcano']) {
+  for (const { id: map } of maps) {
     const game = new GamePhysics({ map, difficulty: 'extreme', vehicle: 'monster' });
     game.reset({ x: 361 });
     game.state.y += 18;
@@ -541,4 +542,42 @@ test('fast falls onto steep terrain stop at the actual wheel and hull surfaces',
       assert.ok(Number.isFinite(game.state.x) && Number.isFinite(game.state.y), `${map} fast fall must stay finite`);
     }
   }
+});
+
+test('new maps share exact collision and rendering surfaces with distinct contours', () => {
+  const profiles = new Set();
+  for (const { id: map } of maps) {
+    profiles.add([50, 80, 120, 180].map(x => terrainHeight(x, map).toFixed(5)).join(','));
+    for (const difficulty of ['hard', 'extreme']) {
+      for (const x of [12.2, 21, 37, 70, 180, 530]) {
+        const epsilon = 0.0001;
+        const derivative = (terrainHeight(x + epsilon, map, difficulty) - terrainHeight(x - epsilon, map, difficulty)) / (epsilon * 2);
+        assert.ok(Math.abs(terrainSlope(x, map, difficulty) - derivative) < 0.00001, `${map} surface normals must match the visible ground`);
+      }
+    }
+  }
+  assert.equal(profiles.size, maps.length);
+  assert.deepEqual(DEFAULT_PARTS, defaultParts(), 'new vehicle equipment defaults must match the save catalog');
+});
+
+test('new specialist tires, hybrid engine and handling upgrades change actual behavior', () => {
+  const forestStock = new GamePhysics({ map: 'forest' });
+  const forestMud = new GamePhysics({ map: 'forest', parts: { tires: 'mud' } });
+  assert.ok(forestMud.grip > forestStock.grip * 1.3);
+  const canyonRoad = new GamePhysics({ map: 'canyon', parts: { tires: 'road' } });
+  const canyonRock = new GamePhysics({ map: 'canyon', parts: { tires: 'rock' } });
+  assert.ok(canyonRock.grip > canyonRoad.grip * 1.4);
+  const coastStock = new GamePhysics({ map: 'coast' });
+  const coastRoad = new GamePhysics({ map: 'coast', parts: { tires: 'road' } });
+  assert.ok(coastRoad.grip > coastStock.grip);
+  assert.ok(coastRoad.maxSpeed > coastStock.maxSpeed);
+  const stock = new GamePhysics();
+  const hybrid = new GamePhysics({ parts: { engine: 'hybrid' } });
+  simulate(stock, 2, { gas: 1 }); simulate(hybrid, 2, { gas: 1 });
+  assert.ok(hybrid.state.distance > stock.state.distance * 1.05);
+  const basic = new GamePhysics(), handling = new GamePhysics({ upgrades: { handling: 8 } });
+  for (const game of [basic, handling]) { game.state.y += 12; simulate(game, 0.4, { gas: 1 }); }
+  assert.ok(handling.state.angle > basic.state.angle * 1.3, 'handling should give stronger midair rotation');
+  assert.equal(handling.state.x, basic.state.x, 'handling must preserve the ballistic flight path');
+  assert.equal(handling.state.y, basic.state.y);
 });

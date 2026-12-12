@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const output = path.join(root, 'dist');
-const sourceFiles = ['index.html', 'styles.css', 'shop.css', 'arena.css', 'main.js', 'arena-client.js', 'arena-ui.js', 'lobby-art.js', 'driver-art.js', 'jeep-art.js', 'wheel-art.js', 'physics.js', 'renderer.js', 'vehicle-art.js', 'audio.js', 'catalog.js', 'shop.js', 'app-platform.js', 'manifest.webmanifest', 'sw.js'];
+const sourceFiles = ['index.html', 'styles.css', 'shop.css', 'arena.css', 'main.js', 'gameplay.js', 'arena-client.js', 'arena-ui.js', 'lobby-art.js', 'driver-art.js', 'jeep-art.js', 'wheel-art.js', 'physics.js', 'renderer.js', 'vehicle-art.js', 'audio.js', 'catalog.js', 'shop.js', 'app-platform.js', 'manifest.webmanifest', 'sw.js'];
 
 function copyBundle(destination) {
   fs.mkdirSync(destination, { recursive: true });

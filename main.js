@@ -2,7 +2,8 @@ import { GamePhysics, terrainHeight } from './physics.js';
 import { GameRenderer, mapSVG } from './renderer.js';
 import { lobbyVehicleArt } from './lobby-art.js';
 import { GameAudio } from './audio.js';
-import { vehicles, maps, bestKey, normalizeSave } from './catalog.js';
+import { vehicles, maps, characters, gameModes, bestKey, normalizeSave } from './catalog.js';
+import { loadoutEffects, challengeProgress, recoverRollover } from './gameplay.js';
 import { createShop } from './shop.js';
 import { initPlatform, requestLandscape } from './app-platform.js';
 import { ArenaClient, interpolateState, selectArenaSpectator } from './arena-client.js';
@@ -75,7 +76,9 @@ const icon = name => `<svg class="icon" aria-hidden="true"><use href="#icon-${na
 const show = (element, visible) => element.classList.toggle('hidden', !visible);
 const currentMap = () => maps.find(m => m.id === save.map);
 const currentVehicle = () => vehicles.find(v => v.id === save.vehicle);
-const recordKey = () => bestKey(save.map, save.difficulty);
+const recordKey = () => bestKey(save.map, save.difficulty, save.gameMode);
+const currentCharacter = () => characters.find(character => character.id === save.character) || characters[0];
+const vehicleStyle = id => ({ ...save.styles[id], driver: currentCharacter() });
 const shop = createShop(save, {
   onChange: () => { modalChanged = true; vehicleIndex = vehicles.findIndex(v => v.id === save.vehicle); persist(); updateProfile(); },
   onNotice: message => modal ? modalNotice(message) : toast(message),
@@ -207,6 +210,10 @@ function updateWallet() {
 
 function updateProfile() {
   const map = currentMap(), vehicle = currentVehicle();
+  $('gameModeSelect').value = save.gameMode;
+  const challenge = gameModes.find(item => item.id === save.gameMode);
+  $('gameModeSelect').title = challenge.description;
+  $('charactersBtn').title = `Nhân vật: ${currentCharacter().name}`;
   updateWallet();
   $('bestDistance').textContent = format(save.bests[recordKey()] || 0);
   $('vehicleName').textContent = vehicle.name;
@@ -232,6 +239,7 @@ function updateMode() {
   show($('driveControls'), mode === 'playing' || arenaDriving);
   show($('raceActions'), active);
   show($('speedometer'), active && !arenaRace);
+  show($('soloObjective'), active && !arenaRace && Boolean(run) && run.gameMode !== 'endless');
   show($('boostBtn'), (mode === 'playing' || arenaDriving) && run?.parts.boost === 'nitro');
   show($('arenaExitBtn'), arenaRace);
   show($('raceGarageBtn'), !arenaRace);
@@ -250,7 +258,7 @@ function updateMode() {
 }
 
 function updateDock() {
-  const active = modal === 'garage' ? ({ parts: 'shop', style: 'shop', vehicles: 'vehicles', upgrades: 'upgrades' }[shop.getTab()]) : modal === 'maps' ? 'maps' : lobbyView;
+  const active = modal === 'garage' ? ({ parts: 'shop', style: 'shop', characters: 'shop', vehicles: 'vehicles', upgrades: 'upgrades' }[shop.getTab()]) : modal === 'maps' ? 'maps' : lobbyView;
   document.querySelectorAll('[data-menu]').forEach(button => {
     const selected = button.dataset.menu === active;
     button.classList.toggle('active', selected);
@@ -267,7 +275,7 @@ function renderLobby() {
   $('lobbyEyebrow').textContent = stage ? 'CHỌN ĐIỂM ĐẾN TIẾP THEO' : 'MỘT CHIẾC XE. VẠN CON DỐC.';
   $('lobbyTitle').textContent = item.name.toLocaleUpperCase('vi-VN');
   $('lobbyDescription').textContent = item.description;
-  const art = entry => stage ? mapSVG(entry.id).replace('<svg ', '<svg preserveAspectRatio="xMidYMid slice" ') : lobbyVehicleArt(entry.id, save.styles[entry.id], save.parts[entry.id]);
+  const art = entry => stage ? mapSVG(entry.id).replace('<svg ', '<svg preserveAspectRatio="xMidYMid slice" ') : lobbyVehicleArt(entry.id, vehicleStyle(entry.id), save.parts[entry.id]);
   const card = (entry, offset) => {
     const owned = stage || save.unlocked.includes(entry.id);
     const selected = current === entry.id;
@@ -308,9 +316,10 @@ function selectCarousel() {
 
 function renderRecords() {
   recordBest();
-  const best = Math.max(0, ...Object.values(save.bests));
+  const best = Math.max(0, ...maps.flatMap(map => ['hard', 'extreme'].map(difficulty => save.bests[bestKey(map.id, difficulty, save.gameMode)] || 0)));
   $('recordSummary').innerHTML = `<span>${icon('trophy')}<strong>${format(best)}<small>m · XA NHẤT</small></strong></span><span><strong>${format(save.runs)}<small>CHUYẾN ĐI</small></strong></span><span><strong>${save.unlocked.length} / ${vehicles.length}<small>XE ĐÃ MỞ KHÓA</small></strong></span>`;
-  $('recordGrid').innerHTML = maps.map(map => `<article class="record-card"><div class="record-art">${mapSVG(map.id)}</div><div><h3>${map.name}</h3><p>Thử thách <strong>${format(save.bests[bestKey(map.id, 'hard')] || 0)} m</strong></p><p>Cực hạn <strong>${format(save.bests[bestKey(map.id, 'extreme')] || 0)} m</strong></p></div></article>`).join('');
+  $('recordGrid').innerHTML = maps.map(map => `<article class="record-card"><div class="record-art">${mapSVG(map.id)}</div><div><h3>${map.name}</h3><p>Thử thách <strong>${format(save.bests[bestKey(map.id, 'hard', save.gameMode)] || 0)} m</strong></p><p>Cực hạn <strong>${format(save.bests[bestKey(map.id, 'extreme', save.gameMode)] || 0)} m</strong></p></div></article>`).join('');
+  $('recordGrid').nextElementSibling.textContent = `Kỷ lục quãng đường · ${gameModes.find(item => item.id === save.gameMode).name} · Lưu riêng theo địa hình và độ khó.`;
 }
 
 function clearInput() {
@@ -333,7 +342,7 @@ function readInput() {
 function recordBest() {
   if (!run || isArena()) return;
   const distance = Math.floor(mode === 'ending' || mode === 'result' ? run.distance : physics.state.distance);
-  const key = bestKey(run.map, run.difficulty);
+  const key = bestKey(run.map, run.difficulty, run.gameMode);
   if (distance > (save.bests[key] || 0)) save.bests[key] = distance;
 }
 
@@ -363,14 +372,19 @@ function start() {
   resetVisualState();
   run = {
     map: save.map, difficulty: save.difficulty, vehicle: save.vehicle, fuel: 100, coins: 0, pickups: [], spawnX: 21, group: 0,
-    parts: { ...save.parts[save.vehicle] }, upgrades: { ...save.upgrades[save.vehicle] }, style: { ...save.styles[save.vehicle] },
+    parts: { ...save.parts[save.vehicle] }, upgrades: { ...save.upgrades[save.vehicle] }, style: vehicleStyle(save.vehicle),
+    gameMode: save.gameMode, character: save.character, stuntScore: 0, pendingStunt: 0, challengeReward: 0,
+    finishDistance: save.gameMode === 'sprint' ? gameModes.find(item => item.id === 'sprint').target : null,
+    effects: loadoutEffects(save.parts[save.vehicle], save.upgrades[save.vehicle]),
+    recoveries: loadoutEffects(save.parts[save.vehicle], save.upgrades[save.vehicle]).recoveries,
     nextFuel: 80, fuelIndex: 0, emptyTime: 0, saveTimer: 0, milestone: 0, endTime: 0,
     bestAtStart: save.bests[recordKey()] || 0, previousAir: 0, airBonus: 0, nitro: 100, peakSpeed: 0,
     takeoffAngle: 0, lastFlip: 0, airborne: false, distance: 0, lastLandingId: 0,
   };
   spawnPickups(); mode = 'playing'; updateMode(); updateHUD();
   audio.setEnabled(save.sound); if (save.sound) audio.unlock();
-  toast(save.map === 'moon' ? 'Nhả ga khi bay. Phanh để hạ đầu xe trước khi tiếp đất.' : 'Dốc gắt phía trước! Nhả ga trước đỉnh dốc · Phanh để hạ đầu xe.', 3500);
+  const challenge = gameModes.find(item => item.id === run.gameMode);
+  toast(run.gameMode !== 'endless' ? challenge.description : save.map === 'moon' ? 'Nhả ga khi bay. Phanh để hạ đầu xe trước khi tiếp đất.' : 'Dốc gắt phía trước! Nhả ga trước đỉnh dốc · Phanh để hạ đầu xe.', 4500);
   $('startBtn').blur(); $('retryBtn').blur();
 }
 
@@ -392,22 +406,30 @@ function endRun(reason) {
   if (mode !== 'playing') return;
   clearTimeout(toastTimeout); show($('toast'), false);
   run.distance = physics.state.distance;
+  run.elapsed = physics.state.time;
+  if (reason === 'complete') {
+    run.challengeReward = gameModes.find(item => item.id === run.gameMode).reward;
+    earn(run.challengeReward);
+  }
   mode = 'ending'; run.reason = reason; run.endTime = 0;
   clearInput(); recordBest(); persist(); updateProfile(); updateMode();
-  if (reason === 'fuel') audio.stop(); else audio.crash();
-  renderer.shake = reason === 'fuel' ? 0 : 10;
-  if (reason !== 'fuel') renderer.burst(physics.state.x, physics.state.y + 0.6, '#e7c489', 18);
+  if (reason === 'crash') audio.crash(); else if (reason === 'complete') audio.jump(); else audio.stop();
+  renderer.shake = reason === 'crash' ? 10 : 0;
+  if (reason === 'crash' || reason === 'complete') renderer.burst(physics.state.x, physics.state.y + 0.6, reason === 'complete' ? '#f9d276' : '#e7c489', 18);
 }
 
 function showResult() {
   mode = 'result';
   const distance = Math.floor(run.distance);
   const newRecord = distance > run.bestAtStart;
-  $('resultTitle').textContent = run.reason === 'fuel' ? 'Hết xăng, vẫn còn đam mê.' : newRecord && distance > 10 ? 'Một kỷ lục mới!' : 'Lật xe. Đừng lật ý chí!';
-  $('resultTitle').nextElementSibling.textContent = run.reason === 'fuel' ? 'Nhớ nhặt bình xăng màu đỏ trên đường nhé.' : 'Nhả ga khi bay. Phanh nhẹ để hạ đầu xe trước khi tiếp đất.';
+  const challenge = gameModes.find(item => item.id === run.gameMode);
+  $('resultTitle').textContent = run.reason === 'complete' ? 'Chinh phục thử thách!' : run.reason === 'timeout' ? 'Hết giờ. Thử lại nào!' : run.reason === 'fuel' ? 'Hết xăng, vẫn còn đam mê.' : newRecord && distance > 10 ? 'Một kỷ lục mới!' : 'Lật xe. Đừng lật ý chí!';
+  $('resultTitle').nextElementSibling.textContent = run.reason === 'complete' ? `${challenge.name} hoàn thành · Thưởng ${format(run.challengeReward)} xu!` : run.reason === 'timeout' ? challenge.description : run.reason === 'fuel' ? 'Nhớ nhặt bình xăng màu đỏ trên đường nhé.' : 'Nhả ga khi bay. Phanh nhẹ để hạ đầu xe trước khi tiếp đất.';
+  $('resultChallenge').textContent = `${challenge.name} · ${run.elapsed.toFixed(1)} giây${run.gameMode === 'stunt' ? ` · ${format(run.stuntScore)} / ${challenge.target} điểm` : ''}`;
+  show($('resultChallenge'), run.gameMode !== 'endless');
   $('resultDistance').textContent = format(distance);
   $('resultCoins').textContent = format(run.coins);
-  $('resultBest').textContent = format(save.bests[bestKey(run.map, run.difficulty)] || 0);
+  $('resultBest').textContent = format(save.bests[bestKey(run.map, run.difficulty, run.gameMode)] || 0);
   updateMode(); audio.stop(); $('retryBtn').focus({ preventScroll: true });
 }
 
@@ -436,20 +458,20 @@ function earn(value) {
 function step(dt) {
   const boosting = input.boost && input.gas && run.nitro > 0 && run.parts.boost === 'nitro' && run.fuel > 0;
   const s = physics.update(dt, { gas: run.fuel > 0 ? input.gas : 0, brake: input.brake, boost: Number(boosting) });
-  run.nitro = clamp(run.nitro + dt * (boosting ? -26 : 8), 0, 100);
-  const motorFuel = run.parts.engine === 'electric' ? 0.8 : run.parts.engine === 'racing' ? 1.2 : 1;
-  run.fuel = Math.max(0, run.fuel - dt * (0.95 + input.gas * 1.5 + s.speed * 0.045 + (boosting ? 1 : 0)) * motorFuel / (1 + run.upgrades.fuel * 0.16));
+  run.nitro = clamp(run.nitro + dt * (boosting ? -run.effects.nitroDrain : run.effects.nitroRecovery), 0, 100);
+  run.fuel = Math.max(0, run.fuel - dt * (0.95 + input.gas * 1.5 + s.speed * 0.045 + (boosting ? 1 : 0)) * run.effects.fuelDrain);
   run.peakSpeed = Math.max(run.peakSpeed, Math.abs(s.vx) * 3.6);
   spawnPickups();
   for (const item of run.pickups) {
-    if (item.collected || Math.abs(item.x - s.x) > 2) continue;
+    const radius = item.type === 'fuel' ? 1.65 : run.effects.coinRadius;
+    if (item.collected || Math.abs(item.x - s.x) > radius) continue;
     const dx = item.x - s.x, dy = item.y - (s.y + 0.22);
-    const radius = item.type === 'fuel' ? 1.65 : 1.45;
     if (dx * dx + dy * dy < radius * radius) {
       item.collected = true;
       if (item.type === 'coin') {
-        earn(item.value); audio.coin(); renderer.burst(item.x, item.y, '#f9d276', 5);
-        if (item.value === 25) renderer.floating(item.x, item.y + 0.4, '+25');
+        const value = Math.round(item.value * run.effects.coinMultiplier);
+        earn(value); audio.coin(); renderer.burst(item.x, item.y, '#f9d276', 5);
+        if (value >= 25) renderer.floating(item.x, item.y + 0.4, `+${value}`);
       } else {
         run.fuel = 100; run.emptyTime = 0; audio.fuel();
         renderer.burst(item.x, item.y, '#f2a06c', 15); renderer.floating(item.x, item.y + 0.5, 'ĐẦY BÌNH!', '#f7e0ac'); toast('Đã tiếp đầy xăng. Đi tiếp thôi!');
@@ -463,19 +485,20 @@ function step(dt) {
     if (milestone === 1) toast(`100 mét đầu tiên! +${bonus} xu cho tay lái bản lĩnh.`);
   }
   if (!s.onGround && !run.airborne) {
-    run.airborne = true; run.takeoffAngle = s.angle; run.lastFlip = 0; run.airBonus = 0;
+    run.airborne = true; run.takeoffAngle = s.angle; run.lastFlip = 0; run.airBonus = 0; run.pendingStunt = 0;
   }
   if (run.airborne && !s.onGround) {
     const airBonus = Math.floor(s.airtime / 0.85);
     if (airBonus > run.airBonus) {
+      run.pendingStunt += (airBonus - run.airBonus) * 25;
       run.airBonus = airBonus; earn(10); renderer.floating(s.x, s.y + 1.7, 'BAY XA! +10');
     }
     const flips = Math.floor(Math.abs(s.angle - run.takeoffAngle) / (Math.PI * 2));
     if (flips > run.lastFlip) {
+      run.pendingStunt += (flips - run.lastFlip) * 150;
       run.lastFlip = flips; earn(50); audio.jump(); renderer.floating(s.x, s.y + 2.1, 'LỘN VÒNG! +50', '#f9ce73');
     }
   }
-  if (s.onGround && run.airborne) run.airborne = false;
   // A physics touchdown is emitted once per flight, even when one wheel
   // briefly lifts again as the suspension rebounds.
   if (s.landingId > run.lastLandingId) {
@@ -483,12 +506,30 @@ function step(dt) {
     if (!s.crashed) {
       audio.land(s.landingImpact, run.map);
       if (s.landingAirTime > 0.5 && s.landingAngle < 0.2 && s.landingQuality !== 'hard') {
+        run.pendingStunt += 30;
         renderer.floating(s.x, s.y + 1.9, 'TIẾP ĐẤT ÊM', '#e8f2cc');
       }
     }
   }
+  if (s.onGround && run.airborne) {
+    run.airborne = false;
+    if (!s.crashed && run.pendingStunt > 0) {
+      run.stuntScore += run.pendingStunt;
+      if (run.gameMode === 'stunt') renderer.floating(s.x, s.y + 2.5, `+${run.pendingStunt} ĐIỂM`, '#bfe6d7');
+    }
+    run.pendingStunt = 0;
+  }
   run.emptyTime = run.fuel <= 0 ? run.emptyTime + dt : 0;
-  if (s.crashed) endRun('crash');
+  const progress = challengeProgress(run, s);
+  if (s.crashed) {
+    if (recoverRollover(physics, run)) {
+      run.pendingStunt = 0;
+      resetVisualState();
+      renderer.burst(s.x, s.y + 0.6, '#bfe6d7', 12);
+      toast('Khung chống lật đã cứu xe! Mỗi lượt dùng được một lần.', 3500);
+    } else endRun('crash');
+  } else if (progress.complete) endRun('complete');
+  else if (progress.expired) endRun('timeout');
   else if (run.emptyTime > 8 || run.emptyTime > 1.7 && s.speed < 0.8) endRun('fuel');
   run.saveTimer += dt;
   if (run.saveTimer > 2) { run.saveTimer = 0; recordBest(); persist(); }
@@ -521,7 +562,14 @@ function updateHUD() {
     setHUDText('terrainLabel', `${maps.find(m => m.id === run.map).name.toLocaleUpperCase('vi-VN')} · ${raceHint}`);
     return;
   }
-  setHUDText('bestDistance', format(Math.max(save.bests[bestKey(run.map, run.difficulty)] || 0, distanceCovered)));
+  setHUDText('bestDistance', format(Math.max(save.bests[bestKey(run.map, run.difficulty, run.gameMode)] || 0, distanceCovered)));
+  const progress = challengeProgress(run, mode === 'ending' || mode === 'result' ? { ...s, time: run.elapsed, distance: run.distance } : s);
+  if (run.gameMode !== 'endless') {
+    setHUDText('objectiveName', progress.challenge.name);
+    setHUDText('objectiveProgress', `${format(progress.value)} / ${progress.challenge.target} ${run.gameMode === 'stunt' ? 'điểm' : 'm'}`);
+    setHUDText('objectiveTimer', `${Math.ceil(progress.remaining)}s`);
+    $('objectiveFill').style.transform = `scaleX(${progress.fraction.toFixed(3)})`;
+  }
   const next = run.pickups.find(p => p.type === 'fuel' && !p.collected && p.x > s.x - 1.5);
   const distance = Math.max(0, Math.round((next?.x ?? run.nextFuel) - s.x));
   setHUDText('terrainLabel', `${maps.find(m => m.id === run.map).name.toLocaleUpperCase('vi-VN')} · XĂNG TIẾP THEO: ${distance} m`);
@@ -610,11 +658,11 @@ function frame(timestamp) {
       // one interval would otherwise render again on the following callback.
       renderAccumulator = Math.max(0, renderAccumulator - Math.floor((renderAccumulator + 1e-9) * targetFps) / targetFps);
       const viewId = isArena() ? arenaSpectatingId || arena.id : null;
-      const viewStyle = isArena() ? { paint: arenaColors[arena.room.players.findIndex(player => player.id === viewId)] || arenaColors[0] } : run?.style || save.styles[save.vehicle];
+      const viewStyle = isArena() ? { paint: arenaColors[arena.room.players.findIndex(player => player.id === viewId)] || arenaColors[0] } : run?.style || vehicleStyle(save.vehicle);
       const state = mode === 'playing' ? interpolateState(previousState, physics.state, clamp(accumulator / SIMULATION_STEP, 0, 1), visualState) : raceState();
       renderer.render({ state, mode: mode === 'arena' ? 'playing' : mode, map: run?.map || save.map, difficulty: run?.difficulty || save.difficulty, vehicle: run?.vehicle || save.vehicle, style: viewStyle, parts: run?.parts || save.parts[save.vehicle], boost: !!state.boosting, pickups: run?.pickups || [], time: renderTime, dt: renderDt, displayDt: dt, gas: arenaSpectatingId ? Math.abs(state.vx) > 0.5 : !!input.gas,
         opponents: isArena() ? arenaPlayers.filter(player => player.id !== viewId).map(player => ({ ...player, self: player.id === arena.id, style: { paint: arenaColors[arena.room.players.findIndex(candidate => candidate.id === player.id)] || arenaColors[1] } })) : [],
-        finishDistance: isArena() ? (arena.room?.distance || 300) : null,
+        finishDistance: isArena() ? (arena.room?.distance || 300) : run?.finishDistance ?? null,
         cameraTargetId: viewId, playerIsSelf: !arenaSpectatingId,
         playerLabel: isArena() ? arena.room?.players.find(player => player.id === viewId)?.name : null });
       lastSceneVersion = renderedVersion;
@@ -627,7 +675,7 @@ function frame(timestamp) {
 }
 
 function renderMaps() {
-  $('mapGrid').innerHTML = maps.map(map => `<article class="map-card${map.id === save.map ? ' selected' : ''}">${map.id === save.map ? '<span class="selected-badge">ĐANG KHÁM PHÁ</span>' : ''}<div class="card-art">${mapSVG(map.id)}</div><span class="card-kicker">${map.number} / ${map.difficulty}</span><h3>${map.name}</h3><p>${map.detail}</p><p style="margin-top:8px">Kỷ lục: <strong>${format(save.bests[bestKey(map.id, save.difficulty)] || 0)} m</strong></p><button class="card-action" data-map="${map.id}" ${map.id === save.map ? 'disabled' : ''}>${map.id === save.map ? 'ĐANG CHỌN' : 'CHỌN ĐƯỜNG ĐUA'} ${icon('arrow')}</button></article>`).join('');
+  $('mapGrid').innerHTML = maps.map(map => `<article class="map-card${map.id === save.map ? ' selected' : ''}">${map.id === save.map ? '<span class="selected-badge">ĐANG KHÁM PHÁ</span>' : ''}<div class="card-art">${mapSVG(map.id)}</div><span class="card-kicker">${map.number} / ${map.difficulty}</span><h3>${map.name}</h3><p>${map.detail}</p><p style="margin-top:8px">Kỷ lục: <strong>${format(save.bests[bestKey(map.id, save.difficulty, save.gameMode)] || 0)} m</strong></p><button class="card-action" data-map="${map.id}" ${map.id === save.map ? 'disabled' : ''}>${map.id === save.map ? 'ĐANG CHỌN' : 'CHỌN ĐƯỜNG ĐUA'} ${icon('arrow')}</button></article>`).join('');
   document.querySelectorAll('[data-difficulty]').forEach(button => { const active = button.dataset.difficulty === save.difficulty; button.classList.toggle('active', active); button.setAttribute('aria-pressed', String(active)); });
   $('difficultyNote').textContent = save.difficulty === 'extreme' ? 'CỰC HẠN: dốc cao hơn 22%, gồ ghề hơn. Thưởng mỗi mốc 100 m tăng lên 150 xu.' : 'THỬ THÁCH: dốc gắt từ chặng đầu. Thưởng mỗi mốc 100 m là 100 xu. Điều tiết ga để đi xa.';
 }
@@ -694,7 +742,15 @@ for (const [id, action] of [
   ['closeSettingsBtn', () => closeModal()], ['closeRecordsBtn', () => closeModal()],
   ['pauseSettingsBtn', () => openModal('settings')], ['pauseHomeBtn', home], ['resultHomeBtn', home],
   ['vehicleCatalogBtn', () => openGarageTab('vehicles')], ['styleBtn', () => openGarageTab('style')],
+  ['charactersBtn', () => openGarageTab('characters')],
 ]) $(id).addEventListener('click', action);
+
+$('gameModeSelect').addEventListener('change', event => {
+  if (mode !== 'home' || !gameModes.some(item => item.id === event.target.value)) return;
+  save.gameMode = event.target.value;
+  persist(); updateProfile(); audio.click();
+  toast(gameModes.find(item => item.id === save.gameMode).description, 4500);
+});
 
 function openGarageTab(tab) {
   shop.setTab(tab); openModal('garage');
@@ -819,6 +875,7 @@ window.hillRush = Object.freeze({
     const s = isArena() ? arenaState || physics.state : physics.state;
     return {
       mode, map: save.map, difficulty: save.difficulty, vehicle: save.vehicle,
+      gameMode: save.gameMode, character: save.character, unlockedCharacters: [...save.unlockedCharacters],
       coins: save.coins, best: save.bests[recordKey()] || 0, sound: save.sound,
       performance: renderer.getPerformanceStats(),
       arena: isArena() ? {
@@ -833,6 +890,8 @@ window.hillRush = Object.freeze({
       run: run ? {
         distance: mode === 'ending' || mode === 'result' ? run.distance : s.distance,
         fuel: run.fuel, coins: run.coins, nitro: run.nitro, boosting: s.boosting,
+        gameMode: run.gameMode || 'arena', stuntScore: run.stuntScore || 0, recoveries: run.recoveries || 0,
+        elapsed: run.elapsed ?? s.time, challengeReward: run.challengeReward || 0,
         speed: s.speed, speedKmh: Math.abs(s.vx) * 3.6, peakSpeed: run.peakSpeed,
         x: s.x, y: s.y, vx: s.vx, vy: s.vy, angle: s.angle, angularVelocity: s.angularVelocity,
         onGround: s.onGround, crashed: s.crashed, reason: run.reason,

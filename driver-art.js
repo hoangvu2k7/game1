@@ -1,5 +1,17 @@
 const TAU = Math.PI * 2;
 const INK = '#303a38';
+const safeColor = (value, fallback) => /^#[\da-f]{6}$/i.test(value || '') ? value : fallback;
+
+/** Only validated appearance fields reach canvas/SVG; characters remain cosmetic. */
+export function driverAppearance(character = {}) {
+  return {
+    id: ['rookie', 'racer', 'mechanic', 'explorer', 'astronaut', 'stunt'].includes(character?.id) ? character.id : 'rookie',
+    color: safeColor(character?.color, '#d76c47'),
+    helmet: safeColor(character?.helmet, '#ddd6ae'),
+    skin: safeColor(character?.skin, '#edbd89'),
+    accent: safeColor(character?.accent, '#c26444'),
+  };
+}
 
 function tint(hex, amount) {
   const color = /^#[\da-f]{6}$/i.test(hex || '') ? hex : '#d76c47';
@@ -36,6 +48,11 @@ function finish(c, x0, y0, x1, y1, stops, detailed) {
  * Geometry stays below 1.34 m above the anchor and within [-.62, .84] on x.
  */
 export function drawDriver(c, x = 0, y = 0, time = 0, shirt = '#d76c47', options = {}) {
+  const appearance = options.driver ? driverAppearance(options.driver) : null;
+  if (appearance) shirt = appearance.color;
+  const skin = appearance?.skin || '#edbd89';
+  const helmet = appearance?.helmet || '#ddd6ae';
+  const accent = appearance?.accent || '#c26444';
   const detailed = options.quality !== 'low';
   const fine = detailed && options.quality !== 'medium';
   const motion = Number.isFinite(options.motion) ? Math.max(0, Math.min(1, options.motion)) : 0.25;
@@ -59,10 +76,10 @@ export function drawDriver(c, x = 0, y = 0, time = 0, shirt = '#d76c47', options
   // Scarf tails flutter behind the neck, with a separate shadow fold.
   c.beginPath(); c.moveTo(-.06, -.78); c.bezierCurveTo(-.22, -.79, -.33, -.92, -.47, -.88);
   c.lineTo(-.59, -.81 + flutter); c.quadraticCurveTo(-.39, -.81 + flutter, -.31, -.74);
-  c.lineTo(-.08, -.7); c.closePath(); c.fillStyle = '#b84732'; c.fill();
+  c.lineTo(-.08, -.7); c.closePath(); c.fillStyle = tint(accent, -.15); c.fill();
   c.beginPath(); c.moveTo(-.07, -.76); c.lineTo(-.30, -.84); c.lineTo(-.48, -.84 + flutter);
   c.lineTo(-.37, -.77 + flutter); c.lineTo(-.12, -.69); c.closePath();
-  c.fillStyle = '#ed8d58'; c.fill();
+  c.fillStyle = tint(accent, .3); c.fill();
   if (fine) stroke(c, [[-.33, -.8], [-.45, -.815 + flutter]], '#ffb674', .014);
 
   // Jeans use a shaped thigh, visible knee and a tucked boot rather than a stick.
@@ -140,10 +157,10 @@ export function drawDriver(c, x = 0, y = 0, time = 0, shirt = '#d76c47', options
 
   // Neck and scarf knot remain between jacket and the subtly moving head.
   c.beginPath(); c.moveTo(-.035, -.82); c.lineTo(.11, -.81); c.lineTo(.13, -.72);
-  c.lineTo(.045, -.67); c.lineTo(-.02, -.73); c.closePath(); c.fillStyle = '#d69e72'; c.fill();
+  c.lineTo(.045, -.67); c.lineTo(-.02, -.73); c.closePath(); c.fillStyle = tint(skin, -.12); c.fill();
   c.beginPath(); c.moveTo(-.09, -.765); c.quadraticCurveTo(.035, -.70, .15, -.765);
   c.lineTo(.18, -.705); c.quadraticCurveTo(.055, -.64, -.075, -.71); c.closePath();
-  c.fillStyle = '#bd4c35'; c.fill();
+  c.fillStyle = accent; c.fill();
   stroke(c, [[-.07, -.745], [.04, -.70], [.14, -.737]], '#f39b66', .023);
 
   c.save(); c.translate(lean, -Math.abs(lean) * .7); c.rotate(lean * .6);
@@ -153,12 +170,12 @@ export function drawDriver(c, x = 0, y = 0, time = 0, shirt = '#d76c47', options
   c.quadraticCurveTo(.405, -.93, .36, -.885); c.lineTo(.293, -.87);
   c.lineTo(.30, -.835); c.lineTo(.277, -.815); c.quadraticCurveTo(.265, -.735, .17, -.73);
   c.quadraticCurveTo(.045, -.725, -.025, -.82); c.closePath();
-  c.fillStyle = finish(c, -.11, -1.06, .29, -.79, [[0, '#ffe1b0'], [.46, '#edbd89'], [1, '#c58c61']], detailed);
+  c.fillStyle = finish(c, -.11, -1.06, .29, -.79, [[0, tint(skin, .28)], [.46, skin], [1, tint(skin, -.22)]], detailed);
   c.fill(); c.strokeStyle = '#674c3b'; c.lineWidth = .02; c.stroke();
   c.beginPath(); c.moveTo(-.075, -.95); c.lineTo(.015, -.88); c.quadraticCurveTo(.05, -.79, .18, -.78);
   c.lineTo(.25, -.80); c.lineTo(.27, -.766); c.quadraticCurveTo(.22, -.715, .15, -.73);
   c.quadraticCurveTo(.02, -.73, -.045, -.83); c.closePath(); c.fillStyle = '#8d6546'; c.fill();
-  disc(c, -.055, -.945, .069, .09, '#e6af7e', '#8d654a', .014);
+  disc(c, -.055, -.945, .069, .09, tint(skin, -.04), tint(skin, -.4), .014);
   if (detailed) {
     c.beginPath(); c.moveTo(-.07, -.98); c.quadraticCurveTo(-.015, -1.0, -.035, -.93);
     c.quadraticCurveTo(-.075, -.92, -.047, -.89); c.strokeStyle = '#ab7453'; c.lineWidth = .014; c.stroke();
@@ -190,11 +207,11 @@ export function drawDriver(c, x = 0, y = 0, time = 0, shirt = '#d76c47', options
   c.bezierCurveTo(.205, -1.32, .274, -1.218, .27, -1.10); c.lineTo(.33, -1.082);
   c.quadraticCurveTo(.35, -1.057, .30, -1.044); c.lineTo(.075, -1.067);
   c.lineTo(-.057, -1.015); c.lineTo(-.105, -.926); c.lineTo(-.18, -.957); c.closePath();
-  c.fillStyle = finish(c, -.13, -1.32, .1, -1.0, [[0, '#fff7d9'], [.48, '#ddd6ae'], [1, '#a99e78']], detailed);
+  c.fillStyle = finish(c, -.13, -1.32, .1, -1.0, [[0, tint(helmet, .4)], [.48, helmet], [1, tint(helmet, -.26)]], detailed);
   c.fill(); c.strokeStyle = '#5b604c'; c.lineWidth = .021; c.stroke();
   c.beginPath(); c.moveTo(-.04, -1.324); c.quadraticCurveTo(.044, -1.22, .026, -1.08);
   c.lineTo(.072, -1.07); c.quadraticCurveTo(.106, -1.22, .018, -1.326); c.closePath();
-  c.fillStyle = '#c26444'; c.fill();
+  c.fillStyle = accent; c.fill();
   stroke(c, [[-.188, -1.014], [-.095, -1.035], [.076, -1.081], [.302, -1.065]], '#e8e0bb', .028);
   if (detailed) {
     c.beginPath(); c.moveTo(-.175, -1.16); c.quadraticCurveTo(-.13, -1.277, -.045, -1.285);
@@ -207,6 +224,26 @@ export function drawDriver(c, x = 0, y = 0, time = 0, shirt = '#d76c47', options
       stroke(c, [[.173, -1.14], [.216, -1.13]], '#888e72', .013);
     }
   }
+  if (appearance?.id === 'astronaut') {
+    disc(c, .09, -1.06, .27, .26, '#b3e9e646', '#eff9e4', .045);
+    stroke(c, [[.19, -1.25], [.29, -1.15]], '#ffffffb3', .035);
+  } else if (appearance?.id === 'mechanic' || appearance?.id === 'explorer') {
+    stroke(c, [[-.24, -1.1], [.13, -1.1], [.41, -1.075]], helmet, appearance.id === 'explorer' ? .11 : .065);
+    if (appearance.id === 'mechanic') disc(c, -.14, -1.025, .07, .1, accent, INK, .018);
+  } else if (appearance?.id === 'stunt') {
+    stroke(c, [[-.08, -1.31], [-.04, -1.39], [.015, -1.32], [.07, -1.39], [.11, -1.30]], accent, .045);
+  }
   c.restore();
   c.restore();
+}
+
+/** Compact portrait shared by the character selector and garage. */
+export function characterSVG(character = {}) {
+  const a = driverAppearance(character);
+  const headgear = a.id === 'astronaut'
+    ? `<circle cx="80" cy="68" r="40" fill="#b4e8e22e" stroke="${a.helmet}" stroke-width="9"/><path d="M102 39L113 54" stroke="#fff9df" stroke-width="5" stroke-linecap="round"/>`
+    : a.id === 'explorer'
+      ? `<path d="M43 60L51 31Q80 22 109 31L117 60Z" fill="${a.helmet}" stroke="#253b3e" stroke-width="3"/><path d="M31 61Q80 52 129 61" stroke="${a.helmet}" stroke-width="13" stroke-linecap="round"/><path d="M48 48H112" stroke="${a.accent}" stroke-width="7"/>`
+      : `<path d="M42 62Q37 18 80 18Q123 18 118 62L104 64L101 48H59L57 64Z" fill="${a.helmet}" stroke="#253b3e" stroke-width="3"/><path d="M75 20V47H86V20" fill="${a.accent}"/>${a.id === 'stunt' ? `<path d="M64 21L69 8L79 19L90 8L96 24" fill="${a.accent}"/>` : ''}`;
+  return `<svg viewBox="0 0 160 160" fill="none" aria-hidden="true"><circle cx="80" cy="80" r="74" fill="${a.color}" fill-opacity=".12"/><path d="M23 155V135Q25 107 63 103H97Q135 107 137 135V155Z" fill="${a.color}" stroke="#253b3e" stroke-width="3"/><path d="M60 105L80 121L100 105" stroke="${a.accent}" stroke-width="10" stroke-linejoin="round"/><path d="M80 122V155" stroke="#fff3ce" stroke-width="3"/><path d="M61 87V108Q80 124 99 108V87" fill="${a.skin}"/><ellipse cx="80" cy="69" rx="32" ry="38" fill="${a.skin}" stroke="#253b3e" stroke-width="3"/><path d="M56 67Q65 57 77 65M84 65Q96 57 106 66" stroke="#253b3e" stroke-width="4" stroke-linecap="round"/><circle cx="68" cy="68" r="3" fill="#253b3e"/><circle cx="95" cy="68" r="3" fill="#253b3e"/><path d="M71 89Q81 96 92 88" stroke="#81533f" stroke-width="3" stroke-linecap="round"/>${headgear}<path d="M40 140H61M101 140H120" stroke="${a.accent}" stroke-width="5" stroke-linecap="round"/></svg>`;
 }

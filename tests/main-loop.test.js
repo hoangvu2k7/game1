@@ -43,6 +43,7 @@ function loopHarness({ quality = 'high', mode = 'playing' } = {}) {
     clamp: (value, min, max) => Math.max(min, Math.min(max, value)),
     interpolateState,
     isArena: () => false,
+    vehicleStyle: () => ({}),
     raceState: () => state,
     updateHUD() {}, updateArenaView() {}, updateArenaRaceUI() {}, clearInput() {},
     requestAnimationFrame(callback) { const id = ++nextId; callbacks.set(id, callback); return id; },

@@ -40,9 +40,9 @@ function bolt(c, x, y, size = .024) {
 }
 
 /** Painted body only: the physics renderer draws the moving axles and tyres. */
-export function drawJeepBody(c, time = 0, paint = '#ec7249', quality = 'high', motion = 0) {
+export function drawJeepBody(c, time = 0, paint = '#ec7249', quality = 'high', motion = 0, appearance) {
   drawJeepBodyLayer(c, paint, quality, 'rear');
-  drawDriver(c, -.17, -.13, time, '#d86642', { quality, motion });
+  drawDriver(c, -.17, -.13, time, '#d86642', { quality, motion, driver: appearance });
   drawJeepBodyLayer(c, paint, quality, 'front');
 }
 

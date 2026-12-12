@@ -1,5 +1,6 @@
 import { GamePhysics, VEHICLE_TUNING } from './physics.js';
 import { GameRenderer, vehicleSVG } from './renderer.js';
+import { driverAppearance } from './driver-art.js';
 
 // Reuse the actual race artwork without starting a renderer, animation loop or
 // ResizeObserver. A small LRU keeps paint changes from retaining unlimited PNGs.
@@ -13,8 +14,9 @@ export function lobbyVehicleArt(vehicleId = 'jeep', style = {}, parts = {}) {
     paint: /^#[\da-f]{6}$/i.test(style.paint || '') ? style.paint : undefined,
     rims: ['classic', 'sport', 'beadlock', 'steel'].includes(style.rims) ? style.rims : 'classic',
     decal: ['none', 'stripes', 'flames', 'number'].includes(style.decal) ? style.decal : 'none',
+    ...(style.driver ? { driver: driverAppearance(style.driver) } : {}),
   };
-  const tires = ['allterrain', 'road', 'mud', 'paddle', 'studded'].includes(parts.tires) ? parts.tires : 'allterrain';
+  const tires = ['allterrain', 'road', 'mud', 'paddle', 'studded', 'rock'].includes(parts.tires) ? parts.tires : 'allterrain';
   const key = JSON.stringify([vehicle, appearance, tires]);
   if (previews.has(key)) {
     const image = previews.get(key);

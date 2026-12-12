@@ -67,16 +67,16 @@ function line(c, points, color, width = 0.06) {
   c.stroke();
 }
 
-function driver(c, x, y, time, shirt = '#df7050', quality = 'high', motion = 0) {
-  drawDriver(c, x, y, time, shirt, { quality, motion });
+function driver(c, x, y, time, shirt = '#df7050', quality = 'high', motion = 0, appearance) {
+  drawDriver(c, x, y, time, shirt, { quality, motion, driver: appearance });
 }
 
-function cabinDriver(c, window, x, y, time, shirt, quality, motion, scale = .9) {
+function cabinDriver(c, window, x, y, time, shirt, quality, motion, scale = .9, appearance) {
   c.save();
   shape(c, window);
   c.clip();
   c.translate(x, y); c.scale(scale, scale);
-  driver(c, 0, 0, time, shirt, quality, motion);
+  driver(c, 0, 0, time, shirt, quality, motion, appearance);
   c.restore();
 }
 
@@ -128,14 +128,14 @@ function vents(c, x, y, count, height, quality = 'high') {
   }
 }
 
-function buggy(c, time, paint = '#e4b33b', quality = 'high', motion = 0) {
+function buggy(c, time, paint = '#e4b33b', quality = 'high', motion = 0, appearance) {
   // Rear engine block and slender exhaust distinguish the open-frame buggy.
   box(c, -1.76, -0.36, 0.79, 0.57, 0.07, '#526056');
   metal(c, -1.58, -0.52, 0.48, 0.16, 0.045);
   for (let i = 0; i < 4; i++) line(c, [[-1.64 + i * 0.16, -0.27], [-1.64 + i * 0.16, 0.07]], '#a8ac91', 0.045);
   line(c, [[-1.59, -0.46], [-1.78, -0.68], [-1.95, -0.68]], INK, 0.105);
   // The driver remains visible through the unglazed cage.
-  driver(c, -0.23, -0.06, time, '#a86c44', quality, motion);
+  driver(c, -0.23, -0.06, time, '#a86c44', quality, motion, appearance);
   line(c, [[-1.48, 0.23], [-1.09, -1.19], [-0.78, -1.47], [0.29, -1.47], [1.19, 0.12]], INK, 0.105);
   line(c, [[-1.04, -1.18], [-0.77, -1.41], [0.28, -1.41], [1.13, 0.12]], paint, 0.045);
   line(c, [[-1.05, -1.15], [0.55, 0.17]], '#63735b', 0.065);
@@ -172,7 +172,7 @@ function buggy(c, time, paint = '#e4b33b', quality = 'high', motion = 0) {
   }
 }
 
-function truck(c, time, paint = '#75a5a0', quality = 'high', motion = 0) {
+function truck(c, time, paint = '#75a5a0', quality = 'high', motion = 0, appearance) {
   const light = '#ffffff44', dark = '#20383244';
   // Broad pickup bed and a separate tall, glazed cab.
   box(c, -2.12, 0.15, 4.35, 0.31, 0.07, INK);
@@ -183,7 +183,7 @@ function truck(c, time, paint = '#75a5a0', quality = 'high', motion = 0) {
   // Rear window and front windshield reveal the tiny driver.
   shape(c, [[-0.49, -1.42], [-0.39, -0.7], [0.67, -0.7], [0.38, -1.42]], '#b8d6c8');
   shape(c, [[-0.47, -1.4], [-0.4, -0.72], [0.66, -0.72], [0.36, -1.4]], '#36584c');
-  cabinDriver(c, [[-.47,-1.4],[-.4,-.72],[.66,-.72],[.36,-1.4]], -.14, -.12, time, '#c38957', quality, motion);
+  cabinDriver(c, [[-.47,-1.4],[-.4,-.72],[.66,-.72],[.36,-1.4]], -.14, -.12, time, '#c38957', quality, motion, .9, appearance);
   // Tint leaves the face legible while the pillar defines a pickup silhouette.
   shape(c, [[-0.47, -1.4], [-0.4, -0.72], [0.66, -0.72], [0.36, -1.4]], '#cce5d322');
   line(c, [[0.38, -1.44], [0.69, -0.66]], light, 0.095);
@@ -240,10 +240,10 @@ function truck(c, time, paint = '#75a5a0', quality = 'high', motion = 0) {
   }
 }
 
-function rally(c, time, paint, quality = 'high', motion = 0) {
+function rally(c, time, paint, quality = 'high', motion = 0, appearance) {
   shape(c, [[-2.08, 0.29], [-2.02, -0.58], [-1.43, -0.64], [-0.85, -1.46], [0.52, -1.46], [1.12, -0.68], [1.93, -0.51], [2.11, 0.27]], paint, INK);
   shape(c, [[-1.16, -0.68], [-0.71, -1.31], [0.44, -1.31], [0.91, -0.68]], '#345d55');
-  cabinDriver(c, [[-1.16,-.68],[-.71,-1.31],[.44,-1.31],[.91,-.68]], -.2, -.05, time, '#d6d3bb', quality, motion);
+  cabinDriver(c, [[-1.16,-.68],[-.71,-1.31],[.44,-1.31],[.91,-.68]], -.2, -.05, time, '#d6d3bb', quality, motion, .9, appearance);
   shape(c, [[-1.16, -0.68], [-0.71, -1.31], [0.44, -1.31], [0.91, -0.68]], '#c5e2dd22');
   glassReflection(c, [[-1.16, -0.68], [-0.71, -1.31], [0.44, -1.31], [0.91, -0.68]]);
   line(c, [[-0.07, -1.31], [-0.07, -0.67]], paint, 0.095);
@@ -283,11 +283,11 @@ function rally(c, time, paint, quality = 'high', motion = 0) {
   }
 }
 
-function monster(c, time, paint, quality = 'high', motion = 0) {
+function monster(c, time, paint, quality = 'high', motion = 0, appearance) {
   // Lifted short-wheelbase SUV: the large wheels are supplied by physics.
   shape(c, [[-1.94, 0.03], [-1.85, -0.89], [-0.95, -1.5], [0.46, -1.5], [0.92, -0.75], [1.85, -0.64], [2.03, 0.15]], paint, INK, 0.085);
   shape(c, [[-1.62, -0.89], [-0.85, -1.34], [0.36, -1.34], [0.68, -0.8]], '#395a52');
-  cabinDriver(c, [[-1.62,-.89],[-.85,-1.34],[.36,-1.34],[.68,-.8]], -.27, -.2, time, '#a5986c', quality, motion, .82);
+  cabinDriver(c, [[-1.62,-.89],[-.85,-1.34],[.36,-1.34],[.68,-.8]], -.27, -.2, time, '#a5986c', quality, motion, .82, appearance);
   glassReflection(c, [[-1.62, -0.89], [-0.85, -1.34], [0.36, -1.34], [0.68, -0.8]]);
   line(c, [[-0.53, -1.34], [-0.53, -0.8]], paint, 0.11);
   line(c, [[-0.91, -1.47], [0.43, -1.47]], '#fff7de66', 0.05);
@@ -322,10 +322,10 @@ function monster(c, time, paint, quality = 'high', motion = 0) {
   }
 }
 
-function crawler(c, time, paint, quality = 'high', motion = 0) {
+function crawler(c, time, paint, quality = 'high', motion = 0, appearance) {
   // Exposed triangulated tube chassis and short upright cab.
   box(c, -1.93, -0.1, 0.55, 0.46, 0.055, '#637365');
-  driver(c, -0.27, -0.1, time, '#9aa789', quality, motion);
+  driver(c, -0.27, -0.1, time, '#9aa789', quality, motion, appearance);
   line(c, [[-1.84,.26],[-1.18,-.45],[-.85,-1.51],[.31,-1.51],[1.1,-.4],[1.98,.22]], INK,.135);
   line(c, [[-1.18,-.45],[-.85,-1.51],[.31,-1.51],[1.1,-.4]],paint,.07);
   line(c,[[-1.83,.26],[-.87,-.24],[.83,.26],[1.1,-.4],[-.9,.26],[.31,-1.51]],'#657e62',.075);
@@ -366,7 +366,7 @@ function crawler(c, time, paint, quality = 'high', motion = 0) {
   }
 }
 
-function rover(c, time, paint, quality = 'high', motion = 0) {
+function rover(c, time, paint, quality = 'high', motion = 0, appearance) {
   // Rounded pressurised cockpit, solar panel and communications aerial.
   box(c,-1.94,-.15,3.98,.5,.1,paint);
   const dome = c.createLinearGradient(0, -1.57, 0, -0.2);
@@ -375,7 +375,7 @@ function rover(c, time, paint, quality = 'high', motion = 0) {
   c.save();
   c.beginPath(); c.ellipse(-.13,-.66,1.11,.91,0,Math.PI,TAU); c.lineTo(.98,-.2);c.lineTo(-1.24,-.2);c.closePath(); c.clip();
   c.globalAlpha=.92; c.translate(-.34,-.05); c.scale(.9,.9);
-  driver(c,0,0,time,'#eee8d2', quality, motion);
+  driver(c,0,0,time,'#eee8d2', quality, motion, appearance);
   c.restore();
   c.save(); c.beginPath(); c.ellipse(-.13,-.66,1.11,.91,0,Math.PI,TAU); c.lineTo(.98,-.2);c.lineTo(-1.24,-.2);c.closePath(); c.clip();
   shape(c, [[-1.17, -1.6], [-0.87, -1.6], [0.45, -0.2], [0.21, -0.2]], '#f7fff43b');
@@ -422,11 +422,11 @@ function rover(c, time, paint, quality = 'high', motion = 0) {
   }
 }
 
-function hotrod(c, time, paint, quality = 'high', motion = 0) {
+function hotrod(c, time, paint, quality = 'high', motion = 0, appearance) {
   // Low coupe cabin, long bonnet and a visible supercharger.
   shape(c,[[-2.04,.24],[-1.97,-.46],[-1.25,-.58],[-.88,-1.36],[.05,-1.36],[.55,-.57],[1.95,-.38],[2.1,.24]],paint,INK,.065);
   shape(c,[[-1.08,-.64],[-.78,-1.23],[-.05,-1.23],[.36,-.62]],'#304f49');
-  cabinDriver(c, [[-1.08,-.64],[-.78,-1.23],[-.05,-1.23],[.36,-.62]], -.47, .02, time, '#bfa77c', quality, motion);
+  cabinDriver(c, [[-1.08,-.64],[-.78,-1.23],[-.05,-1.23],[.36,-.62]], -.47, .02, time, '#bfa77c', quality, motion, .9, appearance);
   glassReflection(c, [[-1.08,-.64],[-.78,-1.23],[-.05,-1.23],[.36,-.62]]);
   line(c,[[-.58,-1.22],[-.58,-.64]],paint,.06);
   line(c, [[-0.84, -1.32], [0.03, -1.32]], '#f0deeb66', 0.04);
@@ -471,11 +471,103 @@ function hotrod(c, time, paint, quality = 'high', motion = 0) {
   }
 }
 
+function atv(c, time, paint, quality, motion, appearance) {
+  // Narrow quad frame, exposed motor, raised front rack and an upright rider.
+  line(c, [[-1.55,.29],[-.9,-.18],[.68,-.18],[1.58,.27]], INK, .16);
+  box(c,-.8,-.48,1.05,.31,.1,'#293c40');
+  metal(c,-.5,-.1,.76,.38,.05);
+  line(c,[[-1.48,.01],[-1.32,-.42],[-.93,-.42]], INK,.09);
+  line(c,[[.61,-.43],[1.44,-.43],[1.62,-.01]], INK,.09);
+  shape(c,[[-1.71,.01],[-1.48,-.37],[-.94,-.42],[-.71,-.11],[.48,-.11],[.83,-.46],[1.45,-.38],[1.75,.01],[1.24,.14],[.77,.03],[-.89,.03],[-1.35,.16]],paint,INK,.055);
+  box(c,-.66,-.53,.9,.16,.07,'#26343c');
+  line(c,[[.35,-.3],[.63,-.82],[.94,-.78]],INK,.07);
+  c.save(); c.translate(-.36,-.29); c.scale(.9,.9);
+  driver(c,0,0,time,'#ca637a',quality,motion,appearance); c.restore();
+  line(c,[[-1.56,-.5],[-.95,-.5]],'#667d80',.055);
+  lamp(c,1.38,-.31,.22,.14,quality);
+  lamp(c,-1.51,-.28,.12,.12,quality,true);
+  if (quality !== 'low') {
+    for (let i=0;i<4;i++)line(c,[[-.44+i*.17,-.02],[-.44+i*.17,.21]],'#435c61',.035);
+    line(c,[[-.2,.3],[.35,.3],[.68,.1]],'#abbab5',.07);
+    rivets(c,[[-1.29,-.22],[1.2,-.22]]);
+  }
+}
+
+function pickup(c, time, paint, quality, motion, appearance) {
+  shape(c,[[-2.16,.3],[-2.16,-.6],[-.72,-.6],[-.6,-1.43],[.39,-1.49],[.83,-.62],[1.98,-.51],[2.16,-.2],[2.16,.3]],paint,INK,.055);
+  const window=[[-.49,-1.32],[.29,-1.36],[.61,-.67],[-.54,-.67]];
+  shape(c,window,'#36596a','#aec6cd',.035);
+  cabinDriver(c,window,-.25,-.03,time,'#6589a9',quality,motion,.9,appearance);
+  glassReflection(c,window);
+  line(c,[[-2.02,-.58],[-.82,-.58]],'#d2d9c1',.07);
+  box(c,-2.12,.16,4.25,.24,.035,INK);
+  line(c,[[-.63,-.6],[-.63,.13],[.7,.13],[.7,-.56]],'#18384777',.025);
+  metal(c,.23,-.56,.24,.055,.018);
+  line(c,[[-2.14,-.31],[-.82,-.31]],'#d9e4dc66',.025);
+  lamp(c,1.94,-.44,.2,.21,quality);
+  lamp(c,-2.16,-.45,.13,.21,quality,true);
+  metal(c,-2.25,.25,.38,.15);metal(c,1.9,.25,.35,.15);
+  if(quality!=='low'){
+    for(let i=0;i<4;i++)line(c,[[-1.97+i*.3,-.5],[-1.97+i*.3,-.36]],'#283f4855',.025);
+    mirror(c,.63,-.83);fuelCap(c,-1.23,-.12,.085);
+    line(c,[[-.48,-1.45],[.36,-1.45]],'#e2f3eb88',.035);
+    box(c,.86,-.54,.93,.07,.025,'#d8e7d36b');
+    rivets(c,[[-2.04,-.17],[-.79,-.17],[1.83,-.16]]);
+  }
+}
+
+function supercar(c, time, paint, quality, motion, appearance) {
+  shape(c,[[-2.14,.23],[-2.12,-.48],[-1.31,-.58],[-.75,-1.14],[.42,-1.14],[1.14,-.56],[2.15,-.35],[2.2,.22]],paint,INK,.05);
+  const window=[[-1.15,-.6],[-.67,-1.03],[.36,-1.03],[.89,-.58]];
+  shape(c,window,'#264a59','#9dc6c6',.03);
+  cabinDriver(c,window,-.31,.04,time,'#ce6261',quality,motion,.72,appearance);
+  glassReflection(c,window);
+  line(c,[[-.19,-1.03],[-.19,-.59]],paint,.065);
+  shape(c,[[-2.17,.18],[-.94,.28],[1.8,.28],[2.2,.12],[2.2,.36],[-2.2,.36]],INK);
+  line(c,[[-2.14,-.53],[-2.14,-.78],[-1.67,-.78]],INK,.06);
+  box(c,-2.2,-.83,.81,.09,.025,'#243946');
+  lamp(c,1.86,-.29,.29,.12,quality);lamp(c,-2.1,-.39,.18,.12,quality,true);
+  shape(c,[[-.97,-.35],[-.7,-.17],[-.96,.03],[-1.15,.03]],'#203640');
+  line(c,[[.2,-.48],[.65,-.32],[1.71,-.26]],'#ffe0c566',.03);
+  if(quality!=='low'){
+    line(c,[[-.92,-.48],[-.92,.08],[.63,.08],[.82,-.42]],'#18354577',.022);
+    metal(c,.15,-.41,.25,.035,.012);
+    for(let i=0;i<4;i++)line(c,[[-1.88+i*.14,-.48],[-1.92+i*.14,-.25]],'#263c45',.04);
+    mirror(c,.65,-.64);line(c,[[-1.65,.31],[1.67,.31]],'#bf5b47',.02);
+  }
+}
+
+function safari(c, time, paint, quality, motion, appearance) {
+  shape(c,[[-2.12,.31],[-2.12,-1.36],[-1.86,-1.58],[.6,-1.58],[1.08,-.66],[1.94,-.58],[2.15,-.32],[2.15,.31]],paint,INK,.055);
+  box(c,-1.93,-1.44,.72,.64,.045,'#345249');
+  box(c,-1.13,-1.44,.61,.64,.045,'#345249');
+  const window=[[-.4,-1.44],[.49,-1.44],[.86,-.72],[-.4,-.72]];
+  shape(c,window,'#345249','#c8d5ac',.03);
+  cabinDriver(c,window,-.19,-.15,time,'#9d9c63',quality,motion,.86,appearance);
+  glassReflection(c,window);
+  box(c,-2.04,-1.75,2.71,.12,.025,INK);
+  box(c,-1.69,-1.85,.91,.12,.03,'#b59b6e');
+  box(c,-.69,-1.85,.68,.12,.025,'#6f8171');
+  line(c,[[-1.91,-1.73],[-1.91,-1.55],[.49,-1.55],[.49,-1.73]],INK,.05);
+  box(c,-2.12,.21,4.28,.23,.035,INK);
+  disc(c,-2.1,-.78,.32,'#263634','#6b7b68',.04);
+  disc(c,-2.1,-.78,.15,'#bfc3a8');
+  line(c,[[.95,-.39],[1.08,-1.35],[1.31,-1.35]],'#23392f',.08);
+  lamp(c,1.94,-.48,.2,.22,quality);
+  for(const x of[-.14,.3])roundLamp(c,x,-1.8,.09,quality);
+  if(quality!=='low'){
+    line(c,[[-.47,-.6],[-.47,.12],[.87,.12],[.87,-.58]],'#253d335c',.025);
+    metal(c,.16,-.57,.25,.06,.015);mirror(c,.69,-.86);
+    for(let i=0;i<3;i++)line(c,[[1.37+i*.15,-.49],[1.37+i*.15,-.29]],'#283b33',.035);
+    fuelCap(c,-1.16,-.4);rivets(c,[[-1.92,-.56],[-.56,-.56],[1.8,-.17]]);
+  }
+}
+
 /** Draw body art in local screen coordinates: x forward, y down, units metres. */
-export function drawAlternateBody(ctx, vehicle = 'buggy', time = 0, paint, quality = 'high', motion = 0) {
+export function drawAlternateBody(ctx, vehicle = 'buggy', time = 0, paint, quality = 'high', motion = 0, appearance) {
   ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const artists = { buggy, truck, rally, monster, crawler, rover, hotrod };
-  const defaults = {buggy:'#e4b33b',truck:'#75a5a0',rally:'#cd6154',monster:'#8da352',crawler:'#bc8b54',rover:'#c9d5ca',hotrod:'#a86b9f'};
-  (artists[vehicle] || buggy)(ctx, time, paintFinish(ctx, paint || defaults[vehicle] || defaults.buggy), quality, motion);
+  const artists = { buggy, truck, rally, monster, crawler, rover, hotrod, atv, pickup, supercar, safari };
+  const defaults = {buggy:'#e4b33b',truck:'#75a5a0',rally:'#cd6154',monster:'#8da352',crawler:'#bc8b54',rover:'#c9d5ca',hotrod:'#a86b9f',atv:'#dd7f9d',pickup:'#568faa',supercar:'#cb4d42',safari:'#60856b'};
+  (artists[vehicle] || buggy)(ctx, time, paintFinish(ctx, paint || defaults[vehicle] || defaults.buggy), quality, motion, appearance);
   ctx.restore();
 }
