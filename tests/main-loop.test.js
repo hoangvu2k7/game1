@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { interpolateState } from '../arena-client.js';
+import { interpolateState, selectArenaSpectator } from '../arena-client.js';
+import { arenaVehicles, arenaLoadout, normalizeSave } from '../catalog.js';
+import { GamePhysics } from '../physics.js';
 
 // Run the actual loop against a deterministic display clock. The page setup
 // stays in main.js; these tests need no browser, timers or graphics driver.
@@ -180,4 +182,85 @@ test('an invalidation during drawing is retained for the next idle redraw', () =
   loop.tick(1032);
   assert.equal(loop.draws.length, 2);
   assert.equal(loop.callbacks.size, 0);
+});
+
+test('preparing an arena race uses the local selected maxed car without altering solo progress', () => {
+  for (const vehicle of arenaVehicles) {
+    const save = normalizeSave({ coins: 4200, vehicle: 'truck', unlocked: ['truck'],
+      upgrades: { truck: { engine: 3 } }, parts: { truck: { tires: 'mud' } }, ownedParts: { truck: ['tires:mud'] } });
+    const before = structuredClone(save);
+    const physics = new GamePhysics({ vehicle: save.vehicle, upgrades: save.upgrades.truck, parts: save.parts.truck });
+    const stage = { dataset: {}, classList: { toggle() {} } };
+    const context = {
+      arenaLoadout, physics, save, arena: { id: 'self' }, arenaColors: ['#ec7249', '#65b9d2'],
+      arenaState: null, arenaPlayers: [], arenaSpectatingId: 'old', arenaViewPlayer: {},
+      run: null, mode: 'home', accumulator: 1, arenaInputTimer: 1, arenaUiTimer: 1,
+      recordBest() {}, persist() {}, clearInput() {}, updateMode() {}, updateHUD() {},
+      renderer: { reset() {} }, arenaUI: { close() {} }, audio: { setEnabled() {}, unlock() {} },
+      $: () => stage,
+    };
+    vm.createContext(context);
+    vm.runInContext(mainFunction('prepareArena'), context);
+    context.prepareArena({ map: 'desert', difficulty: 'extreme',
+      players: [{ id: 'rival', vehicle: 'jeep' }, { id: 'self', vehicle: vehicle.id }] });
+
+    const expected = arenaLoadout(vehicle.id);
+    assert.equal(physics.config.vehicle, vehicle.id);
+    assert.equal(physics.config.map, 'desert');
+    assert.equal(physics.config.difficulty, 'extreme');
+    assert.deepEqual(physics.config.upgrades, expected.upgrades);
+    assert.deepEqual(physics.config.parts, expected.parts);
+    assert.equal(context.run.vehicle, vehicle.id);
+    assert.deepEqual(context.run.upgrades, expected.upgrades);
+    assert.equal(context.run.style.paint, '#65b9d2');
+    assert.equal(context.mode, 'arena');
+    assert.equal(context.arenaSpectatingId, null);
+    assert.equal(context.arenaViewPlayer, null);
+    assert.deepEqual(save, before, `${vehicle.name} must be usable without changing solo ownership or upgrades`);
+  }
+});
+
+test('arena frames render selected models for the driver, spectators and visible opponents', () => {
+  const loop = loopHarness({ mode: 'arena' });
+  const context = loop.context;
+  const snapshot = [
+    { id: 'self', vehicle: 'jeep', state: { ...loop.state }, fuel: 100, nitro: 100, distance: 0 },
+    { id: 'fast', vehicle: 'jeep', state: { ...loop.state, x: 60 }, fuel: 100, nitro: 80, distance: 48 },
+    { id: 'next', vehicle: 'jeep', state: { ...loop.state, x: 40 }, fuel: 100, nitro: 90, distance: 28 },
+  ];
+  context.isArena = () => true;
+  context.run = { ...context.run, ...arenaLoadout('buggy'), arena: true };
+  context.arenaViewPlayer = null;
+  context.arenaColors = ['#ec7249', '#65b9d2', '#b6d65c'];
+  context.arena = { id: 'self', connected: true, sample: () => snapshot, send() {}, room: { status: 'racing', distance: 300, players: [
+    { id: 'self', name: 'Bạn', vehicle: 'buggy', status: 'racing' },
+    { id: 'fast', name: 'Dẫn đầu', vehicle: 'hotrod', status: 'racing' },
+    { id: 'next', name: 'Tiếp theo', vehicle: 'rally', status: 'racing' },
+  ] } };
+  context.selectArenaSpectator = selectArenaSpectator;
+  context.canDriveArena = () => false;
+  context.raceState = () => context.arenaViewPlayer?.state || context.arenaState || loop.state;
+  vm.runInContext(mainFunction('updateArenaView'), context);
+  const before = structuredClone(context.save);
+  context.requestFrame();
+  loop.tick(1000 + 1000 / 60);
+  assert.equal(loop.draws.at(-1).vehicle, 'buggy');
+  assert.equal(loop.draws.at(-1).cameraTargetId, 'self');
+  assert.deepEqual(loop.draws.at(-1).opponents.map(player => player.vehicle), ['hotrod', 'rally']);
+
+  context.arena.room.players[0].status = 'crashed';
+  loop.tick(1000 + 2000 / 60);
+  const watching = loop.draws.at(-1);
+  assert.equal(watching.vehicle, 'hotrod', 'camera must use the watched car body rather than the local car body');
+  assert.equal(watching.cameraTargetId, 'fast');
+  assert.equal(watching.state.x, 60);
+  assert.equal(watching.playerIsSelf, false);
+  assert.deepEqual(watching.opponents.map(player => [player.vehicle, player.self]), [['buggy', true], ['rally', false]]);
+
+  context.updateArenaView(1);
+  loop.tick(1050);
+  assert.equal(loop.draws.at(-1).vehicle, 'rally', 'manual spectator switching must retain the next selected model');
+  assert.equal(loop.draws.at(-1).cameraTargetId, 'next');
+  assert.deepEqual(context.save, before);
+  assert.equal(loop.steps.length, 0, 'arena snapshots must not advance the local solo simulation');
 });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   normalizeSave, defaultUpgrades, defaultParts, defaultStyle,
   vehicles, maps, characters, gameModes, upgrades, partSlots, paints, rims, decals, bestKey, partKey, upgradePrice,
+  arenaVehicles, arenaLoadout, MAX_UPGRADE_LEVEL,
 } from '../catalog.js';
 
 test('a new save has independent defaults for every vehicle and repeated load', () => {
@@ -35,6 +36,32 @@ test('a new save has independent defaults for every vehicle and repeated load', 
   assert.ok(!first.ownedParts.buggy.includes('engine:torque'));
   assert.ok(!second.ownedParts.jeep.includes('engine:torque'));
   assert.ok(!first.ownedStyles.buggy.includes('paint:red'));
+});
+
+test('every arena model has all ten upgrades at maximum and independent free equipment', () => {
+  const save = normalizeSave({ coins: 2345, upgrades: { jeep: { engine: 2 } } });
+  const before = structuredClone(save);
+  assert.deepEqual(arenaVehicles.map(vehicle => vehicle.id), ['jeep', 'buggy', 'rally', 'hotrod']);
+  assert.equal(MAX_UPGRADE_LEVEL, 8);
+  const loadouts = arenaVehicles.map(vehicle => arenaLoadout(vehicle.id));
+  for (const [index, loadout] of loadouts.entries()) {
+    assert.equal(loadout.vehicle, arenaVehicles[index].id);
+    assert.equal(Object.keys(loadout.upgrades).length, 10);
+    assert.deepEqual(Object.keys(loadout.upgrades).sort(), upgrades.map(upgrade => upgrade.id).sort());
+    assert.ok(Object.values(loadout.upgrades).every(level => level === MAX_UPGRADE_LEVEL));
+    assert.deepEqual(loadout.parts, { ...defaultParts(), boost: 'nitro' });
+  }
+  loadouts[0].upgrades.engine = 0;
+  loadouts[0].parts.boost = 'none';
+  for (const loadout of loadouts.slice(1)) {
+    assert.equal(loadout.upgrades.engine, MAX_UPGRADE_LEVEL);
+    assert.equal(loadout.parts.boost, 'nitro');
+  }
+  assert.equal(arenaLoadout('jeep').upgrades.engine, MAX_UPGRADE_LEVEL, 'one race cannot weaken the next race');
+  assert.equal(arenaLoadout('jeep').parts.boost, 'nitro');
+  assert.equal(arenaLoadout('unknown').vehicle, 'jeep');
+  assert.equal(arenaLoadout().vehicle, 'jeep');
+  assert.deepEqual(save, before, 'free arena cars must not unlock cars, charge coins or alter solo tuning');
 });
 
 test('version-one save migration preserves money, owned cars and individual upgrades', () => {

@@ -13,6 +13,9 @@ export const vehicles = [
   { id: 'safari', name: 'Safari Expedition', number: '12', price: 9800, description: 'Xe thám hiểm mui cao, bám đường tốt và khung dài vững chãi.', spec: 'THÁM HIỂM · VỮNG CHẮC', speed: 56, grip: 91, stability: 94 },
 ];
 
+export const arenaVehicles = Object.freeze(vehicles.filter(vehicle => ['jeep', 'buggy', 'rally', 'hotrod'].includes(vehicle.id)));
+export const MAX_UPGRADE_LEVEL = 8;
+
 export const maps = [
   { id: 'meadow', name: 'Đồi gãy', number: '01', difficulty: 'DỐC LIÊN HOÀN', description: 'Dốc gãy, nhịp nhảy ngắn. Chân ga cần tiết chế.', detail: 'Những triền dốc nối tiếp và các điểm bật nhảy ngay từ đầu. Giữ xe cân bằng trước khi tiếp đất.' },
   { id: 'desert', name: 'Cồn cát', number: '02', difficulty: 'DỐC CAO · CÁT LÚN', description: 'Giữ đà vượt cồn. Lốp cát sẽ giúp bám đường.', detail: 'Cồn cát cao, lòng chảo sâu và những con dốc dài. Lắp lốp Paddle để tăng lực kéo trên cát.' },
@@ -125,6 +128,16 @@ export const decals = [
 ];
 export const defaultUpgrades = () => Object.fromEntries(upgrades.map(up => [up.id, 0]));
 export const defaultParts = () => Object.fromEntries(partSlots.map(slot => [slot.id, slot.items[0].id]));
+
+/** Arena cars are free to choose and always use the same maximum upgrade levels. */
+export function arenaLoadout(vehicle = 'jeep') {
+  return {
+    vehicle: arenaVehicles.some(option => option.id === vehicle) ? vehicle : arenaVehicles[0].id,
+    upgrades: Object.fromEntries(upgrades.map(upgrade => [upgrade.id, MAX_UPGRADE_LEVEL])),
+    parts: { ...defaultParts(), boost: 'nitro' },
+  };
+}
+
 export const defaultStyle = vehicle => ({
   paint: ({ buggy: '#e4b33b', truck: '#75a5a0', rally: '#cb4d42', monster: '#9274ad', crawler: '#60856b', rover: '#dfdfcc', hotrod: '#424c50', atv: '#dd7f9d', pickup: '#568faa', supercar: '#cb4d42', safari: '#60856b' }[vehicle] || '#ec7249'), rims: 'classic', decal: 'none',
 });
@@ -157,7 +170,7 @@ export function normalizeSave(raw) {
       if (equipped && owned.has(partKey(slot.id, equipped.id))) save.parts[v.id][slot.id] = equipped.id;
     }
     save.ownedParts[v.id] = [...owned];
-    for (const up of upgrades) save.upgrades[v.id][up.id] = clamp(Math.floor(Number(raw.upgrades?.[v.id]?.[up.id]) || 0), 0, 8);
+    for (const up of upgrades) save.upgrades[v.id][up.id] = clamp(Math.floor(Number(raw.upgrades?.[v.id]?.[up.id]) || 0), 0, MAX_UPGRADE_LEVEL);
     const ownedStyle = new Set(['rims:classic', 'decal:none', ...paints.filter(p => !p.price || p.color === save.styles[v.id].paint).map(p => `paint:${p.id}`)]);
     const rawOwnedStyle = Array.isArray(raw.ownedStyles?.[v.id]) ? raw.ownedStyles[v.id] : [];
     for (const [kind, list] of [['paint', paints], ['rims', rims], ['decal', decals]]) {

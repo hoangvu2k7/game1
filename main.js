@@ -2,7 +2,7 @@ import { GamePhysics, terrainHeight } from './physics.js';
 import { GameRenderer, mapSVG } from './renderer.js';
 import { lobbyVehicleArt } from './lobby-art.js';
 import { GameAudio } from './audio.js';
-import { vehicles, maps, characters, gameModes, bestKey, normalizeSave } from './catalog.js';
+import { vehicles, maps, characters, gameModes, bestKey, normalizeSave, arenaLoadout } from './catalog.js';
 import { loadoutEffects, challengeProgress, recoverRollover } from './gameplay.js';
 import { createShop } from './shop.js';
 import { initPlatform, requestLandscape } from './app-platform.js';
@@ -91,6 +91,7 @@ const arenaUI = createArenaUI({
   onCreate: values => arenaRequest('create', values),
   onJoin: values => arenaRequest('join', values),
   onConfigure: values => arena.send('configure', values),
+  onVehicle: vehicle => arena.send('vehicle', { vehicle }),
   onReady: ready => arena.send('ready', { ready }),
   onStart: () => { requestLandscape(); arena.send('start'); },
   onRematch: () => arena.send('rematch'),
@@ -127,10 +128,11 @@ async function arenaRequest(type, values) {
 
 function prepareArena(room) {
   recordBest(); persist(); clearInput();
-  physics.reset({ map: room.map, difficulty: room.difficulty, vehicle: 'jeep', upgrades: Object.fromEntries(Object.keys(save.upgrades.jeep).map(key => [key, 0])), parts: { tires: 'allterrain', suspension: 'stock', engine: 'stock', gearbox: 'balanced', boost: 'nitro' } });
+  const loadout = arenaLoadout(room.players.find(player => player.id === arena.id)?.vehicle);
+  physics.reset({ map: room.map, difficulty: room.difficulty, ...loadout });
   arenaState = physics.state; arenaPlayers = []; arenaSpectatingId = null; arenaViewPlayer = null;
-  run = { arena: true, map: room.map, difficulty: room.difficulty, vehicle: 'jeep',
-    parts: { ...physics.config.parts }, upgrades: {}, style: { paint: arenaColors[room.players.findIndex(player => player.id === arena.id)] || arenaColors[0] },
+  run = { arena: true, map: room.map, difficulty: room.difficulty, ...loadout,
+    style: { paint: arenaColors[room.players.findIndex(player => player.id === arena.id)] || arenaColors[0] },
     fuel: 100, nitro: 100, coins: 0, pickups: [], distance: 0, peakSpeed: 0 };
   mode = 'arena'; accumulator = 0; arenaInputTimer = 0; arenaUiTimer = 0;
   renderer.reset(); arenaUI.close();
@@ -603,7 +605,7 @@ function frame(timestamp) {
   if (isArena()) {
     arenaPlayers = arena.sample().map(player => {
       const current = arena.room?.players.find(candidate => candidate.id === player.id);
-      return { ...player, status: current?.status || player.status, connected: current?.connected ?? player.connected };
+      return { ...player, vehicle: current?.vehicle || player.vehicle, status: current?.status || player.status, connected: current?.connected ?? player.connected };
     });
     const self = arenaPlayers.find(player => player.id === arena.id);
     if (self) { arenaState = self.state; run.fuel = self.fuel; run.nitro = self.nitro; run.distance = self.distance; run.peakSpeed = Math.max(run.peakSpeed, Math.abs(self.state.vx) * 3.6); }
@@ -660,7 +662,8 @@ function frame(timestamp) {
       const viewId = isArena() ? arenaSpectatingId || arena.id : null;
       const viewStyle = isArena() ? { paint: arenaColors[arena.room.players.findIndex(player => player.id === viewId)] || arenaColors[0] } : run?.style || vehicleStyle(save.vehicle);
       const state = mode === 'playing' ? interpolateState(previousState, physics.state, clamp(accumulator / SIMULATION_STEP, 0, 1), visualState) : raceState();
-      renderer.render({ state, mode: mode === 'arena' ? 'playing' : mode, map: run?.map || save.map, difficulty: run?.difficulty || save.difficulty, vehicle: run?.vehicle || save.vehicle, style: viewStyle, parts: run?.parts || save.parts[save.vehicle], boost: !!state.boosting, pickups: run?.pickups || [], time: renderTime, dt: renderDt, displayDt: dt, gas: arenaSpectatingId ? Math.abs(state.vx) > 0.5 : !!input.gas,
+      const viewVehicle = isArena() ? arenaViewPlayer?.vehicle || run.vehicle : run?.vehicle || save.vehicle;
+      renderer.render({ state, mode: mode === 'arena' ? 'playing' : mode, map: run?.map || save.map, difficulty: run?.difficulty || save.difficulty, vehicle: viewVehicle, style: viewStyle, parts: run?.parts || save.parts[save.vehicle], boost: !!state.boosting, pickups: run?.pickups || [], time: renderTime, dt: renderDt, displayDt: dt, gas: arenaSpectatingId ? Math.abs(state.vx) > 0.5 : !!input.gas,
         opponents: isArena() ? arenaPlayers.filter(player => player.id !== viewId).map(player => ({ ...player, self: player.id === arena.id, style: { paint: arenaColors[arena.room.players.findIndex(candidate => candidate.id === player.id)] || arenaColors[1] } })) : [],
         finishDistance: isArena() ? (arena.room?.distance || 300) : run?.finishDistance ?? null,
         cameraTargetId: viewId, playerIsSelf: !arenaSpectatingId,
@@ -882,7 +885,8 @@ window.hillRush = Object.freeze({
         code: arena.room?.code, status: arena.room?.status, playerId: arena.id,
         spectatingId: arenaSpectatingId, viewPlayerId: arenaViewPlayer?.id || arena.id,
         viewX: raceState().x, cameraX: renderer.cameraX,
-        players: arenaPlayers.map(player => ({ id: player.id, name: player.name, status: player.status,
+        vehicle: run.vehicle, upgrades: { ...run.upgrades }, parts: { ...run.parts },
+        players: arenaPlayers.map(player => ({ id: player.id, name: player.name, vehicle: player.vehicle, status: player.status,
           connected: player.connected, distance: player.distance, x: player.state?.x })),
       } : null,
       modal, garageTab: shop.getTab(), unlocked: [...save.unlocked],

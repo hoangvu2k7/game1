@@ -378,17 +378,18 @@ export class GameRenderer {
     this.drawShadows(car, map);
     this.drawVehicle(car, vehicle, time);
     if (!home && opponents.length) {
-      const ownStyle = this.style;
+      const ownStyle = this.style, ownParts = this.parts;
       for (const opponent of opponents) {
         if (!opponent?.state || !Number.isFinite(opponent.state.x)) continue;
         if (!this.isVehicleVisible(opponent.state)) continue;
         this.style = opponent.style || { paint: '#65b9d2' };
+        this.parts = opponent.parts || ownParts;
         c.save(); c.globalAlpha = opponent.status === 'crashed' ? 0.42 : 0.78;
         this.drawShadows(opponent.state, map);
-        this.drawVehicle(opponent.state, 'jeep', time);
+        this.drawVehicle(opponent.state, Object.hasOwn(VEHICLE_TUNING, opponent.vehicle) ? opponent.vehicle : 'jeep', time);
         c.restore();
       }
-      this.style = ownStyle;
+      this.style = ownStyle; this.parts = ownParts;
     }
     this.drawParticles(effectDt);
     if (!home && (options.playerLabel || opponents.length)) {

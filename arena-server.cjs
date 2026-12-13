@@ -15,6 +15,9 @@ const validDistance = value => Number.isInteger(value) && value >= 50 && value <
 /** A single-process, in-memory arena. Only the server simulates race positions. */
 async function attachArena(server, options = {}) {
   const { GamePhysics } = await import('./physics.js');
+  const { arenaVehicles, arenaLoadout } = await import('./catalog.js');
+  const { loadoutEffects } = await import('./gameplay.js');
+  const vehicleIds = new Set(arenaVehicles.map(vehicle => vehicle.id));
   const settings = { ...DEFAULTS, ...options };
   const rooms = new Map();
   const sessions = new Map();
@@ -35,7 +38,7 @@ async function attachArena(server, options = {}) {
   }
   function describePlayer(player) {
     return {
-      id: player.id, name: player.name, ready: player.ready,
+      id: player.id, name: player.name, vehicle: player.vehicle, ready: player.ready,
       connected: Boolean(player.socket), status: player.status,
       distance: player.physics?.state.distance || 0, finishTime: player.finishTime,
     };
@@ -75,7 +78,7 @@ async function attachArena(server, options = {}) {
   }
   function newPlayer(socket) {
     const player = {
-      id: randomUUID(), token: randomBytes(24).toString('hex'), name: 'Tay đua',
+      id: randomUUID(), token: randomBytes(24).toString('hex'), name: 'Tay đua', vehicle: 'jeep',
       socket, room: null, ready: false, status: 'waiting', disconnectedAt: null,
       physics: null, finishTime: null, nitro: 100, input: NEUTRAL,
       inputAt: 0, createdAt: Date.now(),
@@ -155,8 +158,9 @@ async function attachArena(server, options = {}) {
     if (!room.players.size) rooms.delete(room.code);
     else { updateHost(room); maybeFinish(room); sendRoom(room); }
   }
-  function attach(player, room, name) {
+  function attach(player, room, name, vehicle = 'jeep') {
     player.room = room; player.name = cleanName(name); player.ready = player.id === room.hostId;
+    player.vehicle = vehicle;
     player.joinedAt = Date.now();
     player.status = 'waiting'; player.physics = null; player.finishTime = null;
     player.input = NEUTRAL; player.nitro = 100;
@@ -194,6 +198,7 @@ async function attachArena(server, options = {}) {
       }
       case 'create': {
         if (player.room) return error(socket, 'ALREADY_IN_ROOM', 'Hãy rời phòng hiện tại trước.');
+        if (message.vehicle !== undefined && !vehicleIds.has(message.vehicle)) return error(socket, 'BAD_VEHICLE', 'Mẫu xe đấu trường không hợp lệ.');
         if (rooms.size >= settings.maxRooms) return error(socket, 'SERVER_FULL', 'Đấu trường đang đông. Hãy thử lại sau.');
         if (message.map !== undefined && !MAPS.has(message.map)) return error(socket, 'BAD_MAP', 'Địa hình không hợp lệ.');
         if (message.difficulty !== undefined && !['hard', 'extreme'].includes(message.difficulty)) return error(socket, 'BAD_DIFFICULTY', 'Độ khó không hợp lệ.');
@@ -203,18 +208,29 @@ async function attachArena(server, options = {}) {
           difficulty: message.difficulty || 'hard', distance: message.distance ?? settings.distance, players: new Map(),
           startAt: null, elapsed: 0, lastActivity: Date.now(),
         };
-        rooms.set(room.code, room); attach(player, room, message.name); return;
+        rooms.set(room.code, room); attach(player, room, message.name, message.vehicle); return;
       }
       case 'join': {
         if (player.room) return error(socket, 'ALREADY_IN_ROOM', 'Hãy rời phòng hiện tại trước.');
+        if (message.vehicle !== undefined && !vehicleIds.has(message.vehicle)) return error(socket, 'BAD_VEHICLE', 'Mẫu xe đấu trường không hợp lệ.');
         const code = typeof message.code === 'string' ? message.code.trim().toUpperCase() : '';
         const room = rooms.get(code);
         if (!room) return error(socket, 'ROOM_NOT_FOUND', 'Không tìm thấy phòng. Kiểm tra lại mã phòng.');
         if (room.status !== 'lobby') return error(socket, 'RACE_STARTED', 'Phòng đã bắt đầu đua. Chờ lượt tiếp theo.');
         if (room.players.size >= settings.maxPlayers) return error(socket, 'ROOM_FULL', 'Phòng đã đủ 4 tay đua.');
-        attach(player, room, message.name); return;
+        attach(player, room, message.name, message.vehicle); return;
       }
       case 'leave': leave(player); return;
+      case 'vehicle': {
+        const room = inRoom(socket); if (!room) return;
+        if (room.status !== 'lobby') return error(socket, 'NOT_LOBBY', 'Chỉ có thể đổi xe trong phòng chờ.');
+        if (!vehicleIds.has(message.vehicle)) return error(socket, 'BAD_VEHICLE', 'Mẫu xe đấu trường không hợp lệ.');
+        if (player.vehicle !== message.vehicle) {
+          player.vehicle = message.vehicle;
+          player.ready = player.id === room.hostId;
+        }
+        room.lastActivity = Date.now(); sendRoom(room); return;
+      }
       case 'configure': {
         const room = inRoom(socket); if (!room) return;
         if (room.hostId !== player.id) return error(socket, 'HOST_ONLY', 'Chỉ chủ phòng có thể đổi cự ly vạch đích.');
@@ -241,7 +257,9 @@ async function attachArena(server, options = {}) {
         room.status = 'countdown'; room.startAt = Date.now() + settings.countdownMs;
         room.elapsed = 0; room.lastActivity = Date.now();
         for (const racer of players) {
-          racer.physics = new GamePhysics({ map: room.map, difficulty: room.difficulty, vehicle: 'jeep', upgrades: {}, parts: { boost: 'nitro' } });
+          const loadout = arenaLoadout(racer.vehicle);
+          racer.physics = new GamePhysics({ map: room.map, difficulty: room.difficulty, ...loadout });
+          racer.effects = loadoutEffects(loadout.parts, loadout.upgrades);
           racer.status = 'waiting'; racer.finishTime = null; racer.nitro = 100;
           racer.input = NEUTRAL; racer.inputAt = 0;
         }
@@ -342,7 +360,7 @@ async function attachArena(server, options = {}) {
         const input = player.socket && wallNow - player.inputAt <= settings.inputTimeoutMs ? player.input : NEUTRAL;
         const boosting = input.gas && input.boost && player.nitro > 0;
         const state = player.physics.update(racingDelta, { gas: input.gas, brake: input.brake, boost: Number(boosting) });
-        player.nitro = Math.max(0, Math.min(100, player.nitro + racingDelta * (boosting ? -26 : 8)));
+        player.nitro = Math.max(0, Math.min(100, player.nitro + racingDelta * (boosting ? -player.effects.nitroDrain : player.effects.nitroRecovery)));
         if (state.distance >= room.distance) { player.status = 'finished'; player.finishTime = Math.min(room.elapsed, settings.duration); player.input = NEUTRAL; }
         else if (state.crashed) { player.status = 'crashed'; player.input = NEUTRAL; }
       }

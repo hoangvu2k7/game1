@@ -193,6 +193,28 @@ test('distant arena cars skip body, wheel and shadow work while nearby cars rema
   assert.equal(renderer.isVehicleVisible({ ...state, y: 100 }), true, 'cars above the viewport can still cast a visible ground shadow');
 });
 
+test('arena opponents use their selected bodies and parts without changing the camera car appearance', () => {
+  const { renderer } = spectatorRenderer();
+  const bodies = [];
+  renderer.drawVehicle = function (state, vehicle) { bodies.push({ vehicle, style: this.style, parts: this.parts }); };
+  const state = { x: 12, y: 2, vx: 0, angle: 0, wheels: [] };
+  const style = { paint: '#cb4d42' }, parts = { tires: 'allterrain', boost: 'nitro' };
+  const rivals = ['buggy', 'rally', 'hotrod', undefined, 'unknown'].map(vehicle => ({
+    state, vehicle, style: { paint: '#65b9d2' }, parts: { tires: 'mud', boost: 'nitro' },
+  }));
+  renderer.render({ mode: 'playing', dt: 0, state, vehicle: 'rally', style, parts, opponents: rivals });
+
+  assert.deepEqual(bodies.map(body => body.vehicle), ['rally', 'buggy', 'rally', 'hotrod', 'jeep', 'jeep']);
+  assert.equal(bodies[0].style, style);
+  assert.equal(bodies[0].parts, parts);
+  for (const [index, rival] of rivals.entries()) {
+    assert.equal(bodies[index + 1].style, rival.style);
+    assert.equal(bodies[index + 1].parts, rival.parts);
+  }
+  assert.equal(renderer.style, style, 'player labels must retain the camera car paint');
+  assert.equal(renderer.parts, parts, 'the next frame must retain the camera car tires');
+});
+
 test('Jeep body sprites reuse static panels through zoom and animate the driver every frame', () => {
   const originalWindow = globalThis.window, originalObserver = globalThis.ResizeObserver, originalDocument = globalThis.document;
   const canvases = [], images = [], driverPaths = [];
