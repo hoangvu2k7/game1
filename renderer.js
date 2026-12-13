@@ -1,4 +1,5 @@
 import { terrainHeight, VEHICLE_TUNING } from './physics.js';
+import { RACE_NUMBER } from './catalog.js';
 import { drawAlternateBody } from './vehicle-art.js';
 import { drawJeepBody, drawJeepBodyLayer } from './jeep-art.js';
 import { drawDriver, driverAppearance } from './driver-art.js';
@@ -369,7 +370,7 @@ export class GameRenderer {
     }
     this.shake *= Math.exp(-effectDt * 9);
     this.drawBackground(map, time, effectDt);
-    this.drawTerrain(map, time);
+    this.drawTerrain(map);
     this.drawTracks(effectDt);
     this.drawScenery(map, home);
     if (!home) this.drawFinishLine(options.finishDistance, state.startX);
@@ -520,15 +521,20 @@ export class GameRenderer {
       }
       const mist = c.createLinearGradient(0, baseline - h * 0.01, 0, baseline + h * 0.22);
       mist.addColorStop(0, p.sky + '00'); mist.addColorStop(1, p.sky + (layer === 2 ? '18' : '59'));
-      c.fillStyle = mist; c.fillRect(0, baseline - h * 0.01, w, h * 0.3); c.restore();
+      c.fillStyle = mist; c.fillRect(0, baseline - h * 0.01, w, h * 0.3);
       if (map === 'alpine' && layer < 2) {
-        c.save(); c.fillStyle = layer ? '#e4efee' : '#dbe8e9'; c.globalAlpha = .72;
-        for (let i = -1; i < Math.ceil(w / 250) + 1; i++) {
-          const x = i * 250 - (shift % 250), top = baseline - h * .11;
-          c.beginPath(); c.moveTo(x - 33, top + 44); c.lineTo(x, top); c.lineTo(x + 44, top + 49); c.lineTo(x + 13, top + 35); c.lineTo(x + 1, top + 42); c.lineTo(x - 10, top + 31); c.closePath(); c.fill();
+        // Keep the snow inside the ridge clip and move it with this mountain layer.
+        const snowLine = baseline - h * (layer ? .07 : .09);
+        c.fillStyle = layer ? '#e4efee' : '#dbe8e9'; c.globalAlpha = .72;
+        c.beginPath(); c.moveTo(-64, 0);
+        for (let x = -(shift % 64) - 64; x <= w; x += 64) {
+          c.lineTo(x, snowLine); c.lineTo(x + 18, snowLine + h * .02);
+          c.lineTo(x + 33, snowLine - h * .01); c.lineTo(x + 45, snowLine + h * .012);
+          c.lineTo(x + 64, snowLine);
         }
-        c.restore();
+        c.lineTo(w + 64, 0); c.closePath(); c.fill();
       }
+      c.restore();
       if (layer === 1 && map === 'meadow') {
         c.save(); c.globalAlpha = 0.42; c.fillStyle = '#c2d5bc';
         c.beginPath(); c.moveTo(w * 0.39, h * 0.59); c.bezierCurveTo(w * 0.52, h * 0.36, w * 0.55, h * 0.42, w * 0.64, h * 0.52); c.bezierCurveTo(w * 0.55, h * 0.51, w * 0.47, h * 0.63, w * 0.39, h * 0.59); c.fill(); c.restore();
@@ -630,24 +636,7 @@ export class GameRenderer {
       // Lit and shaded faces follow the actual road normal.
       c.strokeStyle = slope < 0 ? '#fff0b846' : '#263e3524'; c.lineWidth = 1.5;
       c.beginPath(); c.moveTo(-step * this.scale * 0.35, 1); c.lineTo(step * this.scale * 0.35, 1); c.stroke();
-      if (map === 'forest') {
-        if (i % 2 === 0 && (!home || wx < this.cameraX + 5)) this.pine(p.x, p.y - 7, this.scale * (2.3 + seed), this.palette.trees);
-        else {
-          c.fillStyle='#507447';c.beginPath();c.ellipse(p.x,p.y-9,this.scale*.4,this.scale*.18,0,Math.PI,0);c.fill();
-          c.fillStyle='#e5bd8b';c.fillRect(p.x+8,p.y-13,3,6);
-          c.fillStyle='#cd684b';c.beginPath();c.ellipse(p.x+9,p.y-13,5,3,0,Math.PI,0);c.fill();
-        }
-      } else if (map === 'canyon') {
-        c.fillStyle='#ac7657';c.beginPath();c.moveTo(p.x-14,p.y-5);c.lineTo(p.x-9,p.y-18-seed*17);c.lineTo(p.x+7,p.y-18-seed*17);c.lineTo(p.x+13,p.y-5);c.closePath();c.fill();
-        c.strokeStyle='#e2b182';c.lineWidth=2;c.beginPath();c.moveTo(p.x-9,p.y-13);c.lineTo(p.x+8,p.y-13);c.stroke();
-        if(i%3===0){c.strokeStyle='#8b925e';c.beginPath();c.moveTo(p.x+21,p.y-4);c.lineTo(p.x+16,p.y-17);c.moveTo(p.x+21,p.y-4);c.lineTo(p.x+27,p.y-15);c.stroke();}
-      } else if (map === 'coast') {
-        if(i%3===0 && (!home || wx < this.cameraX + 5)) this.palm(p.x,p.y-7,this.scale*(1.7+seed));
-        else {
-          c.fillStyle='#e9dcba';c.beginPath();c.ellipse(p.x,p.y-6,7,3,0,Math.PI,0);c.fill();
-          c.strokeStyle='#77a284';c.lineWidth=1.5;c.beginPath();c.moveTo(p.x+15,p.y-5);c.quadraticCurveTo(p.x+12,p.y-14,p.x+17,p.y-18);c.stroke();
-        }
-      } else if (map === 'meadow') {
+      if (map === 'meadow') {
         c.strokeStyle = i % 3 ? p.grass : '#d2d492'; c.lineWidth = 1;
         c.beginPath(); c.moveTo(0, -5); c.lineTo(-2 + seed * 4, -8 - seed * 5); c.stroke();
       } else if (seed > 0.42) {
@@ -668,6 +657,7 @@ export class GameRenderer {
       const wx = i * 5 + Math.sin(i * 7) * 1.2;
       const p = this.project(wx, this.roadHeight(wx, map, this.difficulty));
       const seed = Math.abs(Math.sin(i * 12.731));
+      const showTree = !home || wx < this.cameraX + 5;
       if (map === 'meadow') {
         // A few wildflowers and grass clumps, measured in world space.
         c.strokeStyle = '#587345'; c.lineWidth = 1.4;
@@ -677,7 +667,29 @@ export class GameRenderer {
         if (i % 3 === 1) {
           c.fillStyle = '#f4dda5'; c.beginPath(); c.arc(p.x + 4, p.y - 16, 2.5, 0, TAU); c.fill();
         }
-        if (i % 5 === 2 && (!home || wx < this.cameraX + 5)) this.pine(p.x, p.y - 8, this.scale * (1.6 + seed), this.palette.trees);
+        if (i % 5 === 2 && showTree) this.pine(p.x, p.y - 8, this.scale * (1.6 + seed), this.palette.trees);
+      } else if (map === 'forest') {
+        if (i % 2 === 0 && showTree) {
+          this.pine(p.x, p.y - 7, this.scale * (2.3 + seed), this.palette.trees);
+        } else {
+          c.fillStyle = '#507447'; c.beginPath(); c.ellipse(p.x, p.y - 9, this.scale * .4, this.scale * .18, 0, Math.PI, 0); c.fill();
+          c.fillStyle = '#e5bd8b'; c.fillRect(p.x + 8, p.y - 13, 3, 6);
+          c.fillStyle = '#cd684b'; c.beginPath(); c.ellipse(p.x + 9, p.y - 13, 5, 3, 0, Math.PI, 0); c.fill();
+        }
+      } else if (map === 'canyon') {
+        const top = p.y - 18 - seed * 17;
+        c.fillStyle = '#ac7657'; c.beginPath(); c.moveTo(p.x - 14, p.y - 5); c.lineTo(p.x - 9, top); c.lineTo(p.x + 7, top); c.lineTo(p.x + 13, p.y - 5); c.closePath(); c.fill();
+        c.strokeStyle = '#e2b182'; c.lineWidth = 2; c.beginPath(); c.moveTo(p.x - 9, p.y - 13); c.lineTo(p.x + 8, p.y - 13); c.stroke();
+        if (i % 3 === 0) {
+          c.strokeStyle = '#8b925e'; c.beginPath(); c.moveTo(p.x + 21, p.y - 4); c.lineTo(p.x + 16, p.y - 17); c.moveTo(p.x + 21, p.y - 4); c.lineTo(p.x + 27, p.y - 15); c.stroke();
+        }
+      } else if (map === 'coast') {
+        if (i % 3 === 0 && showTree) {
+          this.palm(p.x, p.y - 7, this.scale * (1.7 + seed));
+        } else {
+          c.fillStyle = '#e9dcba'; c.beginPath(); c.ellipse(p.x, p.y - 6, 7, 3, 0, Math.PI, 0); c.fill();
+          c.strokeStyle = '#77a284'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(p.x + 15, p.y - 5); c.quadraticCurveTo(p.x + 12, p.y - 14, p.x + 17, p.y - 18); c.stroke();
+        }
       } else if (map === 'desert' && i % 3 === 0) {
         const s = this.scale * 0.8;
         c.strokeStyle = '#7c8760'; c.lineWidth = s * 0.19; c.lineCap = 'round';
@@ -685,7 +697,7 @@ export class GameRenderer {
       } else if (map === 'moon' && i % 2 === 0) {
         c.fillStyle = '#899397'; c.beginPath(); c.ellipse(p.x, p.y - 5, this.scale * 0.25, this.scale * 0.1, 0, Math.PI, 0); c.fill();
       } else if (map === 'alpine') {
-        if (i % 3 === 0 && (!home || wx < this.cameraX + 5)) {
+        if (i % 3 === 0 && showTree) {
           this.pine(p.x, p.y - 7, this.scale * (1.5 + seed), '#476e72');
           this.pine(p.x, p.y - 7, this.scale * (1.5 + seed), '#e1ece4', .25);
         } else {
@@ -941,7 +953,7 @@ export class GameRenderer {
     } else if (decal === 'flames') {
       c.fillStyle = '#f8cd61'; c.beginPath(); c.moveTo(-.65,.24); c.quadraticCurveTo(-.31,-.1,-.2,.09); c.lineTo(-.07,-.2); c.quadraticCurveTo(.08,.02,.25,-.14); c.lineTo(.15,.18); c.lineTo(.58,.03); c.lineTo(.44,.24); c.closePath(); c.fill();
     } else if (decal === 'number') {
-      c.fillStyle='#f3ead5'; rounded(c,-.42,-.21,.65,.4,.04); c.fill(); c.fillStyle='#294438'; c.font='bold .28px Arial'; c.textAlign='center'; c.textBaseline='middle'; c.fillText('88',-.095,0);
+      c.fillStyle='#f3ead5'; rounded(c,-.42,-.21,.65,.4,.04); c.fill(); c.fillStyle='#294438'; c.font='bold .28px Arial'; c.textAlign='center'; c.textBaseline='middle'; c.fillText(RACE_NUMBER,-.095,0);
     }
     c.restore();
   }
@@ -952,7 +964,7 @@ export class GameRenderer {
     c.save(); c.translate(p.x, p.y + Math.sin(time * 2.8 + phase) * 2); c.scale(sx, 1);
     c.fillStyle = '#c78e29'; c.beginPath(); c.arc(0, 2, r, 0, TAU); c.fill();
     c.fillStyle = '#f2c85b'; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill();
-    c.strokeStyle = '#ffe5a0'; c.lineWidth = 1.2; c.beginPath(); c.arc(0, 0, r - 2.5, 0, TAU); c.stroke();
+    c.strokeStyle = '#ffe5a0'; c.lineWidth = 1.2; c.beginPath(); c.arc(0, 0, Math.max(0, r - 2.5), 0, TAU); c.stroke();
     c.fillStyle = '#ac7b2c'; c.font = `bold ${Math.round(r * 1.05)}px Arial`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(value === 25 ? '★' : '$', 0, 1);
     c.restore();
   }
@@ -1048,7 +1060,7 @@ export function vehicleSVG(type = 'jeep', style = {}) {
   const rim = style.rims || 'classic';
   const radius = art.radius;
   const wheels = [67,174].map(x => `<g><circle cx="${x}" cy="84" r="${radius}" fill="#293f34" stroke="#4b604d" stroke-width="4"/><circle cx="${x}" cy="84" r="${radius*.53}" fill="${rim === 'beadlock' ? '#baa46c' : '#c7ccb6'}"/><circle cx="${x}" cy="84" r="${radius*.36}" fill="#586e5c"/>${Array.from({length:rim === 'sport' ? 8 : 5},(_,i)=>{const a=i/(rim === 'sport' ? 8 : 5)*Math.PI*2;return `<path d="M${x+Math.cos(a)*2} ${84+Math.sin(a)*2}L${x+Math.cos(a)*radius*.33} ${84+Math.sin(a)*radius*.33}" stroke="#d1d5bc" stroke-width="2"/>`;}).join('')}<circle cx="${x}" cy="84" r="3" fill="${color}"/></g>`).join('');
-  const decal = style.decal === 'stripes' ? '<path d="M94 74H143M94 79H143" stroke="#fff0c8" stroke-width="2"/>' : style.decal === 'flames' ? '<path d="M93 80L106 66L109 75L122 64L121 78L144 70L137 80Z" fill="#f4d06d"/>' : style.decal === 'number' ? '<rect x="104" y="65" width="25" height="18" rx="2" fill="#f5ecd1"/><text x="116.5" y="78" fill="#344e41" text-anchor="middle" font-family="Arial" font-size="12" font-weight="bold">88</text>' : '';
+  const decal = style.decal === 'stripes' ? '<path d="M94 74H143M94 79H143" stroke="#fff0c8" stroke-width="2"/>' : style.decal === 'flames' ? '<path d="M93 80L106 66L109 75L122 64L121 78L144 70L137 80Z" fill="#f4d06d"/>' : style.decal === 'number' ? `<rect x="104" y="65" width="25" height="18" rx="2" fill="#f5ecd1"/><text x="116.5" y="78" fill="#344e41" text-anchor="middle" font-family="Arial" font-size="12" font-weight="bold">${RACE_NUMBER}</text>` : '';
   const a=driverAppearance(style.driver);
   const driver=style.driver ? `<g transform="translate(${type==='atv'?102:112} ${type==='supercar'?48:type==='atv'?32:38}) scale(${type==='supercar'?.7:1})"><path d="M-5 18L-7 7H6L10 18" fill="${a.color}"/><circle cy="0" r="7" fill="${a.skin}"/><path d="M-8 0Q-9-12 0-12Q10-11 9 0H-1L-6 3Z" fill="${a.helmet}" stroke="#344e41" stroke-width="1.3"/><path d="M-1-11L2-1" stroke="${a.accent}" stroke-width="3"/><path d="M4 10L13 12L18 7" stroke="${a.color}" stroke-width="4" stroke-linecap="round"/></g>` : '';
   return `<svg viewBox="0 0 240 116" fill="none" aria-hidden="true"><ellipse cx="120" cy="107" rx="98" ry="6" fill="#233d3310"/><path d="${art.body}" fill="${color}" stroke="#344e41" stroke-width="2" stroke-linejoin="round"/>${art.glass ? `<path d="${art.glass}" fill="#bfdcd2" stroke="#344e41" stroke-width="2"/>` : ''}${driver}${art.extra}<path d="M32 83H211" stroke="#2f483d" stroke-width="5" stroke-linecap="round"/>${decal}<rect x="196" y="66" width="12" height="7" rx="2" fill="#f8e4a8"/>${wheels}</svg>`;

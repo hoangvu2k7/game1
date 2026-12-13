@@ -1,6 +1,9 @@
+import { partSlots } from './catalog.js';
+
 const TAU = Math.PI * 2;
 const wheelSprites = new Map();
 const MAX_SPRITES = 24;
+const tireLabels = new Map(partSlots.find(slot => slot.id === 'tires').items.map(item => [item.id, item.name.toUpperCase()]));
 
 function disc(c, x, y, radius, fill, stroke, width = .015) {
   c.beginPath(); c.arc(x, y, radius, 0, TAU);
@@ -58,7 +61,7 @@ function paintWheel(c, rim, paint, quality, tires) {
   disc(c,0,0,.655,null,'#6a766d',.023);
   disc(c,0,0,.616,null,'#11262f',.037);
   if (detailed) {
-    arcLabel(c, tires === 'road' ? 'STREET SPORT' : tires === 'paddle' ? 'SAND PADDLE' : tires === 'studded' ? 'ICE STUDDED' : tires === 'rock' ? 'ROCK GRIP' : 'ALL TERRAIN',.739,0);
+    arcLabel(c, tireLabels.get(tires) || tireLabels.get('allterrain'), .739, 0);
     arcLabel(c,'HILL RUSH',.738,Math.PI);
     for (let i = 0; i < 12; i++) {
       const a = i / 12 * TAU + .15;

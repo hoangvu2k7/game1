@@ -149,6 +149,21 @@ test('invalid or corrupted save data is recovered into finite, usable progress',
   assert.equal(save.sound, false);
 });
 
+test('a malformed counter does not discard the selected car, map or valid progress', () => {
+  const invalid = { toString: null };
+  const save = normalizeSave({
+    map: 'coast', vehicle: 'buggy', unlocked: ['buggy'], coins: invalid, runs: 12,
+    upgrades: { buggy: { engine: 3, suspension: invalid } }, bests: { 'coast:hard': 137 },
+  });
+  assert.equal(save.map, 'coast');
+  assert.equal(save.vehicle, 'buggy');
+  assert.equal(save.coins, 0);
+  assert.equal(save.runs, 12);
+  assert.equal(save.upgrades.buggy.suspension, 0);
+  assert.equal(save.upgrades.buggy.engine, 3);
+  assert.equal(save.bests['coast:hard'], 137);
+});
+
 test('records stay separate for each course and difficulty across repeated migrations', () => {
   const raw = {
     version: 2, difficulty: 'extreme', map: 'volcano',

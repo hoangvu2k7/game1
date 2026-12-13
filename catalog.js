@@ -120,11 +120,12 @@ export const rims = [
   { id: 'beadlock', name: 'Beadlock địa hình', price: 450 },
   { id: 'steel', name: 'Steel hầm hố', price: 250 },
 ];
+export const RACE_NUMBER = '07';
 export const decals = [
   { id: 'none', name: 'Sơn nguyên bản', price: 0 },
   { id: 'stripes', name: 'Sọc Rally', price: 250 },
   { id: 'flames', name: 'Ngọn lửa', price: 350 },
-  { id: 'number', name: 'Số thi đấu 07', price: 200 },
+  { id: 'number', name: `Số thi đấu ${RACE_NUMBER}`, price: 200 },
 ];
 export const defaultUpgrades = () => Object.fromEntries(upgrades.map(up => [up.id, 0]));
 export const defaultParts = () => Object.fromEntries(partSlots.map(slot => [slot.id, slot.items[0].id]));
@@ -148,16 +149,20 @@ export const bestKey = (map, difficulty = 'hard', mode = 'endless') => `${map}:$
 /** Preserve version-one progress while validating every equipped and owned item. */
 export function normalizeSave(raw) {
   raw = raw && typeof raw === 'object' ? raw : {};
-  const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+  // Keep valid progress even if a numeric field in the saved JSON is malformed.
+  const count = (value, max = 9999999) => {
+    if (typeof value !== 'number' && typeof value !== 'string') return 0;
+    return Math.max(0, Math.min(max, Math.floor(Number(value) || 0)));
+  };
   const save = {
-    version: 3, coins: raw.coins === undefined ? 1000 : clamp(Math.floor(Number(raw.coins) || 0), 0, 99999999),
+    version: 3, coins: raw.coins === undefined ? 1000 : count(raw.coins, 99999999),
     vehicle: 'jeep', map: maps.some(m => m.id === raw.map) ? raw.map : 'meadow',
     character: 'rookie', gameMode: gameModes.some(mode => mode.id === raw.gameMode) ? raw.gameMode : 'endless',
     unlockedCharacters: characters.filter(character => character.price === 0 || (Array.isArray(raw.unlockedCharacters) && raw.unlockedCharacters.includes(character.id))).map(character => character.id),
     difficulty: raw.difficulty === 'extreme' ? 'extreme' : 'hard',
     unlocked: vehicles.filter(v => v.price === 0 || (Array.isArray(raw.unlocked) && raw.unlocked.includes(v.id))).map(v => v.id),
     upgrades: {}, parts: {}, ownedParts: {}, styles: {}, ownedStyles: {}, bests: {}, sound: raw.sound === true,
-    runs: clamp(Math.floor(Number(raw.runs) || 0), 0, 9999999),
+    runs: count(raw.runs),
   };
   save.vehicle = save.unlocked.includes(raw.vehicle) ? raw.vehicle : 'jeep';
   save.character = save.unlockedCharacters.includes(raw.character) ? raw.character : 'rookie';
@@ -170,7 +175,7 @@ export function normalizeSave(raw) {
       if (equipped && owned.has(partKey(slot.id, equipped.id))) save.parts[v.id][slot.id] = equipped.id;
     }
     save.ownedParts[v.id] = [...owned];
-    for (const up of upgrades) save.upgrades[v.id][up.id] = clamp(Math.floor(Number(raw.upgrades?.[v.id]?.[up.id]) || 0), 0, MAX_UPGRADE_LEVEL);
+    for (const up of upgrades) save.upgrades[v.id][up.id] = count(raw.upgrades?.[v.id]?.[up.id], MAX_UPGRADE_LEVEL);
     const ownedStyle = new Set(['rims:classic', 'decal:none', ...paints.filter(p => !p.price || p.color === save.styles[v.id].paint).map(p => `paint:${p.id}`)]);
     const rawOwnedStyle = Array.isArray(raw.ownedStyles?.[v.id]) ? raw.ownedStyles[v.id] : [];
     for (const [kind, list] of [['paint', paints], ['rims', rims], ['decal', decals]]) {
@@ -183,8 +188,8 @@ export function normalizeSave(raw) {
   for (const map of maps) for (const difficulty of ['hard', 'extreme']) for (const mode of gameModes) {
     const key = bestKey(map.id, difficulty, mode.id);
     // The new routes are harder; retain old records separately for the migration notice.
-    save.bests[key] = clamp(Math.floor(Number(raw.bests?.[key]) || 0), 0, 9999999);
+    save.bests[key] = count(raw.bests?.[key]);
   }
-  save.legacyBests = Object.fromEntries(maps.map(m => [m.id, clamp(Math.floor(Number(raw.legacyBests?.[m.id] ?? raw.bests?.[m.id]) || 0), 0, 9999999)]));
+  save.legacyBests = Object.fromEntries(maps.map(m => [m.id, count(raw.legacyBests?.[m.id] ?? raw.bests?.[m.id])]));
   return save;
 }

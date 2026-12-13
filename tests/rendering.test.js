@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GameRenderer, traceRoadBand } from '../renderer.js';
+import { maps } from '../catalog.js';
+import { GamePhysics } from '../physics.js';
+import { GameRenderer, traceRoadBand, vehicleSVG } from '../renderer.js';
+import { drawWheelArt } from '../wheel-art.js';
 
 test('terrain bands stay below the collision profile on steep and uneven slopes', () => {
   const road = [
@@ -215,13 +218,23 @@ test('arena opponents use their selected bodies and parts without changing the c
   assert.equal(renderer.parts, parts, 'the next frame must retain the camera car tires');
 });
 
-test('Jeep body sprites reuse static panels through zoom and animate the driver every frame', () => {
+function canvasRenderer(t, height = 360) {
   const originalWindow = globalThis.window, originalObserver = globalThis.ResizeObserver, originalDocument = globalThis.document;
-  const canvases = [], images = [], driverPaths = [];
+  t.after(() => {
+    if (originalWindow === undefined) delete globalThis.window; else globalThis.window = originalWindow;
+    if (originalObserver === undefined) delete globalThis.ResizeObserver; else globalThis.ResizeObserver = originalObserver;
+    if (originalDocument === undefined) delete globalThis.document; else globalThis.document = originalDocument;
+  });
+  const canvases = [], images = [], driverPaths = [], labels = [];
   const brush = () => new Proxy({}, {
     get(target, name) {
       if (name in target) return target[name];
       if (name === 'createLinearGradient' || name === 'createRadialGradient') return () => ({ addColorStop() {} });
+      if (name === 'fillText') return text => labels.push(text);
+      if (name === 'arc') return (x, y, r) => assert.ok(r >= 0, `invalid arc radius ${r}`);
+      if (name === 'moveTo' || name === 'ellipse') return (x, y) => {
+        assert.ok(Number.isFinite(x) && Number.isFinite(y), `${name} has invalid coordinates (${x}, ${y})`);
+      };
       return () => {};
     },
   });
@@ -237,27 +250,62 @@ test('Jeep body sprites reuse static panels through zoom and animate the driver 
       return canvas;
     },
   };
-  try {
-    const canvas = { width: 0, height: 0, getContext: () => context, getBoundingClientRect: () => ({ width: 640, height: 360 }) };
-    const renderer = new GameRenderer(canvas);
-    renderer.setQuality('high'); renderer.scale = 44;
-    renderer.drawJeep(context, 0, '#ec7249', 1);
-    const firstPaths = driverPaths.splice(0);
-    renderer.zoom = 0.87; renderer.scale = 44 * renderer.zoom;
-    renderer.drawJeep(context, 1, '#ec7249', 1);
-    assert.equal(canvases.length, 2, 'camera zoom must reuse the same rear/front panels');
-    assert.equal(images.length, 4);
-    assert.equal(images[0][0], images[2][0]);
-    assert.notDeepEqual(driverPaths, firstPaths, 'cached panels must not freeze the scarf/head animation');
-    assert.ok(canvases[0].width >= 4.7 * 44 * 2, 'body detail must retain at least the screen pixel density');
-    for (let i = 0; i < 20; i++) renderer.jeepBodySprites(`#${(0x123456 + i).toString(16)}`);
-    assert.ok(renderer.bodySprites.size <= 8, 'paint changes must not retain unlimited body images');
-    assert.ok(renderer.getPerformanceStats().bodySpriteBytes <= 6 * 1024 * 1024);
-    renderer.setQuality('low');
-    assert.equal(renderer.bodySpriteBytes, 0, 'lower quality must release previously retained high resolution panels');
-  } finally {
-    if (originalWindow === undefined) delete globalThis.window; else globalThis.window = originalWindow;
-    if (originalObserver === undefined) delete globalThis.ResizeObserver; else globalThis.ResizeObserver = originalObserver;
-    if (originalDocument === undefined) delete globalThis.document; else globalThis.document = originalDocument;
+  const canvas = { width: 0, height: 0, getContext: () => context, getBoundingClientRect: () => ({ width: 640, height }) };
+  const renderer = new GameRenderer(canvas);
+  renderer.setQuality('high');
+  return { renderer, context, canvases, images, driverPaths, labels };
+}
+
+for (const { id: map } of maps) {
+  for (const mode of ['home', 'playing']) {
+    test(`full scene draws scenery and an on-screen vehicle on ${map} (${mode})`, t => {
+      const { renderer } = canvasRenderer(t);
+      const scenery = t.mock.method(renderer, 'drawScenery');
+      const vehicle = t.mock.method(renderer, 'drawVehicle');
+      const { state } = new GamePhysics({ map });
+      renderer.render({ map, mode, state, vehicle: 'jeep' });
+      assert.equal(scenery.mock.callCount(), 1, `${mode} must render scenery`);
+      assert.equal(vehicle.mock.callCount(), 1, `${mode} must draw the player vehicle`);
+      const [car] = vehicle.mock.calls[0].arguments;
+      const { x, y } = renderer.project(car.x, car.y);
+      assert.ok(x > 0 && x < renderer.width && y > 0 && y < renderer.height, `${mode} car must be on screen`);
+    });
   }
+}
+
+test('a short viewport during resize can render coins before the vehicle', t => {
+  const { renderer } = canvasRenderer(t, 60);
+  const vehicle = t.mock.method(renderer, 'drawVehicle');
+  renderer.render({ mode: 'home', map: 'coast' });
+  assert.equal(vehicle.mock.callCount(), 1);
+});
+
+test('race artwork matches the number decal and Mud Claw tire sold in the garage', t => {
+  const { renderer, context, labels } = canvasRenderer(t);
+  renderer.style = { decal: 'number' };
+  renderer.drawDecal(context, 'jeep');
+  assert.deepEqual(labels, ['07']);
+  assert.match(vehicleSVG('jeep', renderer.style), />07<\/text>/);
+  labels.length = 0;
+  drawWheelArt(context, 20, { tires: 'mud', paint: '#123456' });
+  assert.match(labels.join(''), /^MUD CLAW/);
+});
+
+test('Jeep body sprites reuse static panels through zoom and animate the driver every frame', t => {
+  const { renderer, context, canvases, images, driverPaths } = canvasRenderer(t);
+  renderer.scale = 44;
+  renderer.drawJeep(context, 0, '#ec7249', 1);
+  const firstPaths = driverPaths.splice(0);
+  renderer.zoom = 0.87; renderer.scale = 44 * renderer.zoom;
+  renderer.drawJeep(context, 1, '#ec7249', 1);
+  assert.equal(canvases.length, 2, 'camera zoom must reuse the same rear/front panels');
+  assert.equal(images.length, 4);
+  assert.equal(images[0][0], images[2][0]);
+  assert.notDeepEqual(driverPaths, firstPaths, 'cached panels must not freeze the scarf/head animation');
+  assert.ok(canvases[0].width >= 4.7 * 44 * 2, 'body detail must retain at least the screen pixel density');
+  for (let i = 0; i < 20; i++) renderer.jeepBodySprites(`#${(0x123456 + i).toString(16)}`);
+  assert.ok(renderer.bodySprites.size <= 8, 'paint changes must not retain unlimited body images');
+  assert.ok(renderer.getPerformanceStats().bodySpriteBytes <= 6 * 1024 * 1024);
+  renderer.setQuality('low');
+  assert.equal(renderer.bodySpriteBytes, 0, 'lower quality must release previously retained high resolution panels');
 });
