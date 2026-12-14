@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { interpolateState, selectArenaSpectator } from '../arena-client.js';
 import { arenaVehicles, arenaLoadout, garageLoadout, garageAppearance, normalizeSave } from '../catalog.js';
-import { GamePhysics } from '../physics.js';
+import { GamePhysics, nitroKit } from '../physics.js';
+import { engineFrequency, trackGear } from '../audio.js';
 
 // Run the actual loop against a deterministic display clock. The page setup
 // stays in main.js; these tests need no browser, timers or graphics driver.
@@ -196,6 +197,55 @@ test('an invalidation during drawing is retained for the next idle redraw', () =
   loop.tick(1032);
   assert.equal(loop.draws.length, 2);
   assert.equal(loop.callbacks.size, 0);
+});
+
+test('the arena dashboard follows the visible car, including its gearbox, throttle and Nitro', () => {
+  const elements = {};
+  const $ = id => elements[id] ??= {
+    getAttribute(key) { return this[key]; },
+    setAttribute(key, value) { this[key] = value; },
+    parentElement: { classList: { toggle(key, active) { this[key] = active; } } },
+  };
+  const c = vm.createContext({
+    $, nitroKit, engineFrequency, trackGear, isArena: () => true, arenaSpectatingId: null, arenaViewPlayer: null,
+    clamp: (value, min, max) => Math.max(min, Math.min(max, value)),
+    physics: { maxSpeed: 20 }, run: { parts: { boost: 'none' }, nitro: 0 },
+    arena: { room: { loadouts: { fast: { parts: { boost: 'pulse', gearbox: 'long' } }, stock: { parts: { boost: 'none' } } } } },
+  });
+  vm.runInContext(['setHUDText', 'setGauge', 'updateSpeedometer'].map(mainFunction).join('\n'), c);
+  const draw = (vx, throttle = 0) => c.updateSpeedometer({ vx, speed: Math.abs(vx), throttle, onGround: true, maxSpeed: 50 });
+  draw(0);
+  assert.equal($('gearValue').textContent, 'N');
+  assert.equal($('speedValue').textContent, '0');
+  draw(-5);
+  assert.equal($('gearValue').textContent, 'R');
+  assert.equal($('speedValue').textContent, '18');
+  draw(40, 1);
+  assert.equal($('gearValue').textContent, '5');
+  assert.equal($('dialLabel').textContent, 'KM/H');
+  const revs = $('rpmNeedle').transform;
+  c.arenaSpectatingId = 'fast'; c.arenaViewPlayer = { id: 'fast', nitro: 10 };
+  draw(40);
+  assert.equal($('gearValue').textContent, '6');
+  assert.equal($('dialLabel').textContent, 'NITRO');
+  assert.equal($('speedNeedle').transform, 'rotate(-96 64 64)');
+  assert.equal($('speedNeedle').parentElement.classList.depleted, true);
+  assert.notEqual($('rpmNeedle').transform, revs);
+  assert.equal($('speedometer')['aria-label'], '144 km/h · 3150 vòng/phút · Nitro 10%');
+  c.arenaSpectatingId = 'stock'; c.arenaViewPlayer = { id: 'stock', nitro: 0 };
+  draw(25);
+  assert.equal($('speedNeedle').transform, 'rotate(-12 64 64)', 'use the watched car’s 200 km/h scale');
+  assert.equal($('speedNeedle').parentElement.classList.depleted, false);
+  assert.equal($('dialLabel').textContent, 'KM/H');
+  assert.equal($('speedometer')['aria-label'], '90 km/h · 2550 vòng/phút');
+  for (const [gearCount, kmh] of [[7, 355], [8, 350]]) {
+    const speed = kmh / 3.6;
+    c.updateSpeedometer({ vx: speed, speed, throttle: 1, onGround: true, maxSpeed: speed, gearCount });
+    assert.equal($('gearValue').textContent, String(gearCount));
+    assert.equal($('speedValue').textContent, String(kmh));
+    assert.equal($('rpmNeedle').transform, 'rotate(108 64 64)');
+    assert.equal($('speedometer')['aria-label'], kmh + ' km/h · 8550 vòng/phút');
+  }
 });
 
 test('preparing an arena race uses the local selected maxed car without altering solo progress', () => {

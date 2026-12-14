@@ -8,7 +8,7 @@ const FINISH_COAST_SECONDS = 2;
 const DEFAULTS = Object.freeze({
   maxRooms: 16, maxConnections: 100, maxPlayers: 4, countdownMs: 5000,
   reconnectMs: 15000, emptyRoomMs: 15000, idleRoomMs: 30 * 60 * 1000,
-  inputTimeoutMs: 350, distance: 300, duration: 90,
+  inputTimeoutMs: 350, distance: 300,
 });
 const validDistance = value => Number.isInteger(value) && value >= 50 && value <= 10000;
 
@@ -62,7 +62,7 @@ async function attachArena(server, options = {}) {
       // reconnection, keeping it out of the 15 Hz position snapshots.
       loadouts: room.vehicleMode === 'garage'
         ? Object.fromEntries([...room.players].map(([id, player]) => [id, player.loadout])) : undefined,
-      duration: settings.duration, startAt: room.startAt, serverTime: Date.now(),
+      elapsed: room.elapsed, startAt: room.startAt, serverTime: Date.now(),
       players: [...room.players.values()].map(describePlayer), standings: standings(room),
     };
   }
@@ -70,8 +70,7 @@ async function attachArena(server, options = {}) {
   function snapshot(room, socket) {
     const message = {
       type: 'snapshot', code: room.code, status: room.status,
-      serverTime: Date.now(), startAt: room.startAt, distance: room.distance, duration: settings.duration,
-      remaining: Math.max(0, settings.duration - room.elapsed),
+      serverTime: Date.now(), startAt: room.startAt, distance: room.distance, elapsed: room.elapsed,
       players: [...room.players.values()].map(player => ({
         ...describePlayer(player), fuel: 100, nitro: player.nitro, recoveries: player.recoveries,
         state: player.physics?.state || null,
@@ -128,10 +127,9 @@ async function attachArena(server, options = {}) {
   function finishRace(room) {
     if (room.status !== 'racing') return;
     room.status = 'finished';
-    for (const player of room.players.values()) {
-      if (player.status === 'racing') player.status = 'timeout';
-      player.input = NEUTRAL;
-    }
+    // A long race must not use up the results screen's idle window.
+    room.lastActivity = Date.now();
+    for (const player of room.players.values()) player.input = NEUTRAL;
     snapshot(room); sendRoom(room);
   }
   function maybeFinish(room) {
@@ -371,28 +369,29 @@ async function attachArena(server, options = {}) {
         sendRoom(room);
       }
       if (room.status !== 'racing') continue;
+      const previousElapsed = room.elapsed;
       room.elapsed += delta;
-      const racingDelta = Math.min(delta, Math.max(0, settings.duration - (room.elapsed - delta)));
       for (const player of room.players.values()) {
         if (player.status === 'finished') {
           // Preserve the crossing time while momentum carries the car through the flag.
           // This short, server-controlled rollout cannot accept gas, brake or Nitro.
-          const coastRemaining = player.finishTime + FINISH_COAST_SECONDS - (room.elapsed - delta);
+          const coastRemaining = player.finishTime + FINISH_COAST_SECONDS - previousElapsed;
           if (coastRemaining > 0) player.physics.update(Math.min(delta, coastRemaining), NEUTRAL);
           continue;
         }
         if (player.status !== 'racing') continue;
-        if (!racingDelta) { player.status = 'timeout'; player.input = NEUTRAL; continue; }
         const input = player.socket && wallNow - player.inputAt <= settings.inputTimeoutMs ? player.input : NEUTRAL;
-        const boosting = player.effects.hasNitro && advanceNitro(player, input.gas && input.boost, racingDelta);
-        const state = player.physics.update(racingDelta, { gas: input.gas, brake: input.brake, boost: Number(boosting) });
-        if (state.distance >= room.distance) { player.status = 'finished'; player.finishTime = Math.min(room.elapsed, settings.duration); player.input = NEUTRAL; }
-        else if (state.crashed && !recoverRollover(player.physics, player)) { player.status = 'crashed'; player.input = NEUTRAL; }
-      }
-      if (room.elapsed >= settings.duration) {
-        for (const player of room.players.values()) {
-          if (player.status === 'racing') { player.status = 'timeout'; player.input = NEUTRAL; }
+        const boosting = player.effects.hasNitro && advanceNitro(player, input.gas && input.boost, delta);
+        const before = player.physics.state.distance;
+        const state = player.physics.update(delta, { gas: input.gas, brake: input.brake, boost: Number(boosting) });
+        if (state.distance >= room.distance) {
+          // Fast cars can cross in the same server tick. Rank them by the
+          // fraction of the tick needed to cover the last few metres.
+          const fraction = before < room.distance ? (room.distance - before) / (state.distance - before) : 0;
+          player.finishTime = previousElapsed + delta * fraction;
+          player.status = 'finished'; player.input = NEUTRAL;
         }
+        else if (state.crashed && !recoverRollover(player.physics, player)) { player.status = 'crashed'; player.input = NEUTRAL; }
       }
       maybeFinish(room);
       if (sendSnapshot && room.status === 'racing') snapshot(room);

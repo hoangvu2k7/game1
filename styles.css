@@ -157,6 +157,7 @@
 .records-panel .record-grid{grid-template-rows:none;grid-auto-rows:minmax(105px,1fr);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#7caec4 #172c39}
 .game-stage[data-map="forest"]{background:#223e36}.game-stage[data-map="canyon"]{background:#72513d}.game-stage[data-map="coast"]{background:#75b9c3}
 .game-stage[data-map="street"]{background:#514678}
+.game-stage[data-map="straight"]{background:#68c4ee}
 @media(orientation:landscape) and (max-height:600px){
 
   .state-panel>.result-challenge{font-size:8px;padding:5px 7px;margin-bottom:7px}

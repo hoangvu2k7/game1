@@ -58,7 +58,7 @@
 .carousel .main-showcase { position:relative; min-height:0; min-width:0; width:100%; height:100%; background:#1d3247; padding:0; border:var(--outline) solid #101726; box-shadow:0 0 0 .47vmin #fafcf7,0 0 1.8vmin .6vmin #c3effc99; overflow:hidden; border-radius:calc(.5 * var(--s)) }
 .route-scene,.feature-art,.stage-car,.stage-car .lobby-vehicle-art,.car-spot,.car-spot .lobby-vehicle-art,.featured-car .lobby-vehicle-art,.small-car-art .lobby-vehicle-art { width:100%; height:100%; display:block; pointer-events:none; object-fit:contain }
 .stage-car { position:absolute; width:54%; height:auto; left:27%; bottom:24.9%; transform:rotate(-9.6deg); transform-origin:50% 96% }
-.street-scene + .stage-car { transform:none; bottom:24.5% }
+.level-scene + .stage-car { transform:none; bottom:24.5% }
 .stage-car:before { content:''; position:absolute; bottom:.3%; height:8%; width:80%; left:10%; z-index:-1; background:radial-gradient(ellipse,#0c263dad,transparent 70%) }
 .featured-car { position:absolute; filter:drop-shadow(0 2px 1px #0c24448a) }
 .featured-car.rival { width:35%; top:7%; left:30%; transform:rotate(19deg) }
@@ -98,6 +98,11 @@
 .small-car-art { display:block; width:100%; height:100%; transform:translateY(-4%) }
 .car-price { font-size:calc(2.85 * var(--s)); font-family:var(--comic); text-transform:uppercase; top:87%; left:50%; transform:translateX(-50%); color:#fff4d4; white-space:nowrap }
 .small-car .car-price { font-size:.85em; top:96% }
+.small-car.long-name>strong { font-size:.81em }
+.main-showcase .stock-spec { position:absolute; top:2%; left:0; width:100%; display:grid; gap:.24em; font:800 calc(2.2 * var(--s))/1.15 Arial,sans-serif; letter-spacing:.02em; color:#e2fca6; text-shadow:0 1px 3px #101726; text-transform:none; z-index:1 }
+.stock-spec small { color:#d3e9f9; font-size:.82em; letter-spacing:.06em }
+.stock-spec + .car-spot { transform:translateY(-9%) scale(1.04) }
+.stock-spec + .car-spot[data-car="urus"] { transform:translateY(-6%) scale(.97) }
 #vehicleCatalogBtn { font-size:max(9px,calc(1.84 * var(--s))); padding:0 .9em; position:static }
 .choosing-car .lobby-tools { top:62.3% }
 .main-showcase .car-price { z-index:3; background:#102032ea; border-radius:calc(.5 * var(--s)); padding:.18em .44em }
@@ -134,7 +139,7 @@
 .shop-icon .sticker { left:0; transform:rotate(-4deg) }
 .stage-icon { transform:translateX(-50%); overflow:hidden; border-radius:100%; border:calc(.38 * var(--s)) solid #091421; width:calc(8.6 * var(--s)); height:calc(8.6 * var(--s)); top:calc(-4.5 * var(--s)) }
 .stage-icon .lobby-vehicle-art { position:absolute; left:-11%; bottom:12%; width:122%; transform:rotate(-9deg) }
-.stage-icon .street-scene + .lobby-vehicle-art { transform:none; bottom:10% }
+.stage-icon .level-scene + .lobby-vehicle-art { transform:none; bottom:10% }
 .lobby-footer { bottom:max(1.2%,env(safe-area-inset-bottom)); left:max(5%,env(safe-area-inset-left)); right:max(5%,env(safe-area-inset-right)); font-size:max(10px,calc(1.85 * var(--s))); justify-content:center; gap:calc(5 * var(--s)); color:#adc3d6 }
 .lobby-footer .icon { width:1.65em; height:1.65em }
 .lobby-footer>button { padding:.5em; font-size:inherit; gap:.4em }
@@ -148,7 +153,7 @@
 .full-screen button:focus-visible { outline:calc(.45 * var(--s)) solid #fdfbdc; outline-offset:0px }
 .game-btn:disabled { color:#c3ced6; --top:#515f69; --bottom:#3a4449; cursor:default }
 
-/* The workshop previews the entire draft. The rail and the 3 × 4 grid stay
+/* The workshop previews the entire draft. The rail and the fitting grid stay
    on screen even at 568 × 320 so there is no nested scrolling or paging. */
 .fit-layout { display:grid; grid-template-columns:9% 44% 47%; width:calc(131 * var(--s)); height:calc(88 * var(--s)); max-height:calc(96 * var(--vh) - env(safe-area-inset-bottom) - env(safe-area-inset-top)); position:relative }
 #fitRail { display:flex; flex-direction:column; gap:3.1%; align-items:stretch; padding:22% 7% 0 0 }
@@ -161,6 +166,8 @@
 .fit-board { height:100%; min-height:0; padding:0 6% 6%; background:linear-gradient(155deg,#495568e0,#364354ea); box-shadow:inset 0 1px #9eabb256,0 .6vmin 2vmin #0d172438; border:1px solid #111f2a80; border-radius:calc(.8 * var(--s)); display:grid; grid-template-rows:15% 85% }
 .fit-board h2 { margin:0; align-self:center; text-align:center; font-size:calc(7.3 * var(--s)); transform:scaleX(.79); white-space:nowrap }
 #fitGrid { display:grid; min-height:0; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:repeat(4,minmax(0,1fr)); gap:calc(1.5 * var(--s)) }
+#fitGrid.paint-grid { grid-template-columns:repeat(4,minmax(0,1fr)); grid-template-rows:repeat(5,minmax(0,1fr)); gap:var(--s) }
+#fitGrid.paint-grid .fit-slot { font-size:calc(2.1 * var(--s)) }
 .fit-slot { position:relative; background:linear-gradient(144deg,#98aec711 50%,transparent 50%),linear-gradient(30deg,#223342 52%,#2c4354 52%); box-shadow:inset 0 .34vmin 1vmin #0913228c,0 1px 1px #c6e5ef3d; border-radius:.34vmin; border:calc(.32 * var(--s)) solid #182632; padding:0; font-size:calc(2.8 * var(--s)); min-width:0; min-height:0; overflow:hidden }
 .fit-slot.empty { background:linear-gradient(45deg,#1b293877 52%,#24384a44 52%),#263747; opacity:.65 }
 .fit-slot[aria-pressed=true] { background:linear-gradient(158deg,#87c82e 55%,#70b024 56%); border-color:#4f7d1e; box-shadow:inset 0 0 .4em #e0ff7466,0 .4vmin #0c1622 }

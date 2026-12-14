@@ -1,14 +1,23 @@
 import { START_X, STREET_STRAIGHT, terrainHeight } from './physics.js';
 import { maps, vehicles, arenaVehicles, garageAppearance, partSlots, MAX_UPGRADE_LEVEL } from './catalog.js';
 import { lobbyVehicleArt } from './lobby-art.js';
+import { trackCars } from './track-cars.js';
 
 const mapNames = Object.fromEntries(maps.map(map => [map.id, map.name]));
 const vehicleNames = Object.fromEntries(vehicles.map(vehicle => [vehicle.id, vehicle.name]));
 const partName = (slot, id) => partSlots.find(item => item.id === slot).items.find(item => item.id === id)?.name;
 const playerColors = ['#ec7249', '#65b9d2', '#b6d65c', '#c58dc9'];
-const statusNames = { waiting: 'Chờ xuất phát', racing: 'Đang đua', finished: 'Về đích', crashed: 'Lật xe', fuel: 'Hết xăng', timeout: 'Hết giờ', disconnected: 'Mất kết nối', left: 'Đã rời phòng', dnf: 'Dừng cuộc đua' };
+const statusNames = { waiting: 'Chờ xuất phát', racing: 'Đang đua', finished: 'Về đích', crashed: 'Lật xe', fuel: 'Hết xăng', disconnected: 'Mất kết nối', left: 'Đã rời phòng', dnf: 'Dừng cuộc đua' };
 const distanceText = value => `${Math.max(0, Math.floor(Number(value) || 0))} m`;
 const validDistance = value => Number.isInteger(value) && value >= 50 && value <= 10000;
+export function formatRaceTime(elapsed) {
+  const seconds = Math.floor(Math.max(0, elapsed || 0));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  const pad = value => String(value).padStart(2, '0');
+  return (hours ? hours + ':' : '') + pad(minutes) + ':' + pad(seconds % 60);
+}
+
 const node = (tag, className, text) => {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -28,6 +37,7 @@ export function createArenaUI({ getGarage, onCreate, onJoin, onConfigure, onVehi
     <section class="arena-panel" tabindex="-1">
       <header class="arena-heading">
         <div><span class="arena-eyebrow">CÙNG ĐƯỜNG ĐUA · CÙNG ĐIỂM XUẤT PHÁT</span><h2 id="arenaTitle">ĐẤU TRƯỜNG</h2></div>
+        <span class="arena-unlimited">Không giới hạn thời gian</span>
         <button id="arenaCloseBtn" class="arena-close" type="button" aria-label="Đóng đấu trường">×</button>
       </header>
       <p id="arenaConnection" class="arena-connection" role="status">Tạo phòng rồi gửi mã cho bạn bè để đua cùng nhau.</p>
@@ -72,7 +82,7 @@ export function createArenaUI({ getGarage, onCreate, onJoin, onConfigure, onVehi
         <ol id="arenaPlayerList" class="arena-player-list" aria-label="Danh sách tay đua"></ol>
         <div class="arena-room-actions"><button id="arenaLeaveBtn" class="arena-button arena-leave" type="button">RỜI PHÒNG</button><button id="arenaReadyBtn" class="arena-button" type="button">SẴN SÀNG</button><button id="arenaStartBtn" class="arena-button arena-primary" type="button">BẮT ĐẦU ĐUA</button><button id="arenaRematchBtn" class="arena-button arena-primary hidden" type="button">ĐUA LẠI</button></div>
       </div>
-      <p class="arena-footnote">2–4 tay đua · 50–10.000 m · Đếm ngược 5 giây · Tối đa 90 giây · Xăng không giới hạn</p>
+      <p class="arena-footnote">2–4 tay đua · 50–10.000 m · Đếm ngược 5 giây · Xăng không giới hạn</p>
     </section>`;
   document.body.append(overlay);
   const get = id => overlay.querySelector(`#${id}`);
@@ -81,7 +91,7 @@ export function createArenaUI({ getGarage, onCreate, onJoin, onConfigure, onVehi
   hud.innerHTML = `
     <button id="arenaMapToggle" class="arena-map-toggle" type="button" aria-expanded="false" aria-controls="arenaRaceMap">BẢN ĐỒ <span aria-hidden="true">▾</span></button>
     <section id="arenaRaceMap" class="arena-board hidden" aria-label="Bản đồ và thứ hạng trực tiếp">
-      <div class="arena-board-heading"><span>BẢN ĐỒ ĐƯỜNG ĐUA</span><strong id="arenaRaceClock"></strong></div>
+      <div class="arena-board-heading"><span>BẢN ĐỒ ĐƯỜNG ĐUA</span><strong id="arenaRaceClock" role="timer" aria-label="Thời gian đã đua"></strong></div>
       <div class="arena-map-profile" aria-hidden="true">
         <svg viewBox="0 0 200 34" preserveAspectRatio="none"><path id="arenaMapGround" class="arena-map-ground"></path><path id="arenaMapRoad" class="arena-map-road"></path><path class="arena-map-finish" d="M196 31V3m0 0h-10v9h10"></path></svg>
         <div class="arena-map-endpoints"><span>0 m</span><span id="arenaMapFinish"></span></div>
@@ -152,9 +162,10 @@ export function createArenaUI({ getGarage, onCreate, onJoin, onConfigure, onVehi
         art.dataset.preview = key;
       }
       const boost = build.parts.boost === 'none' ? 'Chưa lắp Nitro' : partName('boost', build.parts.boost);
+      const engine = build.parts.engine === 'stock' && trackCars[build.vehicle] ? trackCars[build.vehicle].motor : partName('engine', build.parts.engine);
       get('arenaGarageStats').replaceChildren(
         node('strong', '', `Động cơ ${build.upgrades.engine}/${MAX_UPGRADE_LEVEL} · Turbo ${build.upgrades.turbo}/${MAX_UPGRADE_LEVEL}`),
-        node('span', '', `${partName('engine', build.parts.engine)} · ${partName('tires', build.parts.tires)}`),
+        node('span', '', `${engine} · ${partName('tires', build.parts.tires)}`),
         node('span', '', boost));
     } else {
       for (const button of maxButtons) {
@@ -208,7 +219,8 @@ export function createArenaUI({ getGarage, onCreate, onJoin, onConfigure, onVehi
     if (priorFocus?.isConnected) priorFocus.focus({ preventScroll: true });
   };
   function useMapDistance() {
-    if (!customDistance) get('arenaDistance').value = get('arenaMap').value === 'street' ? STREET_STRAIGHT : 300;
+    const map = get('arenaMap').value;
+    if (!customDistance) get('arenaDistance').value = map === 'straight' ? 1000 : map === 'street' ? STREET_STRAIGHT : 300;
   }
   const open = (options = {}) => {
     if (!room && !opened) {
@@ -404,8 +416,7 @@ export function createArenaUI({ getGarage, onCreate, onJoin, onConfigure, onVehi
 
   function drawBoard(race, id, spectatingId) {
     const countdown = race.status === 'countdown';
-    const remaining = Number.isFinite(race.remaining) ? race.remaining : Math.max(0, (race.duration || 90) - ((race.serverTime - race.startAt) / 1000));
-    updateText(clock, countdown ? 'XUẤT PHÁT' : `${Math.ceil(remaining)}s`);
+    updateText(clock, countdown ? 'XUẤT PHÁT' : formatRaceTime(race.elapsed));
     updateText(targetLabel, `ĐÍCH ${race.distance || 300} m · ${race.code || ''}`);
     const players = race.players || [];
     const standings = race.standings?.length ? race.standings.map(player => ({ ...players.find(candidate => candidate.id === player.id), ...player })) : [...players].sort((a, b) => (b.distance || 0) - (a.distance || 0));

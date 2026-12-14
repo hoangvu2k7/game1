@@ -52,6 +52,8 @@
 }
 
 .arena-entry > .arena-intro { padding:0; min-width:0; align-items:stretch }
+.arena-unlimited { margin-left:auto; margin-right:12px; font-size:clamp(10px, 1.2vw, 13px); font-weight:750; color:#d7eb95 }
+#arenaRaceClock { font-variant-numeric:tabular-nums; white-space:nowrap }
 .arena-intro > .arena-eyebrow { display:block; line-height:1.4 }
 .arena-entry > .arena-intro > p { margin:10px 0 12px; max-width:none; line-height:1.45; font-size:12px; color:#c2d8e2 }
 .arena-mode-options { display:grid; grid-template-columns:1fr 1fr; background:#11293a; border:1px solid #678a9e; padding:3px; border-radius:6px; gap:4px }
@@ -136,6 +138,7 @@
   .arena-panel:has(.arena-room:not(.hidden) #arenaRoomVehicles:not(.hidden)) .arena-heading > div {
     position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden;
   }
+  .arena-panel:has(.arena-room:not(.hidden) #arenaRoomVehicles:not(.hidden)) .arena-unlimited { display:none }
   .arena-room:has(#arenaRoomVehicles:not(.hidden)) .arena-room-info { margin-top:0; padding-right:42px }
   .arena-room:has(#arenaRoomVehicles:not(.hidden)) .arena-player-list { margin-top:5px }
   .arena-room:has(#arenaRoomVehicles:not(.hidden)) .arena-room-hint:has(+ ol > li:nth-child(3)) { display:none }
@@ -180,6 +183,8 @@
 .arena-spectator-identity{flex:1;min-width:0;text-align:center;display:flex;flex-direction:column;gap:4px}
 .arena-spectator-identity>span{color:#97b8ca;font-size:8px;font-weight:750;letter-spacing:1.5px}
 .arena-spectator-identity>strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.arena-race .game-stage:has(.arena-spectator:not(.hidden)) .speedometer { left:28% }
+.arena-race .arena-spectator { left:auto; right:max(6vw,env(safe-area-inset-right)); transform:none; width:min(42vw,340px) }
 @media (orientation:landscape) and (max-height:600px){
   .arena-map-toggle{right:max(12px,env(safe-area-inset-right));top:57px;width:90px;min-height:34px;font-size:9px;padding:6px;gap:7px}.arena-board{width:205px;right:calc(max(12px,env(safe-area-inset-right)) + 98px)}.arena-board-heading{font-size:7px}.arena-map-profile{margin-top:6px}.arena-map-profile svg{height:26px}.arena-map-endpoints{font-size:6px;margin-top:2px}
   .arena-race-standings{gap:6px;margin:7px 0}.arena-race-identity{gap:4px}.arena-race-identity>b{font-size:8px;flex-basis:10px}.arena-race-identity>strong{font-size:8px}.arena-map-lane{padding-top:4px}.arena-map-track{height:3px}.arena-map-marker{width:7px;height:7px;font-size:8px;line-height:5px}.arena-map-track:after{height:7px}
@@ -187,4 +192,14 @@
 }
 @media (orientation:landscape) and (max-height:450px){
   .arena-board{width:190px;padding:5px 9px}.arena-race-standings{gap:3px;margin:4px 0}.arena-map-profile{margin-top:4px}.arena-map-profile svg{height:18px}.arena-race-identity>strong{font-size:7px}
+}
+@media (orientation:landscape) and (max-width:800px) {
+  .arena-map-toggle { top:var(--hud-top); right:calc(max(var(--hud-edge),env(safe-area-inset-right)) + 48px) }
+  .arena-board { top:calc(var(--hud-top) + 43px); right:max(var(--hud-edge),env(safe-area-inset-right)); width:min(190px,39vw) }
+  .arena-race .terrain-caption { max-width:calc(100vw - 174px) }
+}
+@media (orientation:landscape) and (max-height:315px) {
+  .arena-race-target { display:none }
+  .arena-race-row { display:grid; grid-template-columns:1fr 29%; align-items:center }
+  .arena-map-lane { padding-top:0 }
 }

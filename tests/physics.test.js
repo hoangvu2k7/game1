@@ -110,6 +110,60 @@ test('every stock vehicle can complete the street sprint at full throttle withou
   }
 });
 
+test('the six stock track cars reach their advertised acceleration and top speeds on the straight', () => {
+  const references = { tecnica:[3.2,325,7], sto:[3,310,7], revuelto:[2.5,350,8], urus:[3.4,312,8], aventador:[2.8,355,7], countach:[2.8,355,7] };
+  for (const [vehicle, [seconds, kmh, gears]] of Object.entries(references)) {
+    const { stock } = vehicles.find(car => car.id === vehicle);
+    assert.deepEqual([stock.zeroTo100, stock.topKmh, stock.gears], [seconds, kmh, gears]);
+    for (const difficulty of ['hard', 'extreme']) {
+      const car = new GamePhysics({ map: 'straight', difficulty, vehicle });
+      const s = car.state;
+      assert.equal(s.gearCount, gears);
+      while (s.vx * 3.6 < 100 && s.time < 6) car.update(1 / 120, { gas: 1 });
+      assert.ok(Math.abs(s.time - seconds) < .025, vehicle + ' 0–100 in ' + s.time);
+      simulate(car, 20, { gas: 1 }, 60);
+      assert.ok(Math.abs(s.vx * 3.6 - kmh) < .1, vehicle + ' top speed ' + s.vx * 3.6);
+      assert.equal(s.totalAirtime, 0);
+      assert.equal(s.groundedWheels, 2);
+      const beforeBrake = s.distance;
+      while (s.vx > .9 && s.time < 32) car.update(1 / 60, { brake: 1 });
+      assert.ok(s.vx <= .9 && s.distance - beforeBrake < 260, vehicle + ' must brake from top speed');
+      assert.equal(s.crashed, false);
+    }
+  }
+});
+
+test('track upgrades, gearing and Nitro affect real speed and reset when returning to an older car', () => {
+  for (const { id: vehicle, stock } of vehicles.filter(car => car.stock)) {
+    const car = new GamePhysics({ vehicle, map: 'straight' });
+    const normal = simulate(car, 2, { gas: 1 }).vx;
+    car.reset({ parts: { boost: 'nitro' } });
+    assert.ok(simulate(car, 2, { gas: 1, boost: 1 }).vx > normal * 1.25);
+    car.reset({ upgrades: { engine: 5, gearbox: 5 }, parts: { gearbox: 'long', tires: 'road' } });
+    assert.equal(car.state.gearCount, 6);
+    assert.ok(simulate(car, 25, { gas: 1 }).vx * 3.6 > stock.topKmh + 30, vehicle);
+    assert.equal(car.state.totalAirtime, 0);
+    car.reset({ vehicle: 'jeep', upgrades: { engine: 0, gearbox: 0 }, parts: defaultParts() });
+    const original = new GamePhysics({ map: 'straight' });
+    assert.deepEqual(simulate(car, 4, { gas: 1 }), simulate(original, 4, { gas: 1 }));
+  }
+});
+
+test('straight stays level beyond the longest arena race on both difficulties', () => {
+  for (const difficulty of ['hard', 'extreme']) {
+    for (let x = -12; x <= 10500; x += .5) {
+      assert.equal(terrainHeight(x, 'straight', difficulty), 0);
+      assert.equal(terrainSlope(x, 'straight', difficulty), 0);
+    }
+  }
+  const road = new GamePhysics({ map: 'straight', difficulty: 'extreme', parts: { tires: 'road' } });
+  const stock = new GamePhysics({ map: 'straight' });
+  assert.ok(road.grip > stock.grip && road.maxSpeed > stock.maxSpeed);
+  const state = simulate(road, 600, { gas: 1 }, 30);
+  assert.ok(state.distance > 10000 && !state.crashed);
+  assert.equal(state.totalAirtime, 0);
+});
+
 for (const { id: map } of maps) {
   test(`${map}: terrain, suspension and wheel states stay finite through driving and landings`, () => {
     for (let x = -10; x <= 1000; x += 2) {
@@ -129,7 +183,7 @@ for (const { id: map } of maps) {
       leftGround ||= !state.onGround;
     }
     assert.ok(moved, 'vehicle should travel across the selected map');
-    assert.ok(leftGround, 'the run should exercise suspension unloading or a jump');
+    assert.equal(leftGround, map !== 'straight', 'only the flat circuit stays grounded throughout the run');
   });
 }
 
@@ -361,7 +415,8 @@ test('extreme terrain is rougher while preserving the safe starting grid', () =>
       hardVariation += Math.abs(terrainSlope(x, map, 'hard'));
       extremeVariation += Math.abs(terrainSlope(x, map, 'extreme'));
     }
-    assert.ok(extremeVariation > hardVariation * 1.15, `${map} extreme needs steeper, rougher ground`);
+    if (map === 'straight') assert.equal(hardVariation + extremeVariation, 0);
+    else assert.ok(extremeVariation > hardVariation * 1.15, `${map} extreme needs steeper, rougher ground`);
   }
 });
 
@@ -644,7 +699,7 @@ test('a free flight skips the redundant contact pass, an impact still checks the
 test('new maps share exact collision and rendering surfaces with distinct contours', () => {
   const profiles = new Set();
   for (const { id: map } of maps) {
-    profiles.add([50, 80, 120, 180].map(x => terrainHeight(x, map).toFixed(5)).join(','));
+    profiles.add([50, 80, 120, 180, 530].map(x => terrainHeight(x, map).toFixed(5)).join(','));
     for (const difficulty of ['hard', 'extreme']) {
       for (const x of [12.2, 21, 37, 70, 180, 530]) {
         const epsilon = 0.0001;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { gameModes } from '../catalog.js';
-import { GamePhysics, STREET_STRAIGHT } from '../physics.js';
+import { GamePhysics, STREET_STRAIGHT, isPavedTrack } from '../physics.js';
 import { loadoutEffects, advanceNitro, challengeProgress, recoverRollover, populatePickups, nextFuelDistance } from '../gameplay.js';
 
 // Exercise the actual transaction and driving functions without page startup.
@@ -28,7 +28,7 @@ function raceHarness({ gameMode = 'endless', parts = {}, upgrades = {} } = {}) {
       stuntScore: 0, lastLandingId: 0, emptyTime: 0, saveTimer: 0, challengeReward: 0 },
     input: { gas: 0, brake: 0, boost: 0 }, save: { coins: 200, events: { gems: 0 } },
     physics: { state, update(dt) { state.time += dt; return state; } },
-    gameModes, advanceNitro, challengeProgress, recoverRollover, STREET_STRAIGHT,
+    gameModes, advanceNitro, challengeProgress, recoverRollover, STREET_STRAIGHT, isPavedTrack,
     clamp: (value, min, max) => Math.max(min, Math.min(max, value)),
     clearTimeout() {}, $: () => ({}), show() {}, clearInput() {}, recordBest() {},
     persist() {}, updateProfile() {}, updateMode() {}, updateWallet() {}, updateHUD() { events.push(['hud']); },

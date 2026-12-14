@@ -2,17 +2,34 @@
 
 Game đua xe địa hình 2D dành cho màn hình ngang, với gara độ xe riêng.
 
-Giao diện gara tối toàn màn hình: chọn giữa 3 chế độ (Tự do, Nước rút 500 m hoặc Biểu diễn), mở khóa tay đua, rồi vuốt/chạm nút mũi tên để xem xe hoặc địa hình. Chọn xe, phụ tùng và nâng cấp ở thanh bên dưới. Có nút phối màu, âm thanh, toàn màn hình, kỷ lục và cài đặt ngay phía trên. Cửa hàng có 22 xe, 11 nhân vật, 12 hạng nâng cấp và 8 nhóm phụ tùng; xe mua và phụ tùng được lưu riêng.
+Trong gara, chọn Tự do, Nước rút 500 m hoặc Biểu diễn. Vuốt hoặc chạm nút mũi tên để xem xe và địa hình. Thanh bên dưới có các mục chọn xe, phụ tùng và nâng cấp. Cửa hàng có 28 xe, 11 nhân vật, 12 hạng nâng cấp và 8 nhóm phụ tùng. Mỗi xe lưu bản độ riêng.
 
 ## Chạy game
 
 Cần Node.js 22 trở lên. Chạy `npm ci` để cài thư viện WebSocket, sau đó `npm start`, mở http://localhost:3000. Trên điện thoại, xoay ngang; chế độ dọc hiện hướng dẫn. Khi chơi một mình, xoay dọc sẽ tạm dừng cuộc đua.
 
-## Thử xe trên Đường phố
+## Chạy thử trên đường nhựa
+
+Chọn **Địa hình → Đường thẳng** để chạy trên mặt đường phẳng suốt chặng ở cả hai mức khó. Biển bên đường đánh dấu mỗi 100 m. Trong **Đấu trường**, bản đồ này gợi ý cự ly **1.000 m**. Bạn có thể đổi cự ly từ 50 đến 10.000 m. Khi chơi một mình, chọn **Tự do** để thử tốc độ tối đa hoặc **Nước rút** để tính thành tích 500 m.
 
 Chọn **Địa hình → Đường phố** và **Tự do**. Đoạn đường nhựa đầu tiên dài 500 m, bằng phẳng ở cả hai mức khó, có biển báo mỗi 100 m. Đồng hồ bắt đầu khi bạn nhấn ga lần đầu. Khi xe qua mốc 500 m, bảng thử xe giữ lại thời gian và tốc độ tại mốc để bạn so sánh các bản độ. Bạn có thể tiếp tục chạy qua các cầu vượt hoặc bấm **R** để thử lại.
 
 Chọn **Nước rút** để kết thúc lượt đua ngay tại vạch đích 500 m. Nếu đua cùng bạn bè, chọn **Đường phố** khi tạo phòng để game gợi ý cự ly 500 m. Bạn vẫn có thể nhập cự ly khác.
+
+## Sáu mẫu Lamborghini trong gara
+
+Vào **Chọn xe → Tất cả xe → trang 6–7** để mua xe bằng xu. Sau khi mua, bạn có thể chạy một mình hoặc chọn xe đã sở hữu trong phòng **Xe gara**. Sáu mẫu này chỉ mở khóa trong gara. Danh sách **Xe MAX** giữ nguyên bốn xe miễn phí.
+
+Các số liệu dưới đây áp dụng cho xe nguyên bản trên **Đường thẳng**, giữ ga từ lúc đứng yên và không dùng Nitro.
+
+| Mẫu xe | Công suất (HP) | 0–100 km/h | Tốc độ tối đa | Giá (xu) |
+| --- | ---: | ---: | ---: | ---: |
+| Huracán Tecnica | 640 | 3,2 giây | 325 km/h | 18.000 |
+| Huracán STO | 640 | 3,0 giây | 310 km/h | 19.500 |
+| Revuelto | 1.015 | 2,5 giây | 350 km/h | 26.000 |
+| Urus SE | 800 | 3,4 giây | 312 km/h | 17.500 |
+| Aventador Ultimae | 780 | 2,8 giây | 355 km/h | 23.000 |
+| Countach LPI 800-4 | 814 | 2,8 giây | 355 km/h | 24.500 |
 
 ## Đấu trường với bạn bè
 
@@ -27,9 +44,11 @@ Chủ phòng chọn một trong hai chế độ xe khi tạo phòng. Người v�
 
 Gara lưu trong `localStorage` của trình duyệt trên từng thiết bị. Máy chủ kiểm tra mẫu xe, cấp nâng và phụ tùng theo danh mục rồi mô phỏng cuộc đua. Do game không có tài khoản, máy chủ không thể xác minh độc lập lịch sử mua xe và phụ tùng.
 
-Tên người chơi hiện bên trên mỗi xe; đối thủ xuất hiện đúng mẫu xe đã chọn trên cùng đường đua dưới dạng xe không va chạm. Vạch đích kẻ ô xuất hiện đúng cự ly đã chọn (mặc định 300 m). Khi qua vạch đích, xe tiếp tục trôi theo đà trong 2 giây; các nút ga, phanh và Nitro biến mất ngay, bàn phím cũng ngừng điều khiển xe. Máy chủ chốt thời gian và thứ hạng tại lúc cán đích: người về đích được xếp theo thời gian, người chưa về đích xếp theo quãng đường. Ván kết thúc khi mọi người đã dừng/về đích hoặc hết 90 giây, sau khi các xe vừa về đích trôi hết đà; chủ phòng có thể mở ván mới. Đấu trường không cộng xu hoặc ghi kỷ lục chơi một mình.
+**Đấu trường không giới hạn thời gian trên mọi bản đồ.** Tên tay đua hiện trên mỗi xe và các xe có thể chạy xuyên qua nhau. Máy chủ ghi thời gian mỗi người khi xe qua vạch đích kẻ ô. Xe trôi thêm 2 giây sau khi cán đích và ngừng nhận điều khiển ngay. Những người còn lại tiếp tục đua đến khi về đích, dừng đua hoặc rời phòng. Sau khi xe cuối cùng trôi hết đà, bảng kết quả xếp người về đích theo thời gian và những người còn lại theo quãng đường. Chủ phòng có thể bấm **Đua lại**. Đấu trường không cộng xu hoặc ghi kỷ lục chơi một mình.
 
-Bấm **BẢN ĐỒ** trong trận để mở bản đồ nhỏ, xem toàn bộ chặng đua, vị trí từng xe và số mét còn lại tới vạch đích; bấm lại để thu gọn. Bản đồ mặc định ẩn khi bắt đầu mỗi trận. Xe đã dừng hoặc về đích có trạng thái riêng. Khi xe bạn bị lật, dừng đua hoặc đã về đích, camera tự chuyển sang một tay đua còn thi đấu. Dùng hai nút mũi tên ở bảng xem để đổi người; nếu người đang xem dừng đua, camera tự tìm người còn lại. Khi cả phòng kết thúc, bảng kết quả hiện như bình thường.
+Bấm **BẢN ĐỒ** trong trận để xem thời gian đã đua, vị trí từng xe và số mét còn lại tới vạch đích. Bấm lại để thu gọn. Đồng hồ dưới màn hình hiển thị tốc độ (km/h), vòng tua máy (RPM) và số đang chạy. Kim bên phải chỉ lượng Nitro nếu xe có lắp, hoặc tốc độ nếu xe không có Nitro.
+
+Khi bạn dừng đua hoặc về đích, camera và đồng hồ tự chuyển sang xe còn thi đấu. Dùng hai nút mũi tên để đổi người xem. Khi xe đó dừng, camera tự tìm người còn lại.
 
 Cần mở game qua cùng địa chỉ máy chủ Node, ví dụ URL Render bên dưới. Phòng được giữ trong bộ nhớ của một máy chủ, không dùng cơ sở dữ liệu. Khi mất mạng ngắn, trình duyệt tự thử nối lại trong thời gian giữ chỗ 15 giây nếu máy chủ vẫn hoạt động; ván đua vẫn tiếp tục. Phòng sẽ mất khi máy chủ khởi động lại hoặc triển khai bản mới.
 
@@ -64,18 +83,18 @@ GitHub Pages phục vụ bản web tĩnh, không chạy `server.cjs`, nên chỉ
 
 ## Nội dung
 
-- 22 xe có khung, bánh, lực kéo và tốc độ riêng; 10 mẫu mới gồm Coast Kombi, Frost Plow, Farm Titan, Dune Hauler, Vintage S, Apex Formula, Ridge MX, Pixel EV, Tide Runner và Rescue 22.
-- 9 bản đồ gồm Đồi gãy, Cồn cát, Mặt trăng, Đèo băng, Núi lửa, Rừng sương, Hẻm núi đỏ, Bờ biển và Đường phố. Mỗi bản đồ có hai mức Thử thách và Cực hạn.
-- 3 chế độ chơi: Tự do để chinh phục kỷ lục đường dài; Nước rút cán đích 500 m trong 90 giây; Biểu diễn ghi 500 điểm từ những cú bay và lần tiếp đất an toàn. Vượt thử thách nhận thưởng xu.
+- 28 xe có khung, bánh, lực kéo và tốc độ riêng, gồm sáu mẫu Lamborghini thiên về tăng tốc và giữ tốc độ cao trên đường nhựa.
+- 10 bản đồ gồm Đồi gãy, Cồn cát, Mặt trăng, Đèo băng, Núi lửa, Rừng sương, Hẻm núi đỏ, Bờ biển, Đường phố và Đường thẳng. Mỗi bản đồ có hai mức Thử thách và Cực hạn.
+- Chơi một mình có 3 chế độ. Tự do để chinh phục kỷ lục đường dài. Nước rút yêu cầu cán đích 500 m trong 90 giây. Biểu diễn yêu cầu ghi 500 điểm trong 90 giây từ những cú bay và lần tiếp đất an toàn trên địa hình có dốc.
 - 11 nhân vật phong cách khác nhau; 5 nhân vật mới gồm Phi công, Tay trượt tuyết, Thợ mỏ, DJ tai mèo và Bóng đêm. Mở khóa một lần và dùng trên mọi xe. Ngoại hình nhân vật không làm thay đổi chỉ số.
 - 12 hạng nâng cấp, mỗi hạng 8 cấp: động cơ, phuộc, bám đường, xăng, truyền động, turbo, phanh, trọng lượng, điều khiển trên không, làm mát Nitro, tầm hút xu và tầm lấy xăng.
 - 8 nhóm phụ tùng gồm lốp, phuộc, động cơ, tỷ số truyền, Nitro, bình xăng, tiện ích và khung bảo vệ. Lốp Lunar Mesh và Trail Cross bổ sung lựa chọn cho Mặt trăng, đồi và rừng; Nitro Burst và Nitro Cruise đổi lực đẩy và thời gian dùng; bình dự phòng tự nạp một lần; Nam châm ngọc hút cả ngọc; con quay Gyro tự cân bằng khi đang bay.
-- 10 màu sơn, 4 mẫu mâm, 4 mẫu tem hiện trên xe khi chơi. Bản độ lưu riêng theo từng xe.
+- 18 màu sơn, 4 mẫu mâm và 4 mẫu tem hiện trên xe khi chơi. Bản độ lưu riêng theo từng xe.
 
 ## Đồ họa và cảm giác lái
 
 - Sơn xe có độ sáng tối, kính phản chiếu, địa hình nhiều chi tiết và ánh sáng có chiều sâu.
-- Nhân vật có nét mặt, kính lái, mũ có sọc, áo khoác, găng tay, quần jean và giày; tay giữ vô lăng, khăn và đầu chuyển động nhẹ khi xe chạy. Thân xe có đường ghép, chốt cửa, gương, nắp xăng, đèn có thấu kính và chi tiết cơ khí riêng cho cả 8 mẫu.
+- Nhân vật có nét mặt, kính lái, mũ có sọc, áo khoác, găng tay, quần jean và giày. Tay giữ vô lăng, khăn và đầu chuyển động nhẹ khi xe chạy. Thân xe có đường ghép, chốt cửa, gương, nắp xăng, đèn có thấu kính và chi tiết cơ khí riêng cho từng mẫu.
 - Bánh xe có gai lốp, chữ hông lốp, phanh đĩa, ốc mâm và bề mặt kim loại. Mẫu lốp/mâm/sơn được dùng chung trong gara và đường đua; bộ ảnh bánh được lưu đệm, chế độ Ưu tiên mượt giảm chi tiết nhỏ.
 - Phuộc từng bánh có hành trình riêng, lực nén tăng dần gần hết hành trình và giảm chấn hồi; bánh chịu tải và nhả tải rõ khi lên dốc, bay, tiếp đất.
 - Ga nâng đầu, phanh hạ đầu khi bay. Căn xe theo mặt dốc trước khi chạm đất giúp giảm cú giật và giữ đà.
@@ -111,6 +130,7 @@ Xem [ANDROID.md](ANDROID.md) để mở dự án Android Studio và xuất APK. 
 - arena-client.js, arena-ui.js, arena.css: kết nối đấu trường, phòng chờ và bảng xếp hạng.
 - server.cjs, arena-server.cjs, render.yaml: máy chủ web, mô phỏng đấu trường qua WebSocket và cấu hình Render Free.
 - catalog.js, shop.js: danh mục, dữ liệu lưu và giao dịch.
+- `track-cars.js` chứa thông số gốc, giá và màu sơn của sáu mẫu Lamborghini.
 - physics.js: đường đua, giảm xóc và chuyển động.
 - renderer.js, vehicle-art.js: phong cảnh, xe, sơn/mâm/tem.
 - app-platform.js, sw.js, manifest.webmanifest: hướng màn hình, PWA, offline.

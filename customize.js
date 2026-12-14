@@ -4,6 +4,7 @@ import { lobbyVehicleArt } from './lobby-art.js';
 import { drawWheelArt } from './wheel-art.js';
 import { drawCompanion, vehicleSVG } from './renderer.js';
 import { badge } from './scenes.js';
+import { trackCars } from './track-cars.js';
 
 const categories = {
   paint: { name: 'Sơn xe', items: paints },
@@ -78,6 +79,7 @@ export function createWorkshop(save, { onApply, onSound }) {
     const showCar = kind === 'paint' || kind === 'decal';
     const grid = $('fitGrid');
     grid.classList.toggle('car-thumbs', showCar);
+    grid.classList.toggle('paint-grid', kind === 'paint');
     // One shared outline keeps the initial paint grid small while the detailed
     // previews are being rendered. Each use supplies its own paint color.
     const template = kind === 'paint' ? vehicleSVG(save.vehicle, { ...appearance(draft), paint: '#010203' })
@@ -91,11 +93,12 @@ export function createWorkshop(save, { onApply, onSound }) {
       return `<button type="button" data-fit="${item.id}" aria-label="${item.name}, ${label}" title="${item.name} · ${label}" class="fit-slot${cost ? ' locked' : ''}"><span>${thumb}</span>${cost ? badge('lock') : ''}<strong>${cost ? money(cost) : '✓'}</strong></button>`;
     });
     const outline = template ? `<svg class="svg-defs" aria-hidden="true"><defs>${template}</defs></svg>` : '';
-    grid.innerHTML = outline + slots.join('') + '<span class="fit-slot empty"></span>'.repeat(12 - slots.length);
+    const cells = kind === 'paint' ? 20 : 12;
+    grid.innerHTML = outline + slots.join('') + '<span class="fit-slot empty"></span>'.repeat(Math.max(0, cells - slots.length));
     for (const canvas of grid.querySelectorAll('canvas')) {
       const id = canvas.closest('button').dataset.fit, ctx = canvas.getContext('2d');
       ctx.translate(72, 72);
-      if (kind === 'rims') drawWheelArt(ctx, 66, { rim: id, paint: paints.find(item => item.id === draft.paint).color, tires: save.parts[save.vehicle].tires });
+      if (kind === 'rims') drawWheelArt(ctx, 66, { rim: id, track: !!trackCars[save.vehicle], paint: paints.find(item => item.id === draft.paint).color, tires: save.parts[save.vehicle].tires });
       else { ctx.scale(1.05, 1.05); drawCompanion(ctx, id); }
     }
     preview();

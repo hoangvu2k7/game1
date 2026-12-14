@@ -1,4 +1,5 @@
 import { normalizeEvents } from './events.js';
+import { trackCars } from './track-cars.js';
 
 export const vehicles = [
   { id: 'jeep', name: 'Trail Jeep', number: '01', price: 0, description: 'Đa dụng, dễ kiểm soát. Điểm khởi đầu cho mọi bản độ.', spec: 'ĐA DỤNG', speed: 60, grip: 60, stability: 75 },
@@ -23,6 +24,12 @@ export const vehicles = [
   { id: 'ev', name: 'Pixel EV', number: '20', price: 3900, description: 'Xe điện đô thị thân ngắn, tăng tốc nhanh và linh hoạt trên dốc nhỏ.', spec: 'XE ĐIỆN · TĂNG TỐC', speed: 72, grip: 71, stability: 64 },
   { id: 'amphibian', name: 'Tide Runner', number: '21', price: 10400, description: 'Thân xe dáng thuyền với mũi vát cao, dễ vượt gờ đá và lòng chảo.', spec: 'GẦM CAO · VƯỢT GỜ', speed: 67, grip: 88, stability: 83 },
   { id: 'firetruck', name: 'Rescue 22', number: '22', price: 11800, description: 'Xe cứu hỏa có trục dài và lực kéo lớn. Giữ thăng bằng tốt khi xuống dốc.', spec: 'CỨU HỎA · ĐẦM CHẮC', speed: 54, grip: 89, stability: 98 },
+  ...Object.entries(trackCars).map(([id, car]) => ({
+    id, name: car.name, number: car.number, price: car.price, description: car.description,
+    spec: 'LAMBORGHINI · ' + car.motor + ' · ' + car.hp + ' HP · ' + car.drive,
+    speed: 100, grip: car.drive === 'AWD' ? 92 : 84, stability: id === 'urus' ? 91 : 98,
+    stock: car,
+  })),
 ];
 
 export const arenaVehicles = Object.freeze(vehicles.filter(vehicle => ['jeep', 'buggy', 'rally', 'hotrod'].includes(vehicle.id)));
@@ -38,6 +45,7 @@ export const maps = [
   { id: 'canyon', name: 'Hẻm núi đỏ', number: '07', difficulty: 'VÁCH ĐÁ · NHẢY XA', description: 'Những triền đá đỏ dài và nhịp nhảy mạnh mẽ.', detail: 'Hẻm núi có dốc dài, lòng chảo sâu và các gờ đá nhỏ. Lốp Rock Grip và phuộc dài giúp giữ xe ổn định.' },
   { id: 'coast', name: 'Bờ biển', number: '08', difficulty: 'ĐƯỜNG THOẢI · GIỮ TỐC', description: 'Chạy theo sóng biển trên những triền đồi thoải.', detail: 'Đường ven biển thoáng với các dốc êm hơn, thích hợp thử xe tốc độ cao. Lốp Street Sport phát huy trên mặt đường khô.' },
   { id: 'street', name: 'Đường phố', number: '09', difficulty: '500 M THẲNG · THỬ XE', description: 'Bứt tốc trên 500 m đường nhựa phẳng, rồi lên cầu vượt.', detail: '500 m đầu bằng phẳng để thử gia tốc và tốc độ xe. Qua mốc 500 m, đường lên xuống theo các cầu vượt. Thử lốp Street Sport trên mặt nhựa khô.' },
+  { id: 'straight', name: 'Đường thẳng', number: '10', difficulty: 'ĐƯỜNG NHỰA · PHẲNG 100%', description: 'Giữ hết ga trên đường đua bằng phẳng suốt chặng.', detail: 'Đường nhựa thẳng tắp ở cả hai mức khó, có biển mốc mỗi 100 m. Thử tốc độ tối đa hoặc so tài đường dài cùng bạn bè trong Đấu trường.' },
 ];
 
 export const characters = [
@@ -145,6 +153,7 @@ export const paints = [
   { id: 'pink', name: 'Hồng neon', color: '#dd7f9d', price: 200 },
   { id: 'ice', name: 'Băng lam', color: '#54cee3', price: 0, paintCost: 30 },
   { id: 'holly', name: 'Đỏ Giáng sinh', color: '#ee2846', price: 0, paintCost: 55 },
+  ...Object.entries(trackCars).map(([id, car]) => ({ id, name: car.paintName, color: car.paint, price: 200 })),
 ];
 export const companions = [
   { id: 'none', name: 'Đi một mình', price: 0 },
@@ -182,8 +191,9 @@ export const factoryPaint = {
   rover: '#dfdfcc', hotrod: '#424c50', atv: '#dd7f9d', pickup: '#568faa', supercar: '#cb4d42', safari: '#60856b',
   rallyvan: '#75a5a0', snowcat: '#568faa', tractor: '#60856b', deserttruck: '#e4b33b', speedster: '#cb4d42',
   formula: '#9274ad', dirtbike: '#ec7249', ev: '#dd7f9d', amphibian: '#e4b33b', firetruck: '#cb4d42',
+  ...Object.fromEntries(Object.entries(trackCars).map(([id, car]) => [id, car.paint])),
 };
-export const defaultStyle = vehicle => ({ paint: factoryPaint[vehicle] || factoryPaint.jeep, rims: 'classic', decal: 'none' });
+export const defaultStyle = vehicle => ({ paint: factoryPaint[vehicle] || factoryPaint.jeep, rims: trackCars[vehicle] ? 'sport' : 'classic', decal: 'none' });
 
 /** Send just the selected car from the normalized local save, never the wallet or inventory. */
 export function garageLoadout(save, vehicle = save.vehicle) {
@@ -259,7 +269,7 @@ export function normalizeSave(raw, now = Date.now()) {
     }
     save.ownedParts[v.id] = [...owned];
     for (const up of upgrades) save.upgrades[v.id][up.id] = count(raw.upgrades?.[v.id]?.[up.id], MAX_UPGRADE_LEVEL);
-    const ownedStyle = new Set(['rims:classic', 'decal:none', ...paints.filter(p => (!p.price && !p.paintCost) || p.color === save.styles[v.id].paint).map(p => `paint:${p.id}`)]);
+    const ownedStyle = new Set(['rims:classic', 'rims:' + save.styles[v.id].rims, 'decal:none', ...paints.filter(p => (!p.price && !p.paintCost) || p.color === save.styles[v.id].paint).map(p => `paint:${p.id}`)]);
     const rawOwnedStyle = Array.isArray(raw.ownedStyles?.[v.id]) ? raw.ownedStyles[v.id] : [];
     for (const [kind, list] of [['paint', paints], ['rims', rims], ['decal', decals]]) {
       for (const item of list) if (rawOwnedStyle.includes(`${kind}:${item.id}`)) ownedStyle.add(`${kind}:${item.id}`);

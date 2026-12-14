@@ -20,9 +20,20 @@ export const AUDIO_MIX = Object.freeze({
   compressorRatio: 6,
 });
 
+// First gear spans twice as much road speed as each subsequent gear. Using
+// the configured final drive keeps the shift points aligned after upgrades.
+export function trackGear(speed, maxSpeed, count) {
+  return Math.min(count, Math.max(1, Math.floor(Math.abs(speed) * (count + 1) / maxSpeed)));
+}
+
 // Two simulated ignition pulses per revolution. The instruments must also
 // work before the audio context is unlocked, or while the sound is muted.
-export function engineFrequency(speed, throttle, onGround) {
+export function engineFrequency(speed, throttle, onGround, maxSpeed, gearCount) {
+  if (gearCount && maxSpeed > 0) {
+    const gear = trackGear(speed, maxSpeed, gearCount);
+    const progress = Math.abs(speed) * (gearCount + 1) / (maxSpeed * (gear + 1));
+    return Math.min(294, 35 + 223 * progress + throttle * (onGround ? 27 : 53));
+  }
   return 35 + Math.min(35, Math.abs(speed) || 0) * 2 + throttle * (onGround ? 21 : 44);
 }
 
@@ -134,7 +145,7 @@ export class GameAudio {
     this.ambience = { road: layer('lowpass', 540), wind: layer('bandpass', 850) };
   }
 
-  update({speed = 0, gas = false, onGround = true, paused = false, load = 1, airHeight = 0, map = 'meadow'} = {}) {
+  update({speed = 0, gas = false, onGround = true, paused = false, load = 1, airHeight = 0, map = 'meadow', maxSpeed, gearCount} = {}) {
     if (!this.context || !this.engine) return;
     if (!this.enabled || paused) {
       if (this._continuousActive) this.stop();
@@ -151,7 +162,7 @@ export class GameAudio {
     this._lastUpdate = now; this._lastThrottle = throttle; this._lastGround = onGround; this._lastMap = map;
     const velocity = Math.min(35, Math.abs(Number(speed) || 0));
     const landingLoad = Math.max(0, 1 - (now - this._lastLanding) / 0.22);
-    const rev = engineFrequency(velocity, throttle, onGround) - landingLoad * 7;
+    const rev = engineFrequency(gearCount ? speed : velocity, throttle, onGround, maxSpeed, gearCount) - landingLoad * 7;
     for (let i = 0; i < this.engine.oscillators.length; i++) {
       this.engine.oscillators[i].frequency.setTargetAtTime(rev * (i ? 1.012 : 1), now, 0.085);
     }

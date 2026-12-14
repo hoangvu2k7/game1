@@ -2,6 +2,7 @@ import { vehicles, characters, upgrades, partSlots, upgradePrice, partKey, MAX_U
 import { loadoutEffects } from './gameplay.js';
 import { GamePhysics } from './physics.js';
 import { lobbyVehicleArt } from './lobby-art.js';
+import { stockPerformance } from './track-cars.js';
 
 const $ = id => document.getElementById(id);
 const numberFormat = new Intl.NumberFormat('vi-VN');
@@ -10,6 +11,11 @@ const icon = name => `<svg class="icon" aria-hidden="true"><use href="#icon-${na
 
 const metricFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
 const effects = car => loadoutEffects(car.config.parts, car.config.upgrades);
+function partLabel(vehicle, slot, item) {
+  if (vehicle.stock && slot === 'gearbox' && item.id === 'balanced') return `Hộp số gốc ${vehicle.stock.gears} cấp`;
+  if (vehicle.stock && slot === 'engine' && item.id === 'stock') return vehicle.stock.motor;
+  return item.name;
+}
 const upgradeMetrics = {
   engine: ['Lực kéo mỗi kg', 'N/kg', car => car.engineForce / car.mass],
   suspension: ['Độ cứng phuộc', 'kN/m', car => car.spring / 1000],
@@ -115,13 +121,16 @@ export function createShop(save, { onChange, onNotice, onSound, onCustomize } = 
     $('buildName').textContent = fitted || levels ? `${fitted} phụ tùng · ${levels} cấp nâng` : 'Bản gốc · Sẵn sàng độ';
     $('buildValue').textContent = `BUILD ${v.number}`;
     const stats = [
-      ['Tốc độ thiết kế', `${Math.round(p.maxSpeed * 3.6)} km/h`, Math.min(100, p.maxSpeed / 60 * 100)],
+      ['Tốc độ thiết kế', `${Math.round(p.maxSpeed * 3.6)} km/h`, Math.min(100, p.maxSpeed / (v.stock ? 135 : 60) * 100)],
       ['Lực kéo mỗi kg', `${metricFormat.format(p.engineForce / p.mass)} N/kg`, Math.min(100, p.engineForce / p.mass * 5)],
       ['Độ bám tại đường đua', `${metricFormat.format(p.grip)} ×`, Math.min(100, p.grip / 4 * 100)],
       ['Khối lượng', `${Math.round(p.mass)} kg`, Math.min(100, p.mass / 500 * 100)],
     ];
     $('buildStats').innerHTML = stats.map(([label, value, width]) => `<div class="stat-row"><div><span>${label}</span><strong>${value}</strong></div><span class="stat-bar"><i style="width:${width}%"></i></span></div>`).join('');
-    $('buildSummary').innerHTML = partSlots.map(slot => `<span><small>${slot.name}</small><strong>${slot.items.find(item => item.id === parts[slot.id]).name}</strong></span>`).join('');
+    $('buildSummary').innerHTML = partSlots.map(slot => {
+      const item = slot.items.find(item => item.id === parts[slot.id]);
+      return `<span><small>${slot.name}</small><strong>${partLabel(v, slot.id, item)}</strong></span>`;
+    }).join('');
   }
   function render() {
     const v = vehicle(), u = save.upgrades[v.id];
@@ -130,10 +139,11 @@ export function createShop(save, { onChange, onNotice, onSound, onCustomize } = 
     if (tab === 'vehicles') {
       $('vehicleGrid').innerHTML = pageItems(vehicles, 'vehicles').map(item => {
         const owned = save.unlocked.includes(item.id), selected = v.id === item.id;
+        const performance = item.stock ? `<small class="track-spec">${stockPerformance(item.stock)}</small>` : '';
         return `<article class="vehicle-card${selected ? ' selected' : ''}${owned ? '' : ' locked'}">
           ${selected ? '<span class="selected-badge">ĐANG LẮP ĐỒ</span>' : owned ? '<span class="owned-badge">ĐÃ SỞ HỮU</span>' : ''}
           <div class="card-art" data-car="${item.id}"></div><span class="card-kicker">${item.number} / ${item.spec}</span>
-          <h3>${item.name}</h3><p>${item.description}</p><div class="vehicle-stats"><span>Tốc độ <b>${item.speed}</b></span><span>Bám đường <b>${item.grip}</b></span></div>
+          <h3>${item.name}${performance}</h3><p>${item.description}</p><div class="vehicle-stats"><span>Tốc độ <b>${item.speed}</b></span><span>Bám đường <b>${item.grip}</b></span></div>
           <button class="card-action" data-vehicle="${item.id}" ${selected ? 'disabled' : ''}>${selected ? 'ĐANG CHỌN' : owned ? 'CHỌN XE' : `${icon('coin')} ${format(item.price)} XU · MỞ KHÓA`}</button></article>`;
       }).join('');
       for (const slot of $('vehicleGrid').querySelectorAll('[data-car]')) {
@@ -158,7 +168,7 @@ export function createShop(save, { onChange, onNotice, onSound, onCustomize } = 
       const slot = partSlots.find(item => item.id === partSlot);
       $('partsGrid').innerHTML = `<section class="part-section"><div class="part-section-heading"><h4>${icon(slot.icon)}${slot.name}</h4><p>${slot.description}</p></div><div class="parts-options">${pageItems(slot.items, 'parts').map(item => {
         const selected = save.parts[v.id][slot.id] === item.id, owned = save.ownedParts[v.id].includes(partKey(slot.id, item.id));
-        return `<article class="part-card${selected ? ' selected' : ''}" title="${item.description}"><span class="card-kicker">${selected ? 'ĐANG LẮP' : owned ? 'ĐÃ SỞ HỮU' : 'PHỤ TÙNG MỚI'}</span><h4>${item.name}</h4><p>${item.description}</p><span class="part-stats">${item.stats}</span><button class="card-action" data-part="${item.id}" data-slot="${slot.id}" ${selected ? 'disabled' : ''}>${selected ? 'ĐANG SỬ DỤNG' : owned ? 'LẮP MIỄN PHÍ' : `${icon('coin')} ${format(item.price)} XU · MUA & LẮP`}</button></article>`;
+        return `<article class="part-card${selected ? ' selected' : ''}" title="${item.description}"><span class="card-kicker">${selected ? 'ĐANG LẮP' : owned ? 'ĐÃ SỞ HỮU' : 'PHỤ TÙNG MỚI'}</span><h4>${partLabel(v, slot.id, item)}</h4><p>${item.description}</p><span class="part-stats">${item.stats}</span><button class="card-action" data-part="${item.id}" data-slot="${slot.id}" ${selected ? 'disabled' : ''}>${selected ? 'ĐANG SỬ DỤNG' : owned ? 'LẮP MIỄN PHÍ' : `${icon('coin')} ${format(item.price)} XU · MUA & LẮP`}</button></article>`;
       }).join('')}</div></section>`;
       renderPager('parts', slot.items.length);
       renderPartFilters();
@@ -192,7 +202,7 @@ export function createShop(save, { onChange, onNotice, onSound, onCustomize } = 
       spend(owned ? 0 : item.price, () => {
         if (!owned) save.ownedParts[save.vehicle].push(key);
         save.parts[save.vehicle][slot.id] = item.id;
-      }, `Đã lắp ${item.name}. Phụ tùng đã mua có thể đổi lại miễn phí trên xe này.`);
+      }, `Đã lắp ${partLabel(vehicle(), slot.id, item)}. Phụ tùng đã mua có thể đổi lại miễn phí trên xe này.`);
     }
   });
   return { render, setTab, getTab: () => tab, selectVehicle };

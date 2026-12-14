@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ArenaClient, interpolateState, selectArenaSpectator } from '../arena-client.js';
+import { formatRaceTime } from '../arena-ui.js';
+
+test('the race clock counts up through the old time limit, minutes and hours', () => {
+  assert.equal(formatRaceTime(0), '00:00');
+  assert.equal(formatRaceTime(59.99), '00:59');
+  assert.equal(formatRaceTime(90), '01:30');
+  assert.equal(formatRaceTime(3599.99), '59:59');
+  assert.equal(formatRaceTime(3661.5), '1:01:01');
+});
 
 const racer = (id, distance = 0, status = 'racing', extras = {}) => ({
   id, distance, status, connected: true, state: { x: distance + 12, y: 2, distance }, ...extras,

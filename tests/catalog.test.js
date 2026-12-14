@@ -64,6 +64,16 @@ test('every arena model has all twelve upgrades at maximum and independent free 
   assert.deepEqual(save, before, 'free arena cars must not unlock cars, charge coins or alter solo tuning');
 });
 
+test('the straight circuit keeps its own records independently of street', () => {
+  const save = normalizeSave({ map: 'straight', bests: {
+    'street:hard': 500, 'straight:hard': 10000, 'straight:extreme:sprint': 498,
+  } });
+  assert.equal(save.map, 'straight');
+  assert.equal(save.bests['straight:hard'], 10000);
+  assert.equal(save.bests['straight:extreme:sprint'], 498);
+  assert.equal(save.bests['street:hard'], 500);
+});
+
 test('garage mode exports only the chosen owned car and keeps solo progress isolated', () => {
   const save = normalizeSave({ vehicle: 'truck', unlocked: ['truck', 'formula'], coins: 6723,
     map: 'street', bests: { 'street:hard': 825, 'street:extreme:sprint': 500 },
@@ -87,6 +97,30 @@ test('garage mode exports only the chosen owned car and keeps solo progress isol
   assert.equal(garageAppearance(build).driver.id, 'dj');
   build.style.paint = '#ffffff'; build.parts.tires = 'mud'; build.upgrades.engine = 8;
   assert.deepEqual(save, before);
+});
+
+test('the six track cars unlock in the garage only and keep their factory styles on reload', () => {
+  const ids = ['tecnica', 'sto', 'revuelto', 'urus', 'aventador', 'countach'];
+  const old = normalizeSave({ coins: 8440, vehicle: 'formula', unlocked: ['formula'] });
+  const cars = vehicles.filter(car => car.stock);
+  assert.deepEqual(cars.map(car => car.id), ids);
+  assert.deepEqual(cars.map(car => car.name), ['Huracán Tecnica', 'Huracán STO', 'Revuelto', 'Urus SE', 'Aventador Ultimae', 'Countach LPI 800-4']);
+  assert.deepEqual(cars.map(car => car.number), ['23', '24', '25', '26', '27', '28']);
+  assert.equal(new Set(cars.map(({id}) => defaultStyle(id).paint)).size, 6);
+  for (const {id, price, stock} of cars) {
+    assert.ok(price > 0);
+    assert.equal(garageLoadout(old, id), null);
+    assert.equal(arenaVehicles.some(car => car.id === id), false);
+    assert.equal(arenaLoadout(id).vehicle, 'jeep');
+    const saved = normalizeSave({ ...old, vehicle: id, unlocked: [...old.unlocked, id] });
+    assert.deepEqual(saved.styles[id], { paint: stock.paint, rims: 'sport', decal: 'none' });
+    assert.ok(saved.ownedStyles[id].includes('paint:' + id));
+    assert.ok(saved.ownedStyles[id].includes('rims:sport'));
+    assert.ok(!saved.ownedStyles.jeep.includes('paint:' + id));
+    const reloaded = normalizeSave(JSON.parse(JSON.stringify(saved)));
+    assert.deepEqual(reloaded, saved);
+    assert.deepEqual(validateGarageLoadout(garageLoadout(reloaded)), garageLoadout(saved));
+  }
 });
 
 test('garage loadout validation accepts every factory model and rejects invalid equipment', () => {

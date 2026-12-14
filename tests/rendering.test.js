@@ -162,6 +162,32 @@ test('spectator switches snap to a distant car and clear the previous vehicle ef
   assert.ok(renderer.project(1220, rival.y).x > renderer.width * 0.33 + 1, 'the same target must retain normal camera following');
 });
 
+test('the camera keeps a tuned track car visible at high speed even on a small screen', () => {
+  const { renderer } = spectatorRenderer();
+  const state = new GamePhysics({ map: 'straight', vehicle: 'revuelto' }).state;
+  for (const fps of [30, 60]) {
+    for (let i = 0; i < 2 * fps; i++) {
+      state.vx = 180;
+      state.x += state.vx / fps;
+      renderer.render({ mode: 'playing', map: 'straight', vehicle: 'revuelto', dt: 1 / fps, state });
+      const { x } = renderer.project(state.x, state.y);
+      assert.ok(x > renderer.width * .2 && x < renderer.width * .5);
+    }
+  }
+});
+
+test('track car paint swatches use six different silhouettes with customizable paint and decals', () => {
+  const swatches = new Set();
+  for (const { id, stock } of vehicles.filter(car => car.stock)) {
+    assert.ok(vehicleSVG(id).includes(stock.paint));
+    const svg = vehicleSVG(id, { paint: '#010203', decal: 'number' });
+    assert.ok(svg.includes('#010203') && svg.includes('>07</text>'));
+    assert.ok(!svg.includes('NaN') && !svg.includes('undefined'));
+    swatches.add(svg);
+  }
+  assert.equal(swatches.size, 6);
+});
+
 test('spectator labels keep the local identity on its own car', () => {
   const { renderer, names } = spectatorRenderer();
   const state = { x: 12, y: 2, vx: 0, angle: 0, wheels: [] };
@@ -491,6 +517,17 @@ test('the 100 m flag follows the starting point and never duplicates the finish 
   assert.deepEqual(labels, ['100 m']);
   renderer.drawMilestones('meadow', false, 6, 100);
   assert.deepEqual(labels, ['100 m']);
+});
+
+test('the straight circuit has 100 m markers past the street test section and a clear finish', t => {
+  const { renderer, labels } = canvasRenderer(t);
+  renderer.scale = 25;
+  renderer.cameraTargetId = 'driver';
+  for (const x of [0, 100, 500, 600, 9900, 10000]) {
+    renderer.cameraX = x;
+    renderer.drawMilestones('straight', false, 6, 10000);
+  }
+  assert.deepEqual(labels, ['100 m', '500 m', '600 m', '9900 m']);
 });
 
 test('the camera keeps the chassis between the HUD and pedals on abrupt jumps and drops', () => {

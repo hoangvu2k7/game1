@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AUDIO_MIX, GameAudio, engineFrequency } from '../audio.js';
+import { AUDIO_MIX, GameAudio, engineFrequency, trackGear } from '../audio.js';
 
 // A small Web Audio control stub checks routing and silence transitions. Actual
 // perceived loudness still requires a browser render/listening check.
@@ -163,4 +163,20 @@ test('engine pitch shared by the tachometer stays in range at idle, in reverse a
   assert.equal(engineFrequency(-18, 1, true), engineFrequency(18, 1, true));
   assert.ok(engineFrequency(12, 1, false) > engineFrequency(12, 1, true));
   assert.ok(engineFrequency(120, 1, false) * 30 < 4800);
+});
+
+test('track gear changes lower RPM and the tachometer stays live above 300 km/h', () => {
+  for (const count of [5, 6, 7, 8]) {
+    const max = 355 / 3.6;
+    const pitch = speed => engineFrequency(speed, 1, true, max, count);
+    for (let gear = 2; gear <= count; gear++) {
+      const shift = max * gear / (count + 1);
+      assert.equal(trackGear(shift - .01, max, count), gear - 1);
+      assert.equal(trackGear(shift + .01, max, count), gear);
+      assert.ok(pitch(shift - .01) > pitch(shift + .01));
+    }
+    assert.ok(pitch(max - 1) < pitch(max));
+    assert.equal(trackGear(max * 1.2, max, count), count);
+    assert.ok(pitch(max * 1.2) * 30 < 9000);
+  }
 });

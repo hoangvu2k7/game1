@@ -46,6 +46,8 @@
 .garage-panel .vehicle-card .card-kicker{display:none}
 .garage-panel .vehicle-card h3{grid-column:2;grid-row:1;font-size:clamp(11px,calc(var(--u)*1.2),19px);line-height:1.15;margin:0;color:#f4f8fa;text-shadow:0 1px #111b23;overflow:hidden}
 .garage-panel .vehicle-card>p{display:none}
+.vehicle-card .track-spec{display:block;margin-top:.6em;font-size:.72em;line-height:1.35;font-weight:650;color:#d4ef9f;text-transform:none;font-variant-numeric:tabular-nums}
+.garage-panel .vehicle-card h3:has(.track-spec){flex-direction:column}
 .garage-panel .vehicle-stats{display:none}
 .garage-panel .selected-badge,.garage-panel .owned-badge{position:absolute;top:4px;left:4px;right:auto;z-index:1;font-size:clamp(6px,calc(var(--u)*.55),8px);line-height:1.2;letter-spacing:.2px;margin:0;padding:3px 4px;color:#e6ffc8;background:#345822;border:1px solid #7cae4a;border-radius:2px}
 .garage-panel .owned-badge{color:#d6ebf7;background:#294755;border-color:#6b9bb2}

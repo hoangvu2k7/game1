@@ -1,14 +1,16 @@
 import { roundRect } from './app-platform.js';
-import { terrainHeight, VEHICLE_TUNING, START_X, STREET_STRAIGHT } from './physics.js';
-import { streetLandscape } from './scenes.js';
+import { terrainHeight, VEHICLE_TUNING, START_X, STREET_STRAIGHT, isPavedTrack } from './physics.js';
+import { straightLandscape, streetLandscape } from './scenes.js';
 import { RACE_NUMBER, factoryPaint } from './catalog.js';
-import { drawAlternateBody, drawAlternateLayers, drawCabinDriver } from './vehicle-art.js';
+import { drawAlternateBody, drawAlternateLayers, drawCabinDriver, trackSilhouette } from './vehicle-art.js';
 import { drawJeepBody, drawJeepBodyLayer } from './jeep-art.js';
 import { driverAppearance } from './driver-art.js';
 import { drawWheelArt } from './wheel-art.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const crowdColors = ['#ffcf68', '#68bcd3', '#f17e67', '#428eaa', '#c1e4de', '#417492'];
+const circuitFlags = ['#e94c3b', '#ffce4f', '#139da8'];
 // The furthest ridge never drops below (0.54 + 0.18 * 0.78) of the screen.
 const SKY_FRACTION = .7;
 const spriteBytes = images => {
@@ -33,6 +35,8 @@ const PET_SEATS = {
   rallyvan: [.31, -.98], snowcat: [-1.56, -1.1], tractor: [-1.48, -.69], deserttruck: [1.12, -.97],
   speedster: [-1.31, -.85], formula: [-1.73, -.42], dirtbike: [-1.03, -.76], ev: [-.85, -.94],
   amphibian: [-.78, -.88], firetruck: [1.52, -.95],
+  tecnica: [-.82, -.8], sto: [-.82, -.8], revuelto: [-.83, -.79],
+  urus: [-.73, -1.06], aventador: [-.8, -.81], countach: [-.81, -.8],
 };
 const MAX_BODY_SPRITES = 8;
 const MAX_BODY_BYTES = 6 * 1024 * 1024;
@@ -57,6 +61,7 @@ const palettes = {
   canyon: { sky: '#f2ccaf', skyTop: '#c69492', sun: '#ffe3a1', far: '#d9a185', middle: '#ba7862', near: '#905442', trees: '#6a7050', grass: '#ad874e', edge: '#f0c189', dirt: '#b67450', strata: '#774b3d', rock: '#cb966e', cloud: '#ffe6ca' },
   coast: { sky: '#d8eff0', skyTop: '#8bc5da', sun: '#fff0ba', far: '#96c9d1', middle: '#64aebc', near: '#3a899b', trees: '#437d62', grass: '#b1be7b', edge: '#f2dfaa', dirt: '#c0aa7d', strata: '#8d8064', rock: '#9ca79b', cloud: '#f5fae9' },
   street: { sky: '#ffb578', skyTop: '#534998', sun: '#ffe392', far: '#b36c90', middle: '#66548b', near: '#363659', edge: '#ffe4ae', dirt: '#343952', rock: '#8c93b3', cloud: '#ffd3ac' },
+  straight: { sky: '#ddf7f5', skyTop: '#46afe8', sun: '#ffefa0', far: '#85c2d5', middle: '#4f96ad', near: '#347683', dirt: '#414e61', rock: '#9baabb', cloud: '#ffffff' },
 };
 const winterPalette = {
   ...palettes.alpine, skyTop: '#201944', sky: '#ad697e', sun: '#ffeba1',
@@ -311,7 +316,7 @@ export class GameRenderer {
   }
 
   updateDrivingEffects(car, map, dt, gas) {
-    const dustColor = map === 'alpine' ? '#e4efee' : map === 'moon' ? '#a7b1b6' : map === 'street' ? '#bcc4d2' : this.palette.dirt;
+    const dustColor = map === 'alpine' ? '#e4efee' : map === 'moon' ? '#a7b1b6' : isPavedTrack(map) ? '#bcc4d2' : this.palette.dirt;
     const gravity = map === 'moon' ? 2.2 : 7;
     if (car.landingId > this.lastLandingId) {
       this.lastLandingId = car.landingId;
@@ -355,7 +360,7 @@ export class GameRenderer {
           age: 0, load: clamp(wheel.load ?? 1, 0.35, 2.2) });
         this.lastContacts[i] = { x, y };
       } else if (!previous) this.lastContacts[i] = { x, y };
-      if (!emit || car.speed < 2 || map === 'street' && !this.boosting) continue;
+      if (!emit || car.speed < 2 || isPavedTrack(map) && !this.boosting) continue;
       const slope = this.slope(x, map, this.difficulty), normal = Math.hypot(1, slope);
       const scatter = -car.vx * 0.12 - Math.sign(car.vx) * Math.random();
       const lift = 0.4 + Math.random() * 0.6;
@@ -458,6 +463,9 @@ export class GameRenderer {
         + clamp((state.vy || 0) * .085, -.9, .9) - h * .115 / this.scale;
       if (!this.initialized) { this.cameraX = targetX; this.cameraY = targetY; this.initialized = true; }
       [this.cameraX, this.cameraVelocityX] = followSpring(this.cameraX, this.cameraVelocityX, targetX, 11, effectDt);
+      // A spring trails a moving target by several car lengths at 300+ km/h.
+      // Keep at least half the screen ahead, including during a Nitro burst.
+      this.cameraX = Math.max(this.cameraX, state.x - w * .48 / this.scale);
       [this.cameraY, this.cameraVelocityY] = followSpring(this.cameraY, this.cameraVelocityY, targetY, 7.5, effectDt);
       // Keep the wheels above the instruments on fast drops and leave room
       // for the driver's head below the HUD at the crest of a jump.
@@ -888,6 +896,21 @@ export class GameRenderer {
     const c = this.ctx, w = this.width, h = this.height, p = this.palette;
     const points = this.terrainPoints, step = this.detail.terrainStep;
     const scale = this.scale, origin = h * .66 + this.cameraY * scale;
+    if (map === 'straight') {
+      // A flat track needs no sampled ribbons. Keep the kerbs fixed to world metres.
+      c.save(); c.translate(0, origin); c.scale(scale, scale);
+      const width = w / scale;
+      c.fillStyle = '#19273a'; c.fillRect(0, 0, width, h / scale);
+      c.fillStyle = p.dirt; c.fillRect(0, 0, width, 1.42);
+      c.fillStyle = '#2abac5'; c.fillRect(0, 1.42, width, .16);
+      c.fillStyle = '#eef4ee'; c.fillRect(0, 0, width, .14); c.fillRect(0, 1.21, width, .21);
+      for (let x = -(this.cameraX % 4) - 4; x < width; x += 4) {
+        c.fillStyle = '#eb5146'; c.fillRect(x, 0, 2, .14); c.fillRect(x, 1.21, 2, .21);
+        c.fillStyle = '#e1e8ee'; c.fillRect(x, .63, 2.35, .09);
+      }
+      c.fillStyle = '#0d1a2d'; c.fillRect(0, 1.58, width, .14);
+      c.restore(); return;
+    }
     const first = Math.floor((this.cameraX * scale - 24) / step) * step;
     const n = Math.ceil((w + 48) / step) + 2;
     for (let i = 0; i < n; i++) {
@@ -1019,7 +1042,68 @@ export class GameRenderer {
     c.restore();
   }
 
+  drawCircuit() {
+    const c = this.ctx, s = this.scale, width = this.width / s;
+    c.save(); c.translate(0, this.project(0, 0).y); c.scale(s, s);
+    // The grandstands pass more slowly than the pit wall beside the car.
+    const shift = this.cameraX * .28;
+    for (let i = Math.floor(shift / 26) - 1; i * 26 < shift + width; i++) {
+      const x = i * 26 - shift + 2;
+      if (x + 23 < 0) continue;
+      c.save(); c.translate(x, 0);
+      c.fillStyle = '#29536e'; c.fillRect(0, -2.08, 14, 2.1);
+      c.fillStyle = '#183953'; c.fillRect(0, -2.75, 14, .28);
+      c.fillStyle = '#f6fbf6'; c.fillRect(-.4, -2.9, 14.8, .14);
+      c.fillStyle = '#ec594a'; c.fillRect(-.3, -2.76, 14.6, .11);
+      for (let row = 0; row < 4; row++) {
+        const y = -2.05 + row * .35;
+        c.fillStyle = '#6da1b7'; c.fillRect(0, y + .22, 14, .08);
+        // Keep the same crowd as the camera moves, with aisles at the roof supports.
+        for (let seat = 0; seat < 32; seat += this.economy ? 4 : 1) {
+          const x = .32 + Math.floor(seat / 8) * 3.45 + (seat % 8) * .39;
+          const group = Math.abs(i * 23 + row * 47 + seat * 19 + Math.floor(seat * row / 3));
+          if (group % 9 === 0) continue;
+          c.fillStyle = crowdColors[group % crowdColors.length];
+          c.fillRect(x, y + .05, this.economy ? 1.36 : .3, .17);
+          if (this.quality === 'high') {
+            c.fillStyle = group % 4 ? '#e5b798' : '#945b49';
+            c.fillRect(x + .08, y - .08, .14, .14);
+          }
+        }
+      }
+      c.fillStyle = '#1f425e';
+      for (let j = 0; j < 5; j++) c.fillRect(j * 3.45, -2.5, .19, 2.5);
+      for (let j = 0; j < 3; j++) {
+        const fx = .6 + j * 1.55;
+        c.fillStyle = '#1d4865'; c.fillRect(fx, -3.98, .055, 1.1);
+        c.fillStyle = circuitFlags[(j + Math.abs(i)) % 3];
+        c.beginPath(); c.moveTo(fx, -3.98); c.lineTo(fx + 1.24, -3.72); c.lineTo(fx, -3.49); c.fill();
+      }
+      if (i % 2 === 0) {
+        c.fillStyle = '#d6e9e9'; c.fillRect(18.1, -3.54, 2.6, 3.6);
+        c.fillStyle = '#254d67'; c.fillRect(18.1, -3.5, .48, 3.55);
+        c.fillRect(17.52, -3.79, 3.76, 1.08); c.fillRect(19.33, -4.64, .09, 1.1);
+        c.fillStyle = '#76c9db'; c.fillRect(17.7, -3.65, 3.4, .63);
+        c.fillStyle = '#23516e'; c.fillRect(18.78, -3.65, .1, .63); c.fillRect(19.91, -3.65, .1, .63);
+        c.fillStyle = '#f25645'; c.fillRect(17.39, -3.93, 4.02, .16); c.fillRect(18.1, -2.48, 2.6, .26);
+      }
+      c.restore();
+    }
+    c.fillStyle = '#19354b'; c.fillRect(0, -.62, width, .7);
+    c.fillStyle = '#c2dfe6'; c.fillRect(0, -.62, width, .09);
+    for (let x = -(this.cameraX % 6) - 6; x < width; x += 6) {
+      c.fillStyle = '#239fae'; c.fillRect(x, -.48, 3.5, .4);
+      c.lineWidth = .075; c.strokeStyle = '#ffd860'; c.beginPath();
+      for (let j = x + 4.15; j < x + 5.36; j += .44) {
+        c.moveTo(j, -.44); c.lineTo(j + .18, -.28); c.lineTo(j, -.12);
+      }
+      c.stroke();
+    }
+    c.restore();
+  }
+
   drawScenery(map, home) {
+    if (map === 'straight') return this.drawCircuit();
     if (map === 'street') return this.drawStreet();
     const c = this.ctx;
     this.drawVerge(map);
@@ -1081,11 +1165,11 @@ export class GameRenderer {
     for (let distance = Math.max(0, Math.floor((min - origin) / flagSpacing) * flagSpacing); distance + origin < max; distance += flagSpacing) {
       if (finishDistance && distance >= finishDistance - 3) break;
       const x = distance + origin;
-      if (x < min - 2 || (!home && distance === 0 && map !== 'street')) continue;
+      if (x < min - 2 || (!home && distance === 0 && !isPavedTrack(map))) continue;
       if (home && x < min + 7) continue;
       const p = this.project(x, this.roadHeight(x, map, this.difficulty));
-      if (map === 'street') {
-        const end = distance === STREET_STRAIGHT;
+      if (isPavedTrack(map)) {
+        const end = map === 'street' && distance === STREET_STRAIGHT;
         c.save();
         c.fillStyle = end ? '#ffca56' : '#fff8df'; c.fillRect(p.x - 3, p.y, 6, this.scale * 1.22);
         // Leave the starting grid clear for the stacked multiplayer name tags.
@@ -1389,6 +1473,7 @@ export class GameRenderer {
     // Wheel artwork is already clipped to the tyre in the sprite cache.
     c.rotate(-wheel.angle + roadAngle);
     drawWheelArt(c, r, { rim: this.style.rims || 'classic',
+      track: Boolean(VEHICLE_TUNING[vehicle]?.gears),
       paint: this.style.paint || vehicleColors[vehicle] || '#ec7249',
       quality: this.economy ? 'low' : this.quality, tires: this.parts?.tires || 'allterrain',
       cache: this.wheelSprites, diameter: 2 * r * (this.vehicleLayer?.density || this.dpr || 1) / (this.zoom || 1) });
@@ -1574,7 +1659,7 @@ export function vehicleSVG(type = 'jeep', style = {}) {
     amphibian: { body:'M15 53L140 59L227 46L195 77L166 84H46Z', glass:'M143 33H155L173 56H158Z', extra:'<path d="M60 54L84 22H105M23 61L139 66L208 56" stroke="#344e41" stroke-width="4"/><circle cx="44" cy="51" r="11" stroke="#dd6940" stroke-width="7" fill="#ffefc9"/>', radius:23, seat:[119,41,1], lamp:[193,58] },
     firetruck: { body:'M19 81V28H139V24H205L219 81Z', glass:'M145 30H198L207 54H145Z', extra:'<path d="M27 35H62V57H27ZM68 35H103V57H68Z" fill="#a0b3b8" stroke="#344e41" stroke-width="2"/><path d="M20 62H217" stroke="#fff4b6" stroke-width="4"/><path d="M25 14H174V22H25ZM40 14V22M60 14V22M80 14V22M100 14V22M120 14V22M140 14V22M160 14V22" stroke="#405968" stroke-width="3"/><path d="M183 20H198" stroke="#e06148" stroke-width="7"/>', radius:22, seat:[162,39,.84] },
   };
-  const art = silhouettes[type] || silhouettes.jeep;
+  const art = silhouettes[type] || trackSilhouette(type) || silhouettes.jeep;
   const rim = style.rims || 'classic';
   const radius = art.radius;
   const wheels = [67,174].map(x => `<g><circle cx="${x}" cy="84" r="${radius}" fill="#293f34" stroke="#4b604d" stroke-width="4"/><circle cx="${x}" cy="84" r="${radius*.53}" fill="${rim === 'beadlock' ? '#baa46c' : '#c7ccb6'}"/><circle cx="${x}" cy="84" r="${radius*.36}" fill="#586e5c"/>${Array.from({length:rim === 'sport' ? 8 : 5},(_,i)=>{const a=i/(rim === 'sport' ? 8 : 5)*Math.PI*2;return `<path d="M${x+Math.cos(a)*2} ${84+Math.sin(a)*2}L${x+Math.cos(a)*radius*.33} ${84+Math.sin(a)*radius*.33}" stroke="#d1d5bc" stroke-width="2"/>`;}).join('')}<circle cx="${x}" cy="84" r="3" fill="${color}"/></g>`).join('');
@@ -1589,6 +1674,7 @@ export function vehicleSVG(type = 'jeep', style = {}) {
 }
 
 export function mapSVG(map) {
+  if (map === 'straight') return straightLandscape();
   if (map === 'street') return streetLandscape();
   const p = palettes[map] || palettes.meadow;
   const details = {

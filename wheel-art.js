@@ -34,6 +34,37 @@ function arcLabel(c, label, radius, angle) {
   c.restore();
 }
 
+// Low-profile sport wheels for the track chassis. The outside radius stays
+// identical to the tyre in the simulation, including after a tyre change.
+function trackRim(c, paint, low) {
+  const edge = low ? '#8d989d' : radial(c,[[0,'#354656'],[.48,'#141c2c'],[.76,'#566577'],[.81,'#19212e'],[1,'#667481']]);
+  disc(c,0,0,.818,'#11151d','#111722',.036);
+  disc(c,0,0,.768,'#0a111b',edge,.05);
+  disc(c,0,0,.643,'#505b65','#222936',.032);
+  disc(c,0,0,.49,'#373f47','#77818d',.018);
+  if (!low) for (let i=0;i<24;i++) {
+    const angle=i*TAU/24;
+    disc(c,.564*Math.cos(angle),.564*Math.sin(angle),.026,'#1a2633');
+  }
+  c.save(); c.rotate(-.26); c.beginPath(); roundRect(c,.42,-.25,.19,.5,.072);
+  c.fillStyle=paint; c.fill(); c.restore();
+  for (let i=0;i<5;i++) {
+    c.save(); c.rotate(i*TAU/5);
+    for(const direction of [-1,1]) {
+      const fork=[[0,-.14],[direction*.056,-.39],[direction*.23,-.713]];
+      stroke(c,fork,'#080f18',.111);
+      if (!low) stroke(c,fork,'#445466',.028);
+    }
+    c.restore();
+  }
+  disc(c,0,0,.207,'#0a121c',edge,.038);
+  disc(c,0,0,.099,'#ecb64d','#111619',.029);
+  if (!low) {
+    for (let i=0;i<5;i++) disc(c,.15*Math.cos(i*TAU/5),.15*Math.sin(i*TAU/5),.019,'#8e969e');
+    c.beginPath(); c.arc(0,0,.79,3.4,5.54); c.strokeStyle='#aebacd'; c.lineWidth=.016; c.stroke();
+  }
+}
+
 function paintWheel(c, rim, paint, quality, tires) {
   const detailed = quality === 'high';
   const low = quality === 'low';
@@ -58,6 +89,7 @@ function paintWheel(c, rim, paint, quality, tires) {
     c.restore();
   }
   disc(c,0,0,.856,null,'#65716a',.025);
+  if (rim === 'track') { trackRim(c, paint, low); c.restore(); return; }
   disc(c,0,0,.815,null,'#172b31',.055);
   disc(c,0,0,.655,null,'#6a766d',.023);
   disc(c,0,0,.616,null,'#11262f',.037);
@@ -130,7 +162,8 @@ function paintWheel(c, rim, paint, quality, tires) {
 
 /** Wheel sprites retain their exact collision radius while rotating/squashing. */
 export function drawWheelArt(c, radius, { rim = 'classic', paint = '#ec7249', quality = 'high', tires = 'allterrain',
-  cache = wheelSprites, diameter = 2 * radius } = {}) {
+  track = false, cache = wheelSprites, diameter = 2 * radius } = {}) {
+  if (track && rim === 'sport') rim = 'track';
   // Keep small moving wheels close to display size while retaining fine garage lettering.
   const limit = quality === 'high' ? 192 : quality === 'medium' ? 128 : 80;
   const size = Math.min(limit, Math.max(48, Math.ceil((diameter * 1.4 - 1e-6) / 16) * 16));

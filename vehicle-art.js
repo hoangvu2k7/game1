@@ -1,5 +1,6 @@
 import { roundRect } from './app-platform.js';
 import { drawDriver } from './driver-art.js';
+import { VEHICLE_TUNING } from './physics.js';
 
 const TAU = Math.PI * 2;
 const INK = '#20313a';
@@ -856,6 +857,204 @@ function firetruck(c, paint, quality, cabin) {
   }
 }
 
+// Profiles face right, in the same local metres as the moving axles. The
+// lightweight paint swatches use these outlines before their canvases load.
+const trackProfiles = {
+  tecnica: {
+    body: [[-2.19,.16],[-2.19,-.43],[-2.07,-.52],[-1.52,-.56],[-.88,-.93],[-.59,-1.04],[-.21,-1.07],[.16,-1.05],[.43,-.95],[1.1,-.53],[1.63,-.42],[2.18,-.19],[2.25,-.09],[2.23,.26],[2.29,.44],[1.8,.48],[-1.73,.48],[-2.16,.34]],
+    window: [[-.93,-.57],[-.72,-.88],[-.52,-.97],[-.05,-1],[.19,-.97],[.95,-.52],[.11,-.5]],
+    intake: [[-1.02,.14],[-.65,-.17],[-.32,-.04],[-.46,.18],[-.99,.28]],
+    lamp: [[1.54,-.39],[2.15,-.18],[2.01,-.075],[1.73,-.18]],
+    sill: [[-.97,.32],[-.24,.23],[.87,.34],[1.14,.21],[1.17,.46],[-1.1,.46]],
+  },
+  sto: {
+    body: [[-2.19,.12],[-2.21,-.49],[-1.74,-.57],[-1.23,-.74],[-.8,-1.03],[-.47,-1.08],[.14,-1.07],[.43,-.96],[1.12,-.55],[1.84,-.37],[2.24,-.16],[2.19,.12],[2.3,.45],[1.95,.48],[-1.96,.47],[-2.24,.32]],
+    window: [[-1.02,-.61],[-.67,-.94],[-.41,-1.01],[.11,-.99],[.91,-.54],[-.1,-.54]],
+    intake: [[-1.03,.02],[-.71,-.3],[-.27,-.04],[-.46,.15],[-1.01,.28]],
+    lamp: [[1.62,-.37],[2.19,-.18],[2.01,-.06],[1.78,-.12]],
+    sill: [[-1.19,.09],[-.49,.28],[.63,.27],[1.02,.05],[1.1,.47],[-1.09,.47]],
+  },
+  revuelto: {
+    body: [[-2.31,.08],[-2.35,-.43],[-2.21,-.57],[-1.61,-.62],[-1.27,-.75],[-.84,-1.03],[-.51,-1.1],[.1,-1.1],[.38,-1.01],[1.17,-.53],[1.76,-.39],[2.29,-.2],[2.34,.06],[2.26,.19],[2.4,.47],[1.65,.49],[-1.97,.49],[-2.29,.28]],
+    window: [[-.9,-.57],[-.66,-.97],[-.47,-1.02],[.06,-1.02],[.28,-.95],[1,-.53],[.36,-.49],[-.04,-.49]],
+    intake: [[-1.26,-.42],[-.72,-.53],[-.34,-.12],[-.53,.21],[-.98,.3],[-.92,-.15]],
+    lamp: [[1.65,-.38],[2.28,-.2],[2.33,.16],[2.02,-.06],[1.88,-.055]],
+    sill: [[-1.1,.31],[-.44,.22],[.75,.25],[1.17,-.015],[1.19,.49],[-1.15,.49]],
+  },
+  urus: {
+    body: [[-2.27,.3],[-2.35,.06],[-2.35,-.48],[-2.28,-.77],[-1.6,-1.19],[-1.23,-1.32],[-.64,-1.37],[.22,-1.36],[.55,-1.26],[1.2,-.76],[1.99,-.62],[2.26,-.51],[2.35,-.21],[2.31,.1],[2.37,.4],[1.88,.48],[-1.98,.46]],
+    window: [[-1.98,-.85],[-1.47,-1.17],[-1.18,-1.25],[-.57,-1.29],[.22,-1.27],[.48,-1.17],[1.02,-.75],[.19,-.71],[-1.07,-.75]],
+    intake: [[.79,-.57],[1.09,-.61],[.91,-.34],[.78,-.34]],
+    lamp: [[1.63,-.56],[2.21,-.51],[2.27,-.39],[1.98,-.32],[1.8,-.37]],
+    sill: [[-1.16,.17],[-.63,.27],[.82,.2],[1.18,.02],[1.16,.47],[-1.15,.46]],
+  },
+  aventador: {
+    body: [[-2.26,.27],[-2.33,-.45],[-2.22,-.54],[-1.68,-.6],[-1.2,-.74],[-.76,-1.04],[-.37,-1.08],[.16,-1.06],[.46,-.95],[1.16,-.51],[1.76,-.36],[2.27,-.16],[2.3,.16],[2.37,.44],[2.14,.49],[-1.89,.47]],
+    window: [[-1.01,-.58],[-.69,-.98],[-.36,-1],[.17,-.985],[.99,-.5],[.38,-.46],[-.09,-.48]],
+    intake: [[-1.12,-.34],[-.54,-.52],[-.61,.04],[-.83,.27],[-1.08,.24]],
+    lamp: [[1.65,-.34],[2.21,-.17],[2.1,-.03],[1.85,-.12]],
+    sill: [[-1.06,.29],[-.77,.23],[.33,.32],[.99,.17],[1.15,.46],[-1.14,.46]],
+  },
+  countach: {
+    body: [[-2.22,.36],[-2.32,-.28],[-2.28,-.54],[-1.7,-.6],[-1.15,-.69],[-.68,-1.03],[.04,-1.03],[1.17,-.49],[2.31,-.12],[2.34,.15],[2.26,.21],[2.35,.46],[2.1,.48],[-1.98,.47]],
+    window: [[-.82,-.53],[-.59,-.96],[.02,-.96],[.99,-.49],[.07,-.47]],
+    intake: [[-1.21,-.4],[-.82,-.44],[-.19,-.15],[-.68,.14],[-1.03,.15]],
+    lamp: [[1.67,-.3],[2.18,-.15],[2.13,-.045],[1.78,-.14]],
+    sill: [[-1.07,.31],[.45,.27],[1.02,.2],[1.12,.46],[-1.03,.46]],
+  },
+};
+
+const WING = [[-2.31,-1.06],[-1.64,-1.03],[-1.72,-.94],[-2.29,-.94]];
+
+// Reuse the body, glass and side scoops at the small SVG preview scale.
+export function trackSilhouette(id) {
+  const profile = trackProfiles[id];
+  if (!profile) return null;
+  const chassis = VEHICLE_TUNING[id], scale = 107 / chassis.wheelbase;
+  const base = 84 - (chassis.drop - .09) * scale;
+  const path = points => 'M' + points.map(([x,y]) => Math.round(120.5 + x * scale) + ' ' + Math.round(base + y * scale)).join('L') + 'Z';
+  const spoiler = id === 'sto' ? `<path d="${path(WING)}M45 35L55 57" fill="#1b283a" stroke="#1b283a" stroke-width="3"/>` : '';
+  return { body: path(profile.body), glass: path(profile.window), lamp: null,
+    seat: id === 'urus' ? [130,32,.85] : [120,44,.67], radius: Math.round(chassis.radius * scale),
+    extra: `${spoiler}<path d="${path(profile.intake)}${path(profile.sill)}" fill="#1a2736"/><path d="${path(profile.lamp)}" fill="#f0ffff"/>` };
+}
+
+function trackTrim(c, id, paint, quality) {
+  const dark = '#101927';
+  switch (id) {
+    case 'tecnica':
+      shape(c,[[-2.16,-.49],[-1.85,-.59],[-1.5,-.56],[-1.76,-.48]],dark);
+      shape(c,[[-1.69,-.55],[-.85,-.87],[-1.02,-.62],[-1.36,-.54]],'#233447');
+      shape(c,[[-2.21,-.13],[-1.86,-.22],[-1.93,.1],[-2.15,.29]],dark);
+      line(c,[[-.9,.35],[.42,.33],[.9,.38]],'#ffdd44',.034);
+      line(c,[[1.88,.13],[2.05,.34],[2.24,.36]],paint,.08);
+      break;
+    case 'sto':
+      // Tall swan-neck wing, roof scoop and louvres on the front arches.
+      shape(c,[[-2.12,-.52],[-2.17,-.95],[-2.05,-.95],[-1.91,-.55]],dark);
+      shape(c,WING,'#293745',dark,.038);
+      shape(c,[[-2.35,-1.12],[-2.23,-1.1],[-2.22,-.91],[-2.34,-.88]],paint,dark,.026);
+      shape(c,[[-1.4,-.75],[-.74,-1.16],[-.41,-1.15],[-.4,-1.07],[-.8,-1.01]],dark);
+      shape(c,[[-1.64,-.58],[-.89,-.93],[-1.05,-.58]],'#222d3b');
+      for (let i=0;i<3;i++) line(c,[[1.16+i*.1,-.44],[1.12+i*.1,-.3]],dark,.045);
+      line(c,[[-.97,.28],[-.51,.37],[.74,.37],[.99,.22]],'#fae0c1',.03);
+      line(c,[[1.86,.16],[2.02,.34],[2.25,.38]],'#fe5437',.075);
+      if (quality !== 'low') {
+        c.save(); c.translate(.19,-.025); c.transform(1,0,-.18,1,0,0);
+        c.font = '900 italic .22px Arial'; c.fillStyle = '#f9f1df'; c.textAlign = 'center'; c.fillText('STO',0,0); c.restore();
+      }
+      break;
+    case 'revuelto':
+      shape(c,[[-2.32,-.53],[-1.85,-.66],[-1.47,-.58],[-2.06,-.46]],dark);
+      shape(c,[[-1.54,-.56],[-.86,-.98],[-1.01,-.6],[-1.18,-.45]],'#162534');
+      line(c,[[-1.03,-.29],[-.72,-.46],[-.42,-.12],[-.59,.16]],'#58677c',.035);
+      shape(c,[[-.35,-.11],[.92,-.35],[.44,-.16],[-.51,.22]],'#ffffff40');
+      line(c,[[1.78,-.3],[2.07,-.15],[2.28,-.18]],'#d2ffff',.042);
+      line(c,[[2.07,-.15],[2.32,.19]],'#cefaff',.048);
+      line(c,[[-2.32,-.38],[-2.12,-.32],[-1.99,-.42]],'#ff7b6b',.045);
+      line(c,[[-.8,.39],[.83,.34],[1.04,.2]],'#aab8d5',.026);
+      break;
+    case 'urus':
+      shape(c,[[-2.19,-.88],[-1.72,-1.2],[-1.4,-1.21],[-2.02,-.84]],dark);
+      shape(c,[[-2.29,-1.21],[-1.46,-1.27],[-1.54,-1.15],[-2.13,-1.1]],paint,dark,.028);
+      line(c,[[-1.21,-1.24],[-1.46,-.78]],dark,.082);
+      line(c,[[-.29,-1.29],[-.35,-.74]],dark,.1);
+      line(c,[[-.35,-.72],[-.38,-.18],[-.33,.23]],'#172331a3',.023);
+      line(c,[[-1.51,-.69],[-1.12,-.32],[-.9,.19],[-.33,.23],[.78,.15],[.93,-.67]],'#172331a3',.021);
+      for (const x of [-1.08,-.24]) line(c,[[x,-.58],[x+.19,-.58]],'#203039',.043);
+      shape(c,[[1.96,-.24],[2.35,-.27],[2.3,.14],[2.37,.38],[1.97,.34]],dark);
+      for (let i=0;i<3;i++) line(c,[[2.06,-.15+i*.1],[2.29,-.15+i*.1]],'#4d5c6e',.025);
+      line(c,[[2.03,.12],[2.19,.33],[2.34,.32]],paint,.075);
+      line(c,[[-1.06,.34],[.79,.32],[1.08,.21]],'#a6b1b6',.041);
+      break;
+    case 'aventador':
+      shape(c,[[-1.59,-.52],[-.8,-.97],[-1.02,-.61]],dark);
+      shape(c,[[-1.03,-.29],[-.63,-.44],[-.75,-.18],[-.91,-.07]],'#40536b');
+      shape(c,[[-.61,.11],[.98,-.37],[.61,-.12],[-.71,.24]],'#ffffff38');
+      line(c,[[-.59,-.46],[-.32,-.23],[.54,-.37]],'#0a1c3b75',.028);
+      line(c,[[1.78,-.27],[2.02,-.12],[2.17,-.14]],'#edfaff',.052);
+      line(c,[[2.02,-.12],[1.94,-.23]],'#edfaff',.039);
+      line(c,[[-.88,.34],[-.07,.41],[.79,.33]],paint,.052);
+      break;
+    case 'countach':
+      shape(c,[[-1.85,-.58],[-1.16,-.69],[-.74,-.99],[-.98,-.56]],dark);
+      for (let i=0;i<4;i++) line(c,[[-1.43+i*.127,-.59],[-1.4+i*.127,-.63-i*.032]],'#7e92a3',.021);
+      line(c,[[-.62,-.64],[.63,-.64]],'#121e2c',.024);
+      line(c,[[-.49,-.64],[-.46,-.5]],'#121e2c',.034);
+      shape(c,[[-1.04,-.35],[-.8,-.34],[-.36,-.15],[-.7,-.18]],'#38495c');
+      line(c,[[1.86,.08],[2.3,.08]],dark,.07);
+      line(c,[[1.94,.37],[2.19,.37],[2.26,.28]],paint,.065);
+      break;
+  }
+}
+
+function drawTrackBody(c, id, color, quality, cabin) {
+  const { body, window, lamp, intake, sill } = trackProfiles[id];
+  const { wheelbase, radius, drop } = VEHICLE_TUNING[id];
+  const suv = id === 'urus', retro = id === 'countach';
+  const carbon = '#101a28', edge = '#182437';
+  const paint = c.createLinearGradient(0, suv ? -1.33 : -1.08, 0, .49);
+  for (const [at, shade] of [[0,.5],[.24,.03],[.39,.27],[.48,.04],[.58,-.11],[.76,-.28],[.91,.01],[1,-.46]]) {
+    paint.addColorStop(at, tint(color, shade));
+  }
+  shape(c,body,paint,edge,.044);
+  c.save(); shape(c,body); c.clip();
+  const belt = suv ? -.71 : -.48;
+  shape(c,[[-2.4,belt-.09],[-.88,belt-.04],[.18,belt+.04],[1.77,belt+.02],[.09,belt+.19],[-1.7,belt+.14]],'#ffffff33');
+  shape(c,[[-2.4,.02],[-1.3,-.21],[-.6,.07],[1.12,-.31],[.75,.15],[-.98,.35]],'#10203532');
+  shape(c,[[-1.08,.29],[.77,.06],[1.11,-.22],[1.06,.23],[-.69,.35]],'#ffffff34');
+  line(c,[[-2.28,belt+.08],[-1.55,belt+.01],[-.86,belt+.06],[.42,belt+.14],[1.59,belt+.09]],'#fffdfa8a',.021);
+  line(c,[[1.11,belt-.06],[1.71,belt+.12],[2.31,belt+.3]],'#ffffff94',.037);
+  const glass = c.createLinearGradient(.1,-1.25,.28,-.46);
+  glass.addColorStop(0,'#7093ab'); glass.addColorStop(.43,'#284158'); glass.addColorStop(1,'#0c1624');
+  shape(c,window,glass,edge,.049);
+  c.restore();
+  c = cabin(suv ? .16 : -.12, suv ? -.25 : -.17, '#db7249', suv ? .69 : .565, window);
+  // Tint the windscreen over the animated driver, leaving the body cacheable.
+  shape(c,window,'#081d3760',carbon,.025);
+  glassReflection(c,window);
+  if (!suv) {
+    line(c,[[-.48,-.97],[-.61,-.55]],edge,.048);
+    line(c,[[.11,-.98],[.89,-.54]],'#d7eeff99',.023);
+    line(c,[[-.59,-.49],[-.37,.21],[.71,.2],[.9,-.42]],'#11203485',.017);
+    line(c,[[-.37,-.37],[-.2,-.36]],'#152630c9',.034);
+    shape(c,[[1.83,.32],[2,-.01],[2.21,-.07],[2.37,.45],[1.78,.46]],carbon);
+  }
+  shape(c,intake,'#0a1320',edge,.03);
+  line(c,intake.slice(0,3),'#e9faff72',.021);
+  shape(c,sill,carbon);
+  const tail = suv ? -.59 : -.35;
+  shape(c,[[-2.18,.02],[-1.82,.09],[-1.65,.47],[-1.95,.47],[-2.27,.32]],carbon);
+  line(c,[[-2.21,.06],[-1.99,.07]],'#8290a1',.1);
+  line(c,[[-2.23,.06],[-2.04,.07]],'#101926',.056);
+  shape(c,lamp,carbon);
+  line(c,lamp.slice(0,2),'#f1ffff',.038);
+  line(c,[[-2.18,tail],[-1.81,tail+.025]],carbon,.116);
+  line(c,[[-2.2,tail],[-1.81,tail+.025]],'#fd424b',.062);
+  line(c,[[-2.17,tail-.01],[-1.88,tail]],'#ffca98',.015);
+  trackTrim(c,id,paint,quality);
+  // Subtle rim lips over dark wheel wells. The tyres themselves are animated
+  // by the suspension solver, so leave room for their compression travel.
+  for (const x of [-wheelbase / 2, wheelbase / 2]) {
+    const y = drop - .09, r = radius + .066;
+    c.beginPath();
+    if (retro || suv) {
+      c.moveTo(x-r,y+.07); c.lineTo(x-r*.93,y-r*.48); c.lineTo(x-r*.55,y-r*.91);
+      c.lineTo(x+r*.5,y-r*.91); c.lineTo(x+r*.95,y-r*.48); c.lineTo(x+r,y+.07);
+    } else c.arc(x,y,r,Math.PI-.16,TAU+.16);
+    c.fillStyle='#0c1422'; c.fill();
+    c.strokeStyle=suv ? '#242b36' : tint(color,-.34); c.lineWidth=suv ? .089 : .042; c.stroke();
+    if (quality !== 'low') {
+      c.strokeStyle=suv ? '#647280' : tint(color,.39); c.lineWidth=.012; c.stroke();
+    }
+  }
+  line(c,[[1.94,.454],[Math.max(...body.map(([x]) => x)),.454]],carbon,.065);
+  const x = suv ? .77 : .67, y = suv ? -.87 : -.62;
+  line(c,[[x+.07,y+.19],[x-.04,y+.01]],carbon,.046);
+  shape(c,[[x-.21,y-.036],[x-.12,y-.074],[x+.025,y-.058],[x+.08,y+.014],[x-.035,y+.066],[x-.18,y+.041]],paint,carbon,.028);
+  line(c,[[x-.16,y-.034],[x-.038,y-.045]],'#ffffffad',.021);
+}
+
 const artists = {
   buggy, truck, rally, monster, crawler, rover, hotrod, atv, pickup, supercar, safari,
   rallyvan, snowcat, tractor, deserttruck, speedster, formula, dirtbike, ev, amphibian, firetruck,
@@ -872,7 +1071,8 @@ export function drawAlternateLayers(rear, front, vehicle, paint, quality, drawOc
     drawOccupant?.(seat);
     return front;
   };
-  (artists[vehicle] || buggy)(rear, paintFinish(rear, paint), quality, cabin);
+  if (trackProfiles[vehicle]) drawTrackBody(rear, vehicle, /^#[0-9a-f]{6}$/i.test(paint) ? paint : '#e4b33b', quality, cabin);
+  else (artists[vehicle] || buggy)(rear, paintFinish(rear, paint), quality, cabin);
   if (front !== rear) front.restore();
   rear.restore();
   return seat;

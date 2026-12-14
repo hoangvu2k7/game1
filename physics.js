@@ -3,11 +3,14 @@
  * seconds, y points up, and positive angles rotate counter-clockwise.
  */
 
+import { trackCars } from './track-cars.js';
+
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 // A car can balance on a bumper or slanted roof as well as directly on its roof.
 export const STUCK_SECONDS = 5;
 export const START_X = 6;
 export const STREET_STRAIGHT = 500;
+export const isPavedTrack = map => map === 'street' || map === 'straight';
 // Move the entire hill profile, including its gradual difficulty ramp, beyond
 // the test straight. World coordinates start before the player's odometer.
 const STREET_OFFSET = START_X + STREET_STRAIGHT - 12;
@@ -33,7 +36,7 @@ const TERRAIN_WAVES = {
 function terrainSample(x, map, difficulty, out) {
   if (map === 'street') x -= STREET_OFFSET;
   const p = x - 12;
-  if (p <= 0) {
+  if (map === 'straight' || p <= 0) {
     out.height = out.slope = out.curvature = 0;
     return out;
   }
@@ -79,6 +82,7 @@ const HULL_CLEARANCE = 5 / (2 * HULL_GRID) + 0.008;
 /** The rendered road and the contact solver share the same start and profile. */
 export function terrainHeight(x, map = 'meadow', difficulty = 'hard') {
   const stage = mapName(map);
+  if (stage === 'straight') return 0;
   if (stage === 'street') x -= STREET_OFFSET;
   const p = x - 12;
   const fade = smooth(p / 18);
@@ -99,6 +103,14 @@ export function terrainHeight(x, map = 'meadow', difficulty = 'hard') {
 
 export function terrainSlope(x, map = 'meadow', difficulty = 'hard') {
   return terrainSample(x, mapName(map), difficulty, slopeSample).slope;
+}
+
+// Convert stock sprint times to launch force per kg. The extra force offsets
+// rolling resistance and the beginning of the torque falloff below 100 km/h.
+function trackTuning(id, chassis) {
+  const car = trackCars[id];
+  return { ...chassis, engine: (100 / 3.6) / car.zeroTo100 + .71, speed: car.topKmh / 3.6,
+    gears: car.gears, rearDrive: car.drive === 'RWD' };
 }
 
 /** Actual chassis differences used by physics and the vehicle preview. */
@@ -125,6 +137,12 @@ export const VEHICLE_TUNING = Object.freeze({
   ev: { mass: 221, wheelbase: 2.35, radius: 0.47, drop: 0.55, inertia: 1.97, engine: 8.6, speed: 28.5, grip: 1.59, air: 1.48 },
   amphibian: { mass: 295, wheelbase: 2.96, radius: 0.65, drop: 0.86, inertia: 2.76, engine: 8.3, speed: 28, grip: 1.86, air: 1.46 },
   firetruck: { mass: 440, wheelbase: 3.5, radius: 0.63, drop: 0.73, inertia: 3.95, engine: 8.5, speed: 24.5, grip: 1.9, air: 0.89 },
+  tecnica: trackTuning('tecnica', { mass: 199, wheelbase: 2.86, radius: .418, drop: .44, inertia: 2.52, grip: 1.73, air: 1.14 }),
+  sto: trackTuning('sto', { mass: 189, wheelbase: 2.88, radius: .425, drop: .435, inertia: 2.6, grip: 1.87, air: 1.08 }),
+  revuelto: trackTuning('revuelto', { mass: 229, wheelbase: 3.02, radius: .446, drop: .45, inertia: 2.98, grip: 1.95, air: 1.03 }),
+  urus: trackTuning('urus', { mass: 292, wheelbase: 3.08, radius: .505, drop: .58, inertia: 3.4, grip: 1.91, air: 1.1 }),
+  aventador: trackTuning('aventador', { mass: 218, wheelbase: 2.99, radius: .435, drop: .445, inertia: 2.95, grip: 1.82, air: 1.05 }),
+  countach: trackTuning('countach', { mass: 212, wheelbase: 2.96, radius: .43, drop: .43, inertia: 2.86, grip: 1.88, air: 1.12 }),
 });
 
 // Collision outlines follow the rendered bumpers, underbody and roof, in metres
@@ -152,11 +170,17 @@ export const VEHICLE_HULLS = Object.freeze({
   ev: [[-1.73, -.39], [-1.69, .83], [-1.24, 1.44], [-.86, 1.57], [.52, 1.57], [1.15, .71], [1.68, .56], [1.79, -.39]],
   amphibian: [[-2.17, -.1], [-2.28, .49], [-1.3, .6], [-.98, 1.38], [.17, 1.38], [.75, 1.02], [1.11, .61], [2.36, .67], [1.61, -.19], [1.13, -.43], [-1.44, -.43]],
   firetruck: [[-2.34, -.43], [-2.32, 1.42], [-2.19, 1.89], [1.67, 1.89], [2.15, 1.56], [2.32, .64], [2.38, -.43]],
+  tecnica: [[-2.18,-.43],[-2.21,.46],[-1.43,.59],[-.62,1.08],[.16,1.08],[1.11,.54],[2.23,.15],[2.29,-.48]],
+  sto: [[-2.21,-.44],[-2.31,1.02],[-1.8,1.02],[-.73,1.13],[.15,1.13],[1.08,.55],[2.25,.16],[2.3,-.48]],
+  revuelto: [[-2.32,-.43],[-2.33,.51],[-1.46,.63],[-.68,1.1],[.19,1.1],[1.13,.53],[2.32,.18],[2.4,-.49]],
+  urus: [[-2.28,-.44],[-2.34,.76],[-1.22,1.37],[.31,1.37],[1.14,.74],[2.24,.5],[2.36,-.44]],
+  aventador: [[-2.28,-.46],[-2.33,.51],[-1.25,.73],[-.7,1.08],[.2,1.08],[1.16,.5],[2.29,.13],[2.37,-.49]],
+  countach: [[-2.26,-.46],[-2.32,.53],[-1.16,.7],[-.68,1.04],[.05,1.04],[1.18,.5],[2.32,.11],[2.34,-.48]],
 });
 
 export const DEFAULT_PARTS = Object.freeze({ tires: 'allterrain', suspension: 'stock', engine: 'stock', gearbox: 'balanced', boost: 'none', tank: 'stock', utility: 'none', protection: 'none' });
 const tyreParts = {
-  road: { grip: 0.91, speed: 1.07, radius: 0.97, matches: ['coast', 'street'] },
+  road: { grip: 0.91, speed: 1.07, radius: 0.97, matches: ['coast', 'street', 'straight'] },
   allterrain: { grip: 1, speed: 1, radius: 1, matches: ['meadow'] },
   mud: { grip: 1.15, speed: 0.94, radius: 1.06, matches: ['meadow', 'volcano', 'forest'] },
   paddle: { grip: 0.95, speed: 0.96, radius: 1.04, matches: ['desert'] },
@@ -256,8 +280,11 @@ export class GamePhysics {
     this.reboundDamping = this.damping * 1.48;
     this.engineForce = v.mass * (v.engine + engine * 0.55) * motor.torque * gears.torque * (1 + level('gearbox') * 0.035) * (1 + level('turbo') * 0.045);
     this.maxSpeed = (v.speed + engine * 1.1 + level('gearbox') * 0.45 + level('turbo') * 0.6) * motor.speed * gears.speed * tyre.speed;
+    this.gearCount = !v.gears ? 0 : parts.gearbox === 'balanced' ? v.gears : parts.gearbox === 'short' ? 5 : 6;
+    this.rearDrive = v.rearDrive === true;
+    this.drag = v.gears ? .00022 : .0014;
     const matched = tyre.matches.includes(this.config.map);
-    const terrainGrip = ({ alpine: 0.8, desert: 0.9, volcano: 0.87, forest: 0.84, canyon: 0.93, coast: 1.06, street: 1.1 })[this.config.map] || 1;
+    const terrainGrip = isPavedTrack(this.config.map) ? 1.1 : ({ alpine: 0.8, desert: 0.9, volcano: 0.87, forest: 0.84, canyon: 0.93, coast: 1.06 })[this.config.map] || 1;
     this.grip = (v.grip + tires * 0.13) * tyre.grip * terrainGrip * (matched ? parts.tires === 'allterrain' ? 1.04 : 1.25 : 1);
     this.airControl = (v.air + suspension * 0.035 + level('handling') * 0.09) * shocks.air;
     this.brakeForce = 1.8 + level('brakes') * 0.15;
@@ -265,6 +292,8 @@ export class GamePhysics {
     const kit = nitroKit(parts.boost);
     this.boostMultiplier = kit ? kit.multiplier + level('turbo') * 0.045 : 1;
     if (this.state) {
+      this.state.maxSpeed = this.maxSpeed;
+      this.state.gearCount = this.gearCount;
       this.state.wheelbase = this.wheelbase;
       this.state.wheelRadius = this.wheelRadius;
       this.state.axleDrop = this.axleDrop;
@@ -287,6 +316,9 @@ export class GamePhysics {
       vy: 0,
       angularVelocity: 0,
       speed: 0,
+      maxSpeed: this.maxSpeed,
+      gearCount: this.gearCount,
+      throttle: 0,
       onGround: true,
       crashed: false,
       crashReason: '',
@@ -513,9 +545,10 @@ export class GamePhysics {
     const gas = s.crashed ? 0 : clamp(Number(input.gas) || 0, 0, 1);
     const brake = s.crashed ? 0 : clamp(Number(input.brake) || 0, 0, 1);
     const boost = !s.crashed && this.boostMultiplier > 1 ? clamp(Number(input.boost) || 0, 0, 1) : 0;
+    s.throttle = gas;
     s.boosting = boost > 0 && gas > 0;
     const speedLimit = this.maxSpeed * (1 + boost * 0.2);
-    let fx = -s.vx * this.mass * (0.018 + Math.abs(s.vx) * 0.0014);
+    let fx = -s.vx * this.mass * (0.018 + Math.abs(s.vx) * this.drag);
     let fy = -this.mass * this.gravity;
     let torque = -s.angularVelocity * this.inertia * 0.11;
     let grounded = 0;
@@ -545,7 +578,19 @@ export class GamePhysics {
         );
         this._wheelLoads[i] = normal;
         if (normal > this.mass * 0.1) {
-          let drive = gas * this.engineForce * (1 + boost * (this.boostMultiplier - 1)) * 0.5 * clamp(1 - Math.max(0, tangentVelocity) / speedLimit, 0, 1.25);
+          const ratio = Math.max(0, tangentVelocity) / speedLimit;
+          const power = this.engineForce * (1 + boost * (this.boostMultiplier - 1));
+          let drive;
+          if (this.gearCount) {
+            // Track gearboxes sustain torque into the upper gears. At redline
+            // only balance drag and the rolling resistance of the two tyres.
+            const cruise = speedLimit * (.018 + 2 * .011 + speedLimit * this.drag);
+            const available = Math.min(power * (1 - .23 * ratio * ratio),
+              this.mass * (cruise + 1.6 * (speedLimit - tangentVelocity)));
+            drive = gas * Math.max(0, available) * (this.rearDrive ? (i === 0 ? 1 : 0) : .5);
+          } else {
+            drive = gas * power * .5 * clamp(1 - ratio, 0, 1.25);
+          }
           if (brake) {
             // The brake first slows the car, then becomes reverse.
             drive -= brake * this.engineForce * 0.5 * (tangentVelocity > 0.9 ? this.brakeForce : 0.64);
