@@ -1,8 +1,9 @@
+import { roundRect } from './app-platform.js';
 import { partSlots } from './catalog.js';
 
 const TAU = Math.PI * 2;
 const wheelSprites = new Map();
-const MAX_SPRITES = 24;
+const MAX_SPRITES = 12;
 const tireLabels = new Map(partSlots.find(slot => slot.id === 'tires').items.map(item => [item.id, item.name.toUpperCase()]));
 
 function disc(c, x, y, radius, fill, stroke, width = .015) {
@@ -81,7 +82,7 @@ function paintWheel(c, rim, paint, quality, tires) {
       if (detailed) disc(c,Math.cos(a+.075)*.34,Math.sin(a+.075)*.34,.01,'#536769');
     }
     c.save(); c.rotate(-.35); c.fillStyle = '#ba6540';
-    c.beginPath(); c.roundRect(.32,-.18,.12,.29,.04); c.fill();
+    c.beginPath(); roundRect(c, .32,-.18,.12,.29,.04); c.fill();
     stroke(c,[[.35,-.12],[.35,.03]],'#edb478',.016); c.restore();
   }
   if (rim === 'steel') {
@@ -128,21 +129,23 @@ function paintWheel(c, rim, paint, quality, tires) {
 }
 
 /** Wheel sprites retain their exact collision radius while rotating/squashing. */
-export function drawWheelArt(c, radius, { rim = 'classic', paint = '#ec7249', quality = 'high', tires = 'allterrain' } = {}) {
-  const key = `${rim}:${paint}:${quality}:${tires}`;
-  let sprite = wheelSprites.get(key);
+export function drawWheelArt(c, radius, { rim = 'classic', paint = '#ec7249', quality = 'high', tires = 'allterrain',
+  cache = wheelSprites, diameter = 2 * radius } = {}) {
+  // Keep small moving wheels close to display size while retaining fine garage lettering.
+  const limit = quality === 'high' ? 192 : quality === 'medium' ? 128 : 80;
+  const size = Math.min(limit, Math.max(48, Math.ceil((diameter * 1.4 - 1e-6) / 16) * 16));
+  const key = `${rim}:${paint}:${quality}:${tires}:${size}`;
+  let sprite = cache.get(key);
   if (!sprite && typeof document !== 'undefined') {
     sprite = document.createElement('canvas');
-    const size = quality === 'high' ? 192 : quality === 'medium' ? 128 : 96;
     sprite.width = sprite.height = size;
     const brush = sprite.getContext('2d');
     brush.translate(size/2,size/2); brush.scale(size/2,size/2);
     paintWheel(brush,rim,paint,quality,tires);
-    wheelSprites.set(key,sprite);
-    if(wheelSprites.size>MAX_SPRITES)wheelSprites.delete(wheelSprites.keys().next().value);
+    if (cache.size >= MAX_SPRITES) cache.delete(cache.keys().next().value);
   }
   if (sprite) {
-    wheelSprites.delete(key); wheelSprites.set(key,sprite);
+    cache.delete(key); cache.set(key, sprite);
     c.drawImage(sprite,-radius,-radius,radius*2,radius*2);
   } else {
     c.save(); c.scale(radius,radius); paintWheel(c,rim,paint,quality,tires); c.restore();

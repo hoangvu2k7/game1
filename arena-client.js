@@ -8,6 +8,7 @@ function blendFields(a, b, fields, amount, buffer) {
   const result = buffer && buffer !== a && buffer !== b ? buffer : {};
   for (const key in result) if (!(key in b)) delete result[key];
   Object.assign(result, b);
+  if (a === b || amount === 1) return result;
   for (const key of fields) {
     if (Number.isFinite(a[key]) && Number.isFinite(b[key])) result[key] = a[key] + (b[key] - a[key]) * amount;
   }
@@ -67,6 +68,7 @@ export class ArenaClient {
     this.room = null;
     this.connected = false;
     this.snapshots = [];
+    this.displayPlayers = new WeakSet();
     this.socket = null;
     this.closed = true;
     this.timer = null;
@@ -184,9 +186,11 @@ export class ArenaClient {
     return true;
   }
 
-  sample(now = performance.now()) {
-    const latest = this.snapshots.at(-1);
-    if (!latest) return [];
+  // A caller can retain its own display buffer. Snapshots and unbuffered
+  // results must remain independent, including the two suspension states.
+  sample(now = performance.now(), output = []) {
+    const latest = this.snapshots[this.snapshots.length - 1];
+    if (!latest) { output.length = 0; return output; }
     // Render one snapshot behind, using local monotonic receive time so clocks
     // on different phones never affect vehicle positions.
     const target = now - 90;
@@ -196,10 +200,22 @@ export class ArenaClient {
       if (snapshot.receivedAt >= target) { after = snapshot; break; }
     }
     const amount = Math.max(0, Math.min(1, (target - before.receivedAt) / (after.receivedAt - before.receivedAt || 1)));
-    return after.players.map(player => {
-      const previous = before.players.find(candidate => candidate.id === player.id);
-      return { ...player, state: interpolateState(previous?.state, player.state, amount) };
-    });
+    if (this.snapshots.some(snapshot => snapshot.players === output)) output = [];
+    for (let i = 0; i < after.players.length; i++) {
+      const player = after.players[i];
+      const previous = before.players[i]?.id === player.id ? before.players[i] : before.players.find(candidate => candidate.id === player.id);
+      const cached = output[i];
+      const same = cached?.id === player.id && this.displayPlayers.has(cached);
+      const view = same ? cached : {};
+      if (!same) this.displayPlayers.add(view);
+      const state = interpolateState(previous?.state, player.state, amount, view.state || {});
+      if (same) for (const key in view) if (!(key in player)) delete view[key];
+      Object.assign(view, player);
+      view.state = state;
+      output[i] = view;
+    }
+    output.length = after.players.length;
+    return output;
   }
 
   leave() {

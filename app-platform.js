@@ -1,4 +1,19 @@
 /** Browser / standalone / Android behavior without a native runtime dependency. */
+
+// All game artwork uses positive dimensions and one radius. Older WebViews
+// can trace the same shape with arcTo without patching canvas prototypes.
+export function roundRect(ctx, x, y, width, height, radius) {
+  if (ctx.roundRect) { ctx.roundRect(x, y, width, height, radius); return; }
+  const r = Math.min(radius, width / 2, height / 2);
+  const right = x + width, bottom = y + height;
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(right, y, right, bottom, r);
+  ctx.arcTo(right, bottom, x, bottom, r);
+  ctx.arcTo(x, bottom, x, y, r);
+  ctx.arcTo(x, y, right, y, r);
+  ctx.closePath();
+}
+
 export async function requestLandscape() {
   const handheld = matchMedia('(pointer: coarse)').matches || Boolean(window.HillRushAndroid);
   if (!handheld) return;

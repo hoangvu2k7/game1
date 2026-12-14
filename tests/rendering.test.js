@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { maps } from '../catalog.js';
+import { maps, vehicles, characters } from '../catalog.js';
 import { GamePhysics } from '../physics.js';
-import { GameRenderer, traceRoadBand, vehicleSVG } from '../renderer.js';
+import { GameRenderer, setRoadNormals, vehicleSVG } from '../renderer.js';
 import { drawWheelArt } from '../wheel-art.js';
 
 test('terrain bands stay below the collision profile on steep and uneven slopes', () => {
@@ -10,17 +10,13 @@ test('terrain bands stay below the collision profile on steep and uneven slopes'
     { x: 0, y: 220 }, { x: 8, y: 213 }, { x: 16, y: 199 },
     { x: 24, y: 204 }, { x: 32, y: 187 },
   ];
-  const path = [];
-  const context = { beginPath() {}, moveTo(x, y) { path.push({ x, y }); }, lineTo(x, y) { path.push({ x, y }); } };
-
   const width = 16;
-  traceRoadBand(context, road, width / 2);
-  assert.equal(path.length, road.length);
+  setRoadNormals(road);
   for (let i = 0; i < road.length; i++) {
     const previous = road[Math.max(0, i - 1)], next = road[Math.min(road.length - 1, i + 1)];
     const dx = next.x - previous.x, dy = next.y - previous.y, length = Math.hypot(dx, dy);
     const nx = -dy / length, ny = dx / length;
-    const displacement = { x: path[i].x - road[i].x, y: path[i].y - road[i].y };
+    const displacement = { x: road[i].nx * width / 2, y: road[i].ny * width / 2 };
     const normalOffset = displacement.x * nx + displacement.y * ny;
     assert.ok(Math.abs(normalOffset - width / 2) < 1e-9, `surface band must follow the lower road normal at point ${i}`);
     assert.ok(Math.abs(displacement.x * dx + displacement.y * dy) < 1e-9, `band offset must not slide along the road at point ${i}`);
@@ -45,7 +41,7 @@ test('low graphics bounds canvas memory on a high resolution display and reuses 
     assert.ok(stats.canvasBytes < 3900000, 'the two RGBA stores must remain below 3.9 MB');
     assert.equal(renderer.background, background, 'quality changes must reuse the cached canvas');
     assert.equal(background.width, canvas.width);
-    assert.equal(background.height, canvas.height);
+    assert.equal(background.height, Math.ceil(canvas.height * .7), 'do not reserve memory for sky behind the mountains');
     assert.ok(stats.dpr <= 1);
     let invalidations = 0;
     renderer.onInvalidate = () => invalidations++;
@@ -133,7 +129,7 @@ function spectatorRenderer() {
     particles: [], floaters: [], tracks: [], impactOffset: 0, impactVelocity: 0, shake: 0,
     roadHeight: () => 0,
   });
-  for (const method of ['drawBackground', 'drawTerrain', 'drawTracks', 'drawScenery', 'drawFinishLine',
+  for (const method of ['drawBackground', 'drawTerrain', 'drawTracks', 'drawScenery', 'drawMilestones', 'drawFinishLine',
     'drawPickups', 'drawShadows', 'drawVehicle', 'drawParticles', 'updateDrivingEffects', '_recordPerformance']) {
     renderer[method] = () => {};
   }
@@ -273,6 +269,117 @@ for (const { id: map } of maps) {
   }
 }
 
+test('lite limits backing pixels, cached terrain, particles and tracks on large displays', t => {
+  const { renderer } = canvasRenderer(t);
+  renderer.canvas.getBoundingClientRect = () => ({ width: 3840, height: 2160 });
+  renderer.particles = Array(80).fill({}); renderer.tracks = Array(100).fill({});
+  const stats = renderer.setQuality('lite');
+  assert.equal(stats.targetFps, 30);
+  assert.ok(stats.pixels <= 261000);
+  assert.equal(stats.particles, 20);
+  assert.equal(stats.tracks, 24);
+  renderer.reset();
+  renderer.render({ map: 'meadow', mode: 'playing', state: new GamePhysics().state });
+  assert.equal(renderer.mountainLayers.filter(Boolean).length, 2);
+  assert.ok(renderer.getPerformanceStats().canvasBytes < 3500000);
+});
+
+test('adaptive mode measures actual presentations, steps down first and slowly recovers', t => {
+  const { renderer } = canvasRenderer(t);
+  renderer.initialQuality = 'high';
+  renderer.setQuality('auto');
+  const sample = (count, draw, dt, active = true) => {
+    for (let i = 0; i < count; i++) renderer._recordPerformance(draw, 1 / 60, active, dt);
+  };
+  sample(250, 48, .05, false);
+  document.hidden = true;
+  sample(250, 48, .05);
+  document.hidden = false;
+  sample(30, 48, .2);
+  assert.equal(renderer.performanceSamples, 0);
+  sample(30, 2, 1 / 30);
+  assert.equal(renderer.pendingQuality, null, 'a brief hitch cannot trigger an immediate downgrade');
+  sample(70, 2, 1 / 30);
+  assert.equal(renderer.pendingQuality, 'medium', 'slow GPU presentation matters even with cheap JS');
+  renderer.render({ mode: 'home', visible: false });
+  assert.equal(renderer.quality, 'high');
+  renderer.render({ mode: 'home' });
+  assert.equal(renderer.quality, 'medium');
+  sample(390, 2, 1 / 30);
+  assert.equal(renderer.pendingQuality, null, 'healthy 30 FPS should remain stable');
+  sample(200, 2, 1 / 30);
+  assert.equal(renderer.pendingQuality, 'high');
+  renderer.setQuality('low');
+  sample(600, 40, .06);
+  assert.equal(renderer.pendingQuality, null, 'user selection always wins');
+  renderer.initialQuality = 'low';
+  renderer.setQuality('auto');
+  sample(650, 1, 1 / 30);
+  assert.equal(renderer.pendingQuality, null, 'stay within the device’s starting tier');
+  sample(180, 32, 1 / 30);
+  assert.equal(renderer.pendingQuality, 'lite');
+});
+
+test('panoramas reuse strips through short motions and refresh on season, map, size and quality changes', t => {
+  const { renderer } = canvasRenderer(t);
+  const sky = t.mock.method(renderer, 'drawSky');
+  const frame = { map: 'alpine', mode: 'playing', state: new GamePhysics({ map: 'alpine' }).state };
+  renderer.render(frame);
+  const before = [...renderer.mountainLayers];
+  assert.equal(before.length, 3);
+  renderer.render(frame);
+  assert.equal(sky.mock.callCount(), 1);
+  for (let i = 0; i < 3; i++) assert.equal(before[i], renderer.mountainLayers[i]);
+  const start = before[2].start;
+  renderer.mountainStrip('alpine', 2, start + 300);
+  assert.equal(before[2].canvas, renderer.mountainLayers[2].canvas);
+  assert.notEqual(before[2].start, start);
+  renderer.render({ ...frame, winter: true });
+  assert.notEqual(before[0].canvas, renderer.mountainLayers[0].canvas);
+  assert.equal(sky.mock.callCount(), 2);
+  renderer.render({ ...frame, map: 'coast', winter: true });
+  assert.equal(sky.mock.callCount(), 3);
+  renderer.canvas.getBoundingClientRect = () => ({ width: 800, height: 400 });
+  renderer.resize();
+  assert.equal(renderer.mountainLayers.length, 0);
+  renderer.render(frame);
+  renderer.setQuality('low');
+  assert.equal(renderer.mountainLayers.length, 0);
+});
+
+test('each pickup and coin denomination is cached once and released with the quality tier', t => {
+  const { renderer, images, labels } = canvasRenderer(t);
+  renderer.scale = 40;
+  const pickups = [5, 10, 25].map((value, x) => ({ x, y: 1, value, type: 'coin' }));
+  for (const type of ['gift', 'gem', 'fuel']) pickups.push({ x: pickups.length, y: 2, type });
+  renderer.drawPickups(pickups, 0);
+  assert.deepEqual([...new Set(labels)], ['5', '10', '25']);
+  assert.equal(new Set(images.map(([sprite]) => sprite)).size, pickups.length);
+  renderer.drawPickups(pickups, 1);
+  assert.equal(images.length, pickups.length * 2);
+  assert.equal(renderer.pickupSprites.size, pickups.length);
+  for (let i = 0; i < pickups.length; i++) assert.equal(images[i][0], images[i + pickups.length][0]);
+  renderer.setQuality('lite');
+  assert.equal(renderer.pickupSprites.size, 0);
+  assert.equal(renderer.getPerformanceStats().accessoryBytes, 0);
+});
+
+test('drivers and pets retain their distinct artwork in bounded caches', t => {
+  const { renderer } = canvasRenderer(t);
+  renderer.scale = 40;
+  for (const [i, { id: vehicle }] of vehicles.entries()) {
+    const { state } = new GamePhysics({ vehicle });
+    renderer.style = { driver: characters[i % characters.length], companion: ['dog', 'cat', 'fox'][i % 3] };
+    renderer.drawVehicle(state, vehicle, 0);
+    const sprite = [...renderer.bodySprites.values()].at(-1);
+    assert.ok(sprite.portrait.head && sprite.portrait.seat, vehicle);
+    assert.ok(renderer.bodySprites.size <= 8 && renderer.bodySpriteBytes <= 6 * 1024 * 1024);
+    assert.ok(renderer.wheelSprites.size <= 12);
+  }
+  renderer.setQuality('lite');
+  assert.equal(renderer.getPerformanceStats().accessoryBytes, 0);
+});
+
 test('a short viewport during resize can render coins before the vehicle', t => {
   const { renderer } = canvasRenderer(t, 60);
   const vehicle = t.mock.method(renderer, 'drawVehicle');
@@ -294,18 +401,111 @@ test('race artwork matches the number decal and Mud Claw tire sold in the garage
 test('Jeep body sprites reuse static panels through zoom and animate the driver every frame', t => {
   const { renderer, context, canvases, images, driverPaths } = canvasRenderer(t);
   renderer.scale = 44;
-  renderer.drawJeep(context, 0, '#ec7249', 1);
+  renderer.drawBody(context, 'jeep', 0, '#ec7249', 1);
   const firstPaths = driverPaths.splice(0);
   renderer.zoom = 0.87; renderer.scale = 44 * renderer.zoom;
-  renderer.drawJeep(context, 1, '#ec7249', 1);
-  assert.equal(canvases.length, 2, 'camera zoom must reuse the same rear/front panels');
-  assert.equal(images.length, 4);
-  assert.equal(images[0][0], images[2][0]);
+  renderer.drawBody(context, 'jeep', 1, '#ec7249', 1);
+  assert.equal(canvases.length, 4, 'camera zoom reuses the rear/front panels, driver and head');
+  assert.equal(images.length, 8);
+  for (let i = 0; i < 4; i++) assert.equal(images[i][0], images[i + 4][0]);
   assert.notDeepEqual(driverPaths, firstPaths, 'cached panels must not freeze the scarf/head animation');
   assert.ok(canvases[0].width >= 4.7 * 44 * 2, 'body detail must retain at least the screen pixel density');
-  for (let i = 0; i < 20; i++) renderer.jeepBodySprites(`#${(0x123456 + i).toString(16)}`);
+  for (let i = 0; i < 20; i++) renderer.vehicleBodySprites('jeep', `#${(0x123456 + i).toString(16)}`);
   assert.ok(renderer.bodySprites.size <= 8, 'paint changes must not retain unlimited body images');
   assert.ok(renderer.getPerformanceStats().bodySpriteBytes <= 6 * 1024 * 1024);
   renderer.setQuality('low');
   assert.equal(renderer.bodySpriteBytes, 0, 'lower quality must release previously retained high resolution panels');
+});
+
+test('the vehicle gets a capped, high-density layer only when it adds detail in solo play', t => {
+  const { renderer, context } = canvasRenderer(t);
+  const hidden = new Set(['hidden']);
+  const layer = { style: {}, classList: { add: name => hidden.add(name), remove: name => hidden.delete(name) } };
+  renderer.vehicleCanvas = layer;
+  renderer.vehicleCtx = document.createElement('canvas').getContext('2d');
+  window.devicePixelRatio = 3;
+  renderer.canvas.getBoundingClientRect = () => ({ width: 720, height: 360 });
+  const frame = { state: new GamePhysics().state, mode: 'playing', map: 'meadow' };
+  for (const [tier, limit] of [['lite', 256], ['low', 320], ['medium', 416]]) {
+    renderer.setQuality(tier);
+    assert.equal(renderer.getPerformanceStats().vehiclePixels, 0);
+    renderer.render(frame);
+    const stats = renderer.getPerformanceStats();
+    assert.ok(stats.vehicleDpr > stats.dpr);
+    assert.equal(stats.vehiclePixels, limit * limit);
+    assert.equal(hidden.has('hidden'), false);
+    assert.match(layer.style.transform, /^translate\(/);
+    assert.equal(renderer.ctx, context);
+    const same = renderer.vehicleLayer;
+    renderer.render(frame);
+    assert.equal(renderer.vehicleLayer, same);
+  }
+  renderer.render({ ...frame, cameraTargetId: 'spectator' });
+  assert.equal(renderer.getPerformanceStats().vehiclePixels, 0);
+  assert.equal(layer.width * layer.height, 1);
+  assert.ok(hidden.has('hidden'));
+  renderer.render(frame);
+  assert.ok(renderer.vehicleLayer);
+  renderer.reset();
+  assert.ok(hidden.has('hidden'));
+  renderer.initialQuality = 'lite';
+  renderer.setQuality('auto');
+  renderer.render(frame);
+  for (let i = 0; i < 100; i++) renderer._recordPerformance(40, 1 / 20, true, 1 / 20);
+  renderer.render(frame);
+  assert.equal(renderer.getPerformanceStats().vehiclePixels, 0, 'slow devices can drop the extra surface');
+  renderer.setQuality('lite');
+  renderer.render(frame);
+  assert.ok(renderer.vehicleLayer, 'manual settings restore the selected detail');
+  window.devicePixelRatio = 1;
+  renderer.resize();
+  renderer.render(frame);
+  assert.equal(renderer.vehicleLayer, null);
+});
+
+test('road material is reused across frames and replaced on seasonal, route and detail changes', t => {
+  const { renderer } = canvasRenderer(t);
+  const frame = { state: new GamePhysics().state, mode: 'playing', map: 'meadow' };
+  renderer.render(frame);
+  const initial = renderer.groundTile;
+  const bytes = renderer.getPerformanceStats().groundBytes;
+  renderer.render(frame);
+  assert.equal(renderer.groundTile, initial);
+  renderer.render({ ...frame, map: 'coast' });
+  const coastal = renderer.groundTile;
+  assert.notEqual(coastal, initial);
+  renderer.render({ ...frame, map: 'coast', winter: true });
+  assert.notEqual(renderer.groundTile, coastal);
+  renderer.setQuality('lite');
+  assert.equal(renderer.getPerformanceStats().groundBytes, 0);
+  renderer.render(frame);
+  assert.ok(renderer.getPerformanceStats().groundBytes <= bytes / 9);
+});
+
+test('the 100 m flag follows the starting point and never duplicates the finish line', t => {
+  const { renderer, labels } = canvasRenderer(t);
+  renderer.cameraX = 100; renderer.scale = 25;
+  const samples = t.mock.method(renderer, 'roadHeight', () => 0);
+  renderer.drawMilestones('meadow', false, 6);
+  assert.equal(samples.mock.calls[0].arguments[0], 106);
+  assert.deepEqual(labels, ['100 m']);
+  renderer.drawMilestones('meadow', false, 6, 100);
+  assert.deepEqual(labels, ['100 m']);
+});
+
+test('the camera keeps the chassis between the HUD and pedals on abrupt jumps and drops', () => {
+  const { renderer } = spectatorRenderer();
+  renderer.reducedMotion = false;
+  for (const y of [1, 9, 15, 2, -9, -12, 8]) {
+    const state = { x: 22, y, vx: 16, vy: 12, wheels: [] };
+    renderer.render({ mode: 'playing', state, dt: 1 / 30 });
+    const ratio = renderer.project(state.x, y).y / renderer.height;
+    assert.ok(ratio >= .339 && ratio <= .626);
+  }
+});
+
+test('collector coin labels match the wallet payout including rounding', t => {
+  const { renderer, labels } = canvasRenderer(t);
+  renderer.drawPickups([{ x: 1, y: 1, value: 10, type: 'coin' }, { x: 2, y: 1, value: 25, type: 'coin' }], 0, 1.5);
+  assert.deepEqual([...new Set(labels)], ['15', '38']);
 });

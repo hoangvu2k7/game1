@@ -78,7 +78,7 @@ function loopHarness({ quality = 'high', mode = 'playing' } = {}) {
 }
 
 test('low and balanced graphics present evenly spaced 30 FPS frames on a 60 Hz display', () => {
-  for (const quality of ['low', 'medium']) {
+  for (const quality of ['lite', 'low', 'medium']) {
     const loop = loopHarness({ quality });
     loop.runFrames(60, 120);
     const frames = loop.draws.filter(draw => draw.timestamp > 2000);
@@ -87,6 +87,20 @@ test('low and balanced graphics present evenly spaced 30 FPS frames on a 60 Hz d
       assert.ok(Math.abs(frames[index].timestamp - frames[index - 1].timestamp - 1000 / 30) < 1e-7,
         'a 60 Hz screen should not alternate short and long frame intervals');
     }
+  }
+});
+
+test('rounded display timestamps do not produce dropped or back-to-back frames', () => {
+  for (const quality of ['lite', 'low', 'medium', 'high']) {
+    const loop = loopHarness({ quality });
+    loop.context.requestFrame();
+    for (let n = 1; n <= 600; n++) loop.tick(1000 + Math.round(n * 10000 / 60) / 10);
+    const expected = quality === 'high' ? 60 : 30;
+    assert.equal(loop.draws.length, expected * 10, quality);
+    for (let n = 1; n < loop.draws.length; n++) {
+      assert.ok(Math.abs(loop.draws[n].timestamp - loop.draws[n - 1].timestamp - 1000 / expected) <= .101);
+    }
+    assert.equal(loop.steps.length, 1200);
   }
 });
 

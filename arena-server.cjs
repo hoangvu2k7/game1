@@ -16,7 +16,7 @@ const validDistance = value => Number.isInteger(value) && value >= 50 && value <
 async function attachArena(server, options = {}) {
   const { GamePhysics } = await import('./physics.js');
   const { arenaVehicles, arenaLoadout } = await import('./catalog.js');
-  const { loadoutEffects } = await import('./gameplay.js');
+  const { loadoutEffects, advanceNitro } = await import('./gameplay.js');
   const vehicleIds = new Set(arenaVehicles.map(vehicle => vehicle.id));
   const settings = { ...DEFAULTS, ...options };
   const rooms = new Map();
@@ -358,9 +358,8 @@ async function attachArena(server, options = {}) {
         if (player.status !== 'racing') continue;
         if (!racingDelta) { player.status = 'timeout'; player.input = NEUTRAL; continue; }
         const input = player.socket && wallNow - player.inputAt <= settings.inputTimeoutMs ? player.input : NEUTRAL;
-        const boosting = input.gas && input.boost && player.nitro > 0;
+        const boosting = advanceNitro(player, input.gas && input.boost, racingDelta);
         const state = player.physics.update(racingDelta, { gas: input.gas, brake: input.brake, boost: Number(boosting) });
-        player.nitro = Math.max(0, Math.min(100, player.nitro + racingDelta * (boosting ? -player.effects.nitroDrain : player.effects.nitroRecovery)));
         if (state.distance >= room.distance) { player.status = 'finished'; player.finishTime = Math.min(room.elapsed, settings.duration); player.input = NEUTRAL; }
         else if (state.crashed) { player.status = 'crashed'; player.input = NEUTRAL; }
       }

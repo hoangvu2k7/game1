@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 760" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="night" x2="0" y2="1"><stop stop-color="#160e32"/><stop offset=".46" stop-color="#623751"/><stop offset=".72" stop-color="#d67765"/></linearGradient>
+    <linearGradient id="mount" x2="0" y2="1"><stop stop-color="#13203c"/><stop offset="1" stop-color="#344a63"/></linearGradient>
+    <radialGradient id="halo"><stop stop-color="#ffdc70"/><stop offset=".21" stop-color="#ffbb54" stop-opacity=".55"/><stop offset=".49" stop-color="#f8963b" stop-opacity=".16"/><stop offset="1" stop-color="#ed8330" stop-opacity="0"/></radialGradient>
+    <radialGradient id="lights"><stop stop-color="#ffdb76"/><stop offset="1" stop-color="#f88924" stop-opacity="0"/></radialGradient>
+    <pattern id="stars" width="227" height="163" patternUnits="userSpaceOnUse" fill="#fff9c9">
+      <circle cx="32" cy="19" r="1.3"/><circle cx="61" cy="128" r="1.3"/><circle cx="195" cy="38" r="1.9"/><circle cx="180" cy="120" r="1.5"/><circle cx="97" cy="32" r="1.6"/>
+      <path d="M122 72l1.5 5 5 1.5-5 1.5-1.5 5-1.5-5-5-1.5 5-1.5Z"/><path opacity=".52" d="M11 110h3v3h-3zM178 10h2v2h-2zM75 73h2v2h-2zM102 148h2v2h-2zM215 67h2v2h-2z"/>
+    </pattern>
+    <g id="tree"><path d="M0-142L-25-81H-16L-35-47H-23L-44-6H44L23-47H35L16-81H25Z" fill="#093149"/><path d="M0-142L-22-91L-3-99L9-90L20-95ZM-16-81L-33-53L-3-67L29-54L15-81L17-73L0-80L-17-71ZM-25-45L-41-16L-2-28L17-21L40-18L24-45L17-35L0-45L-20-33Z" fill="#b0d5de"/></g>
+    <g id="cabin"><path d="M-48 0V-66L-6-110L35-68V0Z" fill="#7b3440"/><path d="M35 0V-68L-6-110H51L93-67V0Z" fill="#311e38"/>
+      <path d="M-55-64L-6-113H51L99-65H37L-6-108Z" fill="#6394b2"/><path d="M-56-65L-6-113H50L98-66H39L-6-112L-54-65Z" stroke="#def3ed" stroke-width="8" stroke-linejoin="round" fill="none"/>
+      <g fill="#ffd96c" stroke="#fc9743" stroke-width="3"><path d="M-33-53h15v23h-15zM4-53h15v23H4zM-12-81H1v13h-13zM52-48h21v21H52z"/></g>
+      <path stroke="#9e483c" stroke-width="2.5" d="M-26-52v22M11-52v22M62-48v21M-33-41h52M52-37h21"/>
+      <ellipse cy="-42" rx="78" ry="57" fill="url(#lights)" opacity=".34"/></g>
+    <g id="village"><use href="#cabin" transform="translate(0 6) scale(1.2)"/><use href="#tree" x="97" y="7"/><use href="#cabin" x="166"/><use href="#cabin" transform="translate(313 0) scale(1.33)"/><use href="#tree" x="242"/><use href="#tree" x="433"/><use href="#cabin" x="502" y="7"/></g>
+  </defs>
+  <path fill="url(#night)" d="M0 0h1600v760H0z"/>
+  <path fill="url(#stars)" d="M0 0h1600v395H0z"/>
+  <circle cx="1324" cy="146" r="285" fill="url(#halo)"/>
+  <circle cx="1324" cy="146" r="48" fill="#fff4b6"/>
+  <g opacity=".45" fill="#ffd581"><circle cx="1304" cy="132" r="11"/><circle cx="1331" cy="163" r="14"/><circle cx="1346" cy="130" r="5"/></g>
+  <path fill="#452f51" d="M0 203L102 140L275 286L442 196L660 336L866 45L1085 271L1143 206L1298 354L1552 224L1600 242V610H0Z"/>
+  <path fill="url(#mount)" d="M0 91L123 151L157 203L230 244L302 240L370 304L461 236L594 281L673 253L858 153L939 34L1019 70L1175 281L1254 303L1365 370L1498 328L1600 227V760H0Z"/>
+  <path fill="#b47981" d="M939 34L1019 70L1175 281L1045 154L1021 162L1003 102L981 94L977 119L954 82L891 105ZM0 91L123 151L157 203L105 185L79 177L71 165L46 168Z"/>
+  <path fill="#132642" d="M0 309L195 383L376 356L487 407L719 465L997 353L1244 415L1379 393L1600 328V760H0Z"/>
+  <use href="#village" x="46" y="552"/><use href="#village" x="607" y="560"/><use href="#village" x="1170" y="541"/>
+  <path fill="#86bed5" d="M0 538Q104 493 259 537T585 548T868 533T1270 544T1600 521V760H0Z"/>
+  <path fill="#356485" d="M0 548Q124 521 286 555T675 557T1146 566T1600 542V760H0Z"/>
+  <use href="#tree" transform="translate(12 602) scale(1.94)"/><use href="#tree" transform="translate(1586 590) scale(1.8)"/>
+  <path d="M0 583Q171 572 321 591T591 589T965 580T1299 588T1600 579V760H0Z" fill="#073256"/>
+  <path d="M0 583Q171 572 321 591T591 589T965 580T1299 588T1600 579" fill="none" stroke="#bde8d8" stroke-width="32"/>
+  <path d="M0 591Q171 581 321 600T591 598T965 589T1299 597T1600 587" fill="none" stroke="#519fae" stroke-width="15"/>
+</svg>

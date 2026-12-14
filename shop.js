@@ -1,7 +1,6 @@
-import { vehicles, characters, upgrades, partSlots, paints, rims, decals, upgradePrice, partKey } from './catalog.js';
+import { vehicles, characters, upgrades, partSlots, upgradePrice, partKey } from './catalog.js';
 import { GamePhysics } from './physics.js';
 import { lobbyVehicleArt } from './lobby-art.js';
-import { characterSVG } from './driver-art.js';
 
 const $ = id => document.getElementById(id);
 const numberFormat = new Intl.NumberFormat('vi-VN');
@@ -9,26 +8,28 @@ const format = n => numberFormat.format(Math.round(n));
 const icon = name => `<svg class="icon" aria-hidden="true"><use href="#icon-${name}"/></svg>`;
 
 /** All shop changes pass through one transaction path; ownership persists per vehicle. */
-export function createShop(save, { onChange, onNotice, onSound } = {}) {
+export function createShop(save, { onChange, onNotice, onSound, onCustomize } = {}) {
   let tab = 'vehicles';
   let partSlot = partSlots[0].id;
-  const pages = { vehicles: Math.max(0, Math.floor(vehicles.findIndex(item => item.id === save.vehicle) / 4)), characters: Math.max(0, Math.floor(characters.findIndex(item => item.id === save.character) / 4)), upgrades: 0, parts: 0 };
+  const pages = { vehicles: Math.max(0, Math.floor(vehicles.findIndex(item => item.id === save.vehicle) / 4)), upgrades: 0, parts: 0 };
   const pageSize = 4;
   const vehicle = () => vehicles.find(v => v.id === save.vehicle);
   const driver = () => characters.find(character => character.id === save.character) || characters[0];
-  const vehicleStyle = id => ({ ...save.styles[id], driver: driver() });
-  function setTab(value) {
-    if (!['vehicles', 'characters', 'upgrades', 'parts', 'style'].includes(value)) return;
+  const vehicleStyle = id => ({ ...save.styles[id], driver: driver(), companion: save.companion });
+  function setTab(value, slot) {
+    if (slot && partSlots.some(item => item.id === slot)) { partSlot = slot; pages.parts = 0; }
+    if (!['vehicles', 'upgrades', 'parts'].includes(value)) return;
     tab = value;
     $('garageModal').querySelector('.garage-panel').dataset.shopTab = tab;
     document.querySelectorAll('[data-garage-tab]').forEach(button => {
       const active = button.dataset.garageTab === tab;
       button.classList.toggle('active', active); button.setAttribute('aria-pressed', String(active));
     });
-    for (const name of ['vehicles', 'characters', 'upgrades', 'parts', 'style']) $(`${name}Panel`).classList.toggle('hidden', name !== tab);
+    for (const name of ['vehicles', 'upgrades', 'parts']) $(`${name}Panel`).classList.toggle('hidden', name !== tab);
   }
   function commit(message) {
-    render(); onChange?.(); onNotice?.(message); onSound?.();
+    if (!$('garageModal').classList.contains('hidden')) render();
+    onChange?.(); onNotice?.(message); onSound?.();
   }
   function spend(price, action, message) {
     if (save.coins < price) { onNotice?.(`Cần thêm ${format(price - save.coins)} xu. Chinh phục đường đua để kiếm thêm nhé!`); return false; }
@@ -48,17 +49,6 @@ export function createShop(save, { onChange, onNotice, onSound } = {}) {
   function pageItems(items, group) {
     pages[group] = Math.max(0, Math.min(pages[group], Math.ceil(items.length / pageSize) - 1));
     return items.slice(pages[group] * pageSize, (pages[group] + 1) * pageSize);
-  }
-  function selectCharacter(id) {
-    const selected = characters.find(character => character.id === id);
-    if (!selected) return false;
-    if (save.character === id) return true;
-    const owned = save.unlockedCharacters.includes(id);
-    return spend(owned ? 0 : selected.price, () => {
-      if (!owned) save.unlockedCharacters.push(id);
-      save.character = id;
-      pages.characters = Math.floor(characters.indexOf(selected) / pageSize);
-    }, `${selected.name} đã nhận tay lái. Nhân vật dùng được trên mọi xe.`);
   }
   function renderPager(group, total) {
     const panel = $(`${group}Panel`);
@@ -88,7 +78,7 @@ export function createShop(save, { onChange, onNotice, onSound } = {}) {
     const v = vehicle(), u = save.upgrades[v.id], parts = save.parts[v.id], style = vehicleStyle(v.id);
     const p = new GamePhysics({ map: save.map, difficulty: save.difficulty, vehicle: v.id, upgrades: u, parts });
     $('garageVehicleName').textContent = v.name;
-    $('garageVehicleArt').innerHTML = lobbyVehicleArt(v.id, style, parts);
+    $('garageVehicleArt').replaceChildren(lobbyVehicleArt(v.id, style, parts));
     const levels = Object.values(u).reduce((a, b) => a + b, 0);
     const fitted = partSlots.filter(slot => parts[slot.id] !== slot.items[0].id).length;
     $('buildName').textContent = fitted || levels ? `${fitted} phụ tùng · ${levels} cấp nâng` : 'Bản gốc · Sẵn sàng độ';
@@ -105,47 +95,46 @@ export function createShop(save, { onChange, onNotice, onSound } = {}) {
   function render() {
     const v = vehicle(), u = save.upgrades[v.id];
     $('modalCoins').textContent = format(save.coins);
-    $('vehicleGrid').innerHTML = pageItems(vehicles, 'vehicles').map(item => {
-      const owned = save.unlocked.includes(item.id), selected = v.id === item.id;
-      return `<article class="vehicle-card${selected ? ' selected' : ''}${owned ? '' : ' locked'}">
-        ${selected ? '<span class="selected-badge">ĐANG LẮP ĐỒ</span>' : owned ? '<span class="owned-badge">ĐÃ SỞ HỮU</span>' : ''}
-        <div class="card-art">${lobbyVehicleArt(item.id, vehicleStyle(item.id), save.parts[item.id])}</div><span class="card-kicker">${item.number} / ${item.spec}</span>
-        <h3>${item.name}</h3><p>${item.description}</p><div class="vehicle-stats"><span>Tốc độ <b>${item.speed}</b></span><span>Bám đường <b>${item.grip}</b></span></div>
-        <button class="card-action" data-vehicle="${item.id}" ${selected ? 'disabled' : ''}>${selected ? 'ĐANG CHỌN' : owned ? 'CHỌN XE' : `${icon('coin')} ${format(item.price)} XU · MỞ KHÓA`}</button></article>`;
-    }).join('');
-    $('vehicleCatalogCount').textContent = `${vehicles.length} CÁ TÍNH. VÔ SỐ CHUYẾN ĐI.`;
-    $('characterGrid').innerHTML = pageItems(characters, 'characters').map(item => {
-      const owned = save.unlockedCharacters.includes(item.id), selected = save.character === item.id;
-      return `<article class="character-card${selected ? ' selected' : ''}" title="${item.description}">
-        ${selected ? '<span class="selected-badge">ĐANG CẦM LÁI</span>' : owned ? '<span class="owned-badge">ĐÃ SỞ HỮU</span>' : ''}
-        <div class="character-portrait">${characterSVG(item)}</div><div class="character-details"><span class="card-kicker">TAY ĐUA ${item.number}</span><h3>${item.name}</h3><p>${item.description}</p></div>
-        <button class="card-action" data-character="${item.id}" ${selected ? 'disabled' : ''}>${selected ? 'ĐANG CHỌN' : owned ? 'CHỌN TAY ĐUA' : `${icon('coin')} ${format(item.price)} XU · MỞ KHÓA`}</button></article>`;
-    }).join('');
-    $('upgradeGrid').innerHTML = pageItems(upgrades, 'upgrades').map(up => {
-      const level = u[up.id];
-      return `<article class="upgrade-card"><div class="card-icon">${icon(up.icon)}</div><span class="card-kicker">CẤP ${level} / 8</span><h3>${up.name}</h3><p>${up.description}</p><div class="upgrade-levels" aria-label="Cấp ${level} trên 8">${Array.from({ length: 8 }, (_, i) => `<span class="${i < level ? 'filled' : ''}"></span>`).join('')}</div><button class="card-action" data-upgrade="${up.id}" ${level >= 8 ? 'disabled' : ''}>${level >= 8 ? 'ĐÃ TỐI ĐA' : `${icon('coin')} ${format(upgradePrice(up, level))} XU · NÂNG`}</button></article>`;
-    }).join('');
-    const slot = partSlots.find(item => item.id === partSlot);
-    $('partsGrid').innerHTML = `<section class="part-section"><div class="part-section-heading"><h4>${icon(slot.icon)}${slot.name}</h4><p>${slot.description}</p></div><div class="parts-options">${pageItems(slot.items, 'parts').map(item => {
-      const selected = save.parts[v.id][slot.id] === item.id, owned = save.ownedParts[v.id].includes(partKey(slot.id, item.id));
-      return `<article class="part-card${selected ? ' selected' : ''}" title="${item.description}"><span class="card-kicker">${selected ? 'ĐANG LẮP' : owned ? 'ĐÃ SỞ HỮU' : 'PHỤ TÙNG MỚI'}</span><h4>${item.name}</h4><p>${item.description}</p><span class="part-stats">${item.stats}</span><button class="card-action" data-part="${item.id}" data-slot="${slot.id}" ${selected ? 'disabled' : ''}>${selected ? 'ĐANG SỬ DỤNG' : owned ? 'LẮP MIỄN PHÍ' : `${icon('coin')} ${format(item.price)} XU · MUA & LẮP`}</button></article>`;
-    }).join('')}</div></section>`;
-    $('paintGrid').innerHTML = paints.map(paint => {
-      const selected = save.styles[v.id].paint === paint.color, owned = save.ownedStyles[v.id].includes(`paint:${paint.id}`);
-      return `<button class="paint-swatch${selected ? ' selected' : ''}" data-style="paint" data-item="${paint.id}" aria-pressed="${selected}" title="${paint.name}" ${selected ? 'disabled' : ''}><span style="background:${paint.color}"></span><strong>${paint.name}</strong><small>${selected ? 'ĐANG SƠN' : owned ? 'ĐÃ CÓ' : `${format(paint.price)} XU`}</small></button>`;
-    }).join('');
-    for (const [kind, list, grid] of [['rims', rims, 'rimGrid'], ['decal', decals, 'decalGrid']]) {
-      $(grid).innerHTML = list.map(item => {
-        const selected = save.styles[v.id][kind] === item.id, owned = save.ownedStyles[v.id].includes(`${kind}:${item.id}`);
-        return `<button class="style-option${selected ? ' selected' : ''}" data-style="${kind}" data-item="${item.id}" ${selected ? 'disabled' : ''}><strong>${item.name}</strong><small>${selected ? 'ĐANG LẮP' : owned ? 'ĐỔI MIỄN PHÍ' : `${format(item.price)} XU`}</small></button>`;
+    if (tab === 'vehicles') {
+      $('vehicleGrid').innerHTML = pageItems(vehicles, 'vehicles').map(item => {
+        const owned = save.unlocked.includes(item.id), selected = v.id === item.id;
+        return `<article class="vehicle-card${selected ? ' selected' : ''}${owned ? '' : ' locked'}">
+          ${selected ? '<span class="selected-badge">ĐANG LẮP ĐỒ</span>' : owned ? '<span class="owned-badge">ĐÃ SỞ HỮU</span>' : ''}
+          <div class="card-art" data-car="${item.id}"></div><span class="card-kicker">${item.number} / ${item.spec}</span>
+          <h3>${item.name}</h3><p>${item.description}</p><div class="vehicle-stats"><span>Tốc độ <b>${item.speed}</b></span><span>Bám đường <b>${item.grip}</b></span></div>
+          <button class="card-action" data-vehicle="${item.id}" ${selected ? 'disabled' : ''}>${selected ? 'ĐANG CHỌN' : owned ? 'CHỌN XE' : `${icon('coin')} ${format(item.price)} XU · MỞ KHÓA`}</button></article>`;
       }).join('');
+      for (const slot of $('vehicleGrid').querySelectorAll('[data-car]')) {
+        const id = slot.dataset.car;
+        slot.append(lobbyVehicleArt(id, vehicleStyle(id), save.parts[id], 432));
+      }
+      $('vehicleCatalogCount').textContent = `${vehicles.length} CÁ TÍNH. VÔ SỐ CHUYẾN ĐI.`;
+      renderPager('vehicles', vehicles.length);
+    } else if (tab === 'upgrades') {
+      $('upgradeGrid').innerHTML = pageItems(upgrades, 'upgrades').map(up => {
+        const level = u[up.id];
+        return `<article class="upgrade-card"><div class="card-icon">${icon(up.icon)}</div><span class="card-kicker">CẤP ${level} / 8</span><h3>${up.name}</h3><p>${up.description}</p><div class="upgrade-levels" aria-label="Cấp ${level} trên 8">${Array.from({ length: 8 }, (_, i) => `<span class="${i < level ? 'filled' : ''}"></span>`).join('')}</div><button class="card-action" data-upgrade="${up.id}" ${level >= 8 ? 'disabled' : ''}>${level >= 8 ? 'ĐÃ TỐI ĐA' : `${icon('coin')} ${format(upgradePrice(up, level))} XU · NÂNG`}</button></article>`;
+      }).join('');
+      renderPager('upgrades', upgrades.length);
+    } else {
+      const slot = partSlots.find(item => item.id === partSlot);
+      $('partsGrid').innerHTML = `<section class="part-section"><div class="part-section-heading"><h4>${icon(slot.icon)}${slot.name}</h4><p>${slot.description}</p></div><div class="parts-options">${pageItems(slot.items, 'parts').map(item => {
+        const selected = save.parts[v.id][slot.id] === item.id, owned = save.ownedParts[v.id].includes(partKey(slot.id, item.id));
+        return `<article class="part-card${selected ? ' selected' : ''}" title="${item.description}"><span class="card-kicker">${selected ? 'ĐANG LẮP' : owned ? 'ĐÃ SỞ HỮU' : 'PHỤ TÙNG MỚI'}</span><h4>${item.name}</h4><p>${item.description}</p><span class="part-stats">${item.stats}</span><button class="card-action" data-part="${item.id}" data-slot="${slot.id}" ${selected ? 'disabled' : ''}>${selected ? 'ĐANG SỬ DỤNG' : owned ? 'LẮP MIỄN PHÍ' : `${icon('coin')} ${format(item.price)} XU · MUA & LẮP`}</button></article>`;
+      }).join('')}</div></section>`;
+      renderPager('parts', slot.items.length);
+      renderPartFilters();
     }
-    renderPager('vehicles', vehicles.length); renderPager('characters', characters.length); renderPager('upgrades', upgrades.length); renderPager('parts', slot.items.length);
-    renderPartFilters(); renderPreview(); setTab(tab);
+    renderPreview(); setTab(tab);
   }
   $('garageModal').addEventListener('click', event => {
     const button = event.target.closest('button'); if (!button || button.disabled) return;
-    if (button.dataset.garageTab) { setTab(button.dataset.garageTab); onSound?.(); return; }
+    if (button.dataset.garageTab) {
+      const next = button.dataset.garageTab;
+      if (next === 'style' || next === 'characters') { onCustomize(next === 'style' ? 'paint' : 'character'); return; }
+      if (next !== tab) { setTab(next); render(); onSound?.(); }
+      return;
+    }
     if (button.dataset.shopPage) {
       pages[button.dataset.shopPage] = Number(button.dataset.page);
       render(); onSound?.(); return;
@@ -156,8 +145,6 @@ export function createShop(save, { onChange, onNotice, onSound } = {}) {
     }
     if (button.dataset.vehicle) {
       selectVehicle(button.dataset.vehicle);
-    } else if (button.dataset.character) {
-      selectCharacter(button.dataset.character);
     } else if (button.dataset.upgrade) {
       const up = upgrades.find(u => u.id === button.dataset.upgrade), level = save.upgrades[save.vehicle][up.id];
       if (level < 8) spend(upgradePrice(up, level), () => { save.upgrades[save.vehicle][up.id]++; }, `${up.name} lên cấp ${level + 1}. Áp dụng từ chuyến đi tiếp theo.`);
@@ -168,14 +155,7 @@ export function createShop(save, { onChange, onNotice, onSound } = {}) {
         if (!owned) save.ownedParts[save.vehicle].push(key);
         save.parts[save.vehicle][slot.id] = item.id;
       }, `Đã lắp ${item.name}. Phụ tùng đã mua có thể đổi lại miễn phí trên xe này.`);
-    } else if (button.dataset.style) {
-      const kind = button.dataset.style, list = { paint: paints, rims, decal: decals }[kind];
-      const item = list.find(i => i.id === button.dataset.item), key = `${kind}:${item.id}`, owned = save.ownedStyles[save.vehicle].includes(key);
-      spend(owned ? 0 : item.price, () => {
-        if (!owned) save.ownedStyles[save.vehicle].push(key);
-        save.styles[save.vehicle][kind] = kind === 'paint' ? item.color : item.id;
-      }, `Đã chọn ${item.name}. Bản phối mới sẽ xuất hiện trên đường đua.`);
     }
   });
-  return { render, setTab, getTab: () => tab, selectVehicle, selectCharacter };
+  return { render, setTab, getTab: () => tab, selectVehicle };
 }

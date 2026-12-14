@@ -1,3 +1,4 @@
+import { roundRect } from './app-platform.js';
 const TAU = Math.PI * 2;
 const INK = '#303a38';
 const safeColor = (value, fallback) => /^#[\da-f]{6}$/i.test(value || '') ? value : fallback;
@@ -58,20 +59,8 @@ export function drawDriver(c, x = 0, y = 0, time = 0, shirt = '#d76c47', options
   const motion = Number.isFinite(options.motion) ? Math.max(0, Math.min(1, options.motion)) : 0.25;
   const flutter = Math.sin(time * 7) * 0.026 * motion;
   const lean = Math.sin(time * 3.4) * 0.008 * motion;
-  const coat = finish(c, -.13, -.68, .28, -.2, [
-    [0, tint(shirt, .27)], [.46, shirt], [1, tint(shirt, -.30)],
-  ], detailed);
   c.save(); c.translate(x, y);
   c.lineJoin = 'round'; c.lineCap = 'round';
-
-  // Leather seat and the far leg sit behind the jacket and steering column.
-  c.beginPath(); c.moveTo(-.22, .12); c.lineTo(-.29, -.4);
-  c.quadraticCurveTo(-.29, -.52, -.19, -.51); c.lineTo(-.13, -.49);
-  c.lineTo(-.07, -.01); c.lineTo(.16, .07); c.lineTo(.13, .17); c.closePath();
-  c.fillStyle = '#34423e'; c.fill();
-  if (detailed) stroke(c, [[-.245, -.43], [-.18, .055], [.11, .13]], '#788578', .016);
-  stroke(c, [[.02, -.19], [.28, -.04], [.37, .18]], '#2e4c5b', .13);
-  stroke(c, [[.33, .19], [.49, .22]], '#3c332c', .105);
 
   // Scarf tails flutter behind the neck, with a separate shadow fold.
   c.beginPath(); c.moveTo(-.06, -.78); c.bezierCurveTo(-.22, -.79, -.33, -.92, -.47, -.88);
@@ -81,6 +70,53 @@ export function drawDriver(c, x = 0, y = 0, time = 0, shirt = '#d76c47', options
   c.lineTo(-.37, -.77 + flutter); c.lineTo(-.12, -.69); c.closePath();
   c.fillStyle = tint(accent, .3); c.fill();
   if (fine) stroke(c, [[-.33, -.8], [-.45, -.815 + flutter]], '#ffb674', .014);
+
+  // The scarf remains live. At race scale draw two transparent layers for
+  // the stationary seat and the head that moves with throttle and speed.
+  const palette = { appearance, shirt, skin, helmet, accent, fine, detailed };
+  const layers = options.portrait ? portraitLayers(options.portrait, palette) : null;
+  if (layers) c.drawImage(layers.seat, -.36, -.88, 1.22, 1.21);
+  else drawSeat(c, palette);
+  c.save(); c.translate(lean, -Math.abs(lean) * .7); c.rotate(lean * .6);
+  if (layers) c.drawImage(layers.head, -.39, -1.46, .91, .82);
+  else drawHead(c, palette);
+  c.restore();
+  c.restore();
+}
+
+function portraitLayers(cache, palette) {
+  const { appearance, shirt, skin, helmet, accent, fine, detailed } = palette;
+  const key = [appearance?.id, shirt, skin, helmet, accent, fine, detailed].join(':');
+  if (cache.key === key) return cache;
+  const layer = (left, top, width, height, paint) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(width * cache.density);
+    canvas.height = Math.ceil(height * cache.density);
+    const brush = canvas.getContext('2d');
+    brush.scale(canvas.width / width, canvas.height / height);
+    brush.translate(-left, -top);
+    brush.lineJoin = 'round'; brush.lineCap = 'round';
+    paint(brush, palette);
+    return canvas;
+  };
+  cache.seat = layer(-.36, -.88, 1.22, 1.21, drawSeat);
+  cache.head = layer(-.39, -1.46, .91, .82, drawHead);
+  cache.key = key;
+  return cache;
+}
+
+function drawSeat(c, { shirt, skin, accent, fine, detailed }) {
+  const coat = finish(c, -.13, -.68, .28, -.2, [
+    [0, tint(shirt, .27)], [.46, shirt], [1, tint(shirt, -.30)],
+  ], detailed);
+  // Leather seat and the far leg sit behind the jacket and steering column.
+  c.beginPath(); c.moveTo(-.22, .12); c.lineTo(-.29, -.4);
+  c.quadraticCurveTo(-.29, -.52, -.19, -.51); c.lineTo(-.13, -.49);
+  c.lineTo(-.07, -.01); c.lineTo(.16, .07); c.lineTo(.13, .17); c.closePath();
+  c.fillStyle = '#34423e'; c.fill();
+  if (detailed) stroke(c, [[-.245, -.43], [-.18, .055], [.11, .13]], '#788578', .016);
+  stroke(c, [[.02, -.19], [.28, -.04], [.37, .18]], '#2e4c5b', .13);
+  stroke(c, [[.33, .19], [.49, .22]], '#3c332c', .105);
 
   // Jeans use a shaped thigh, visible knee and a tucked boot rather than a stick.
   c.beginPath(); c.moveTo(-.12, -.28); c.lineTo(.18, -.24);
@@ -162,8 +198,9 @@ export function drawDriver(c, x = 0, y = 0, time = 0, shirt = '#d76c47', options
   c.lineTo(.18, -.705); c.quadraticCurveTo(.055, -.64, -.075, -.71); c.closePath();
   c.fillStyle = accent; c.fill();
   stroke(c, [[-.07, -.745], [.04, -.70], [.14, -.737]], '#f39b66', .023);
+}
 
-  c.save(); c.translate(lean, -Math.abs(lean) * .7); c.rotate(lean * .6);
+function drawHead(c, { appearance, skin, helmet, accent, fine, detailed }) {
   // Profile silhouette includes a distinct nose, lip, chin and shaded jaw.
   c.beginPath(); c.moveTo(-.115, -.91); c.bezierCurveTo(-.19, -1.04, -.12, -1.19, .055, -1.20);
   c.quadraticCurveTo(.23, -1.195, .25, -1.03); c.lineTo(.295, -.96);
@@ -198,7 +235,7 @@ export function drawDriver(c, x = 0, y = 0, time = 0, shirt = '#d76c47', options
   c.beginPath(); c.moveTo(.108, -1.018); c.quadraticCurveTo(.168, -1.057, .218, -1.014);
   c.strokeStyle = '#513d31'; c.lineWidth = .014; c.stroke();
   stroke(c, [[.112, -1.065], [.161, -1.078], [.208, -1.061]], '#694a33', .019);
-  c.beginPath(); c.roundRect(.085, -1.078, .166, .111, .031); c.strokeStyle = '#7c8170'; c.lineWidth = .015; c.stroke();
+  c.beginPath(); roundRect(c, .085, -1.078, .166, .111, .031); c.strokeStyle = '#7c8170'; c.lineWidth = .015; c.stroke();
   if (fine) stroke(c, [[.104, -1.065], [.151, -1.065]], '#ebf9e8aa', .012);
   stroke(c, [[-.095, -1.025], [.078, -1.036]], '#695a43', .047);
 
@@ -233,8 +270,6 @@ export function drawDriver(c, x = 0, y = 0, time = 0, shirt = '#d76c47', options
   } else if (appearance?.id === 'stunt') {
     stroke(c, [[-.08, -1.31], [-.04, -1.39], [.015, -1.32], [.07, -1.39], [.11, -1.30]], accent, .045);
   }
-  c.restore();
-  c.restore();
 }
 
 /** Compact portrait shared by the character selector and garage. */

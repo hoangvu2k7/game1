@@ -1,3 +1,4 @@
+import { roundRect } from './app-platform.js';
 import { drawDriver } from './driver-art.js';
 
 const TAU = Math.PI * 2;
@@ -19,7 +20,7 @@ function path(c, points, fill, stroke = INK, width = .035) {
 }
 
 function box(c, x, y, w, h, r, fill, stroke, width = .025) {
-  c.beginPath(); c.roundRect(x, y, w, h, r);
+  c.beginPath(); roundRect(c, x, y, w, h, r);
   c.fillStyle = fill; c.fill();
   if (stroke) { c.strokeStyle = stroke; c.lineWidth = width; c.stroke(); }
 }

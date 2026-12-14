@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { interpolateState, selectArenaSpectator } from '../arena-client.js';
+import { ArenaClient, interpolateState, selectArenaSpectator } from '../arena-client.js';
 
 const racer = (id, distance = 0, status = 'racing', extras = {}) => ({
   id, distance, status, connected: true, state: { x: distance + 12, y: 2, distance }, ...extras,
@@ -114,4 +114,33 @@ test('spectators ignore missing or invalid states and stop watching when no live
   assert.equal(selectArenaSpectator([self, ...invalid, racer('done', 300, 'finished')], 'self', 'done'), null);
   const tied = [self, racer('first', 30), racer('second', 30)];
   assert.equal(selectArenaSpectator(tied, 'self')?.id, 'first', 'ties follow the stable room order');
+});
+
+test('arena rendering reuses only its own buffers across snapshots and roster changes', () => {
+  const client = new ArenaClient(() => {});
+  const frame = (time, x) => ({ receivedAt: time, players: [
+    { id: 'driver', status: 'racing', state: { x, wheels: [{ x: x - 1 }, { x: x + 1 }] } },
+    { id: 'rival', status: 'finished', state: { x: 123, wheels: [] } },
+  ] });
+  client.snapshots = [frame(100, 10), frame(200, 20)];
+  const before = structuredClone(client.snapshots);
+  const buffer = client.sample(230, [...client.snapshots[1].players]);
+  const driver = buffer[0], state = driver.state, wheel = state.wheels[0];
+  assert.equal(state.x, 14);
+  assert.notEqual(driver, client.snapshots[1].players[0]);
+  const independent = client.sample(230);
+  assert.equal(client.sample(250, buffer), buffer);
+  assert.equal(buffer[0], driver);
+  assert.equal(driver.state, state);
+  assert.equal(state.wheels[0], wheel);
+  assert.equal(wheel.x, 15);
+  assert.equal(independent[0].state.x, 14);
+  assert.deepEqual(client.snapshots, before);
+  client.snapshots[1].players.shift();
+  client.sample(275, buffer);
+  assert.equal(buffer.length, 1);
+  assert.equal(buffer[0].id, 'rival');
+  assert.equal(buffer[0].state.x, 123);
+  client.snapshots = [];
+  assert.equal(client.sample(280, buffer).length, 0);
 });

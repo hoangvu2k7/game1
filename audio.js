@@ -20,6 +20,12 @@ export const AUDIO_MIX = Object.freeze({
   compressorRatio: 6,
 });
 
+// Two simulated ignition pulses per revolution. The instruments must also
+// work before the audio context is unlocked, or while the sound is muted.
+export function engineFrequency(speed, throttle, onGround) {
+  return 35 + Math.min(35, Math.abs(speed) || 0) * 2 + throttle * (onGround ? 21 : 44);
+}
+
 /** Procedural game audio. Call unlock() from a pointer/key gesture. */
 export class GameAudio {
   constructor() {
@@ -145,7 +151,7 @@ export class GameAudio {
     this._lastUpdate = now; this._lastThrottle = throttle; this._lastGround = onGround; this._lastMap = map;
     const velocity = Math.min(35, Math.abs(Number(speed) || 0));
     const landingLoad = Math.max(0, 1 - (now - this._lastLanding) / 0.22);
-    const rev = 35 + velocity * 2 + throttle * (onGround ? 21 : 44) - landingLoad * 7;
+    const rev = engineFrequency(velocity, throttle, onGround) - landingLoad * 7;
     for (let i = 0; i < this.engine.oscillators.length; i++) {
       this.engine.oscillators[i].frequency.setTargetAtTime(rev * (i ? 1.012 : 1), now, 0.085);
     }

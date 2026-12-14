@@ -1,0 +1,291 @@
+/* Landscape composition uses a shared scale so ultrawide phones, tablets
+   and desktop windows all keep the card art in proportion. */
+:root {
+  --s: min(var(--vh), .557vw);
+  --outline: max(1px, calc(.41 * var(--s)));
+  --comic: "Arial Narrow", "Roboto Condensed", Arial, sans-serif;
+  --garage: #172232 url('./icons/garage.svg') center/100% 100% no-repeat;
+  --edge: #0b111e;
+}
+.app-shell { background:var(--garage) }
+.game-stage.is-home { background:transparent }
+.sticker { width:1.35em; height:1.35em; vertical-align:middle; flex-shrink:0; pointer-events:none }
+.site-header,.home-overlay,.menu-dock,.full-screen,.lobby-footer { user-select:none; -webkit-user-select:none }
+.site-header { inset:max(calc(.9 * var(--vh)),env(safe-area-inset-top)) max(5.4vw,env(safe-area-inset-right)) auto max(5.4vw,env(safe-area-inset-left)); height:calc(11 * var(--s)); pointer-events:none }
+.site-header button,.site-header a { pointer-events:auto }
+.wallet-stack,.shortcuts button,.quick-settings button,.dismiss,.browse-arrow,.feature,.snow-arrow {
+  padding:0; border:0; background:none; color:#fff; position:relative;
+}
+.wallet-stack,.shortcuts,.lobby-heading h1,.feature,.main-showcase,.game-btn,.dock-button,.fit-board h2,.fit-slot,#fitBalance,.fit-summary strong,.snow-card,.winter-header,#eventBalance,.mission-panel h2,.daily-hero>span {
+  font-family:var(--comic); font-weight:900; text-transform:uppercase;
+  paint-order:stroke fill; -webkit-text-stroke:.105em #121320;
+  text-shadow:0 .075em .03em #090d1a; line-height:1.06;
+}
+.wallet-stack { display:grid; gap:calc(.52 * var(--s)); font-size:calc(4.95 * var(--s)); text-align:left; font-variant-numeric:tabular-nums; z-index:1 }
+.wallet-stack>span,#eventBalance>span { display:flex; gap:.31em; align-items:center }
+.wallet-stack .sticker,#eventBalance .sticker { width:1.14em; height:1.14em; filter:drop-shadow(1px 2px 1px #0a0c15ab) }
+.shortcuts { display:flex; align-items:center; gap:calc(2.6 * var(--s)); position:absolute; top:0; height:100% }
+.shortcuts.looks { left:19% }
+.shortcuts.utilities { right:0 }
+.shortcuts button { width:calc(9.35 * var(--s)); height:calc(10.4 * var(--s)); display:grid; place-items:center; filter:drop-shadow(calc(.38 * var(--s)) calc(.52 * var(--s)) 0 #0b0f1b9c); transition:transform .14s }
+.shortcuts svg,.shortcuts .icon,.dismiss .sticker { width:100%; height:100%; max-height:100%; stroke:none }
+#styleBtn { transform:rotate(12deg); width:calc(10.5 * var(--s)) }
+#charactersBtn { transform:rotate(-9deg); width:calc(9.1 * var(--s)); overflow:hidden }
+#charactersBtn svg { transform:scale(1.13) }
+#nitroCount,.reward-ready:after {
+  position:absolute; right:-2%; bottom:0; background:#312034;
+  display:grid; place-items:center; border-radius:50%; color:#fff;
+  font-size:calc(3.7 * var(--s)); width:1.17em; height:1.17em; border:2px solid #141522;
+}
+.reward-ready:after { content:'!'; top:-4%; right:-2%; background:#e94237; font-weight:900; border-color:#fff6b5; z-index:4 }
+.brand { left:50%; top:calc(1.3 * var(--s)); transform:translateX(-50%) rotate(-4deg); pointer-events:auto }
+.brand>span { font-size:calc(5.05 * var(--s)); font-family:Arial,sans-serif; letter-spacing:-.065em; font-weight:1000; -webkit-text-stroke:.15em #0d1827; paint-order:stroke fill; color:white; text-shadow:.08em .1em 0 #101427 }
+.brand>span>span { color:#a4ed48; text-shadow:.06em .09em 0 #101427 }
+@media(hover:hover){
+  .shortcuts button:hover,.wallet-stack:hover,.dismiss:hover,.feature:hover,.main-showcase:hover,.browse-arrow:hover,.game-btn:enabled:hover,.snow-arrow:hover,.fit-slot:hover,#fitRail button:hover { filter:brightness(1.16) drop-shadow(0 2px 1px #07132575) }
+}
+.shortcuts button:active,.game-btn:enabled:active,.dock-button:active,.fit-slot:active,.feature:active { scale:.96 }
+.game-stage .home-overlay { display:block; inset:0; height:100%; width:100%; padding:0; margin:0; z-index:4; isolation:isolate }
+.home-overlay .lobby-heading { position:absolute; width:100%; max-width:none; top:12.3%; margin:0; height:6.6%; display:flex; justify-content:center; align-items:end }
+.lobby-heading #lobbyEyebrow,.lobby-description { display:none }
+.home-overlay .lobby-heading h1 { margin:0; font-size:calc(5 * var(--s)); color:#fff; letter-spacing:.01em; white-space:nowrap }
+.home-overlay .carousel {
+  position:absolute; left:50%; top:39%; width:calc(168 * var(--s)); max-width:none; height:calc(39 * var(--s));
+  transform:translate(calc(-50% + var(--drag, 0px)), -50%); gap:0; display:grid;
+  grid-template-columns:1fr calc(6.3 * var(--s)) calc(77 * var(--s)) calc(6.3 * var(--s)) 1fr;
+  grid-template-rows:minmax(0,1fr); align-items:center; justify-items:center; touch-action:pan-y; cursor:grab;
+}
+.carousel .main-showcase { position:relative; min-height:0; min-width:0; width:100%; height:100%; background:#1d3247; padding:0; border:var(--outline) solid #101726; box-shadow:0 0 0 .47vmin #fafcf7,0 0 1.8vmin .6vmin #c3effc99; overflow:hidden; border-radius:calc(.5 * var(--s)) }
+.route-scene,.feature-art,.stage-car,.stage-car .lobby-vehicle-art,.car-spot,.car-spot .lobby-vehicle-art,.featured-car .lobby-vehicle-art,.small-car-art .lobby-vehicle-art { width:100%; height:100%; display:block; pointer-events:none; object-fit:contain }
+.stage-car { position:absolute; width:54%; height:auto; left:27%; bottom:24.9%; transform:rotate(-9.6deg); transform-origin:50% 96% }
+.stage-car:before { content:''; position:absolute; bottom:.3%; height:8%; width:80%; left:10%; z-index:-1; background:radial-gradient(ellipse,#0c263dad,transparent 70%) }
+.featured-car { position:absolute; filter:drop-shadow(0 2px 1px #0c24448a) }
+.featured-car.rival { width:35%; top:7%; left:30%; transform:rotate(19deg) }
+.featured-car.buggy { width:39%; top:11%; left:3%; transform:rotate(-28deg) }
+.featured-car.player { width:44%; bottom:25.6%; left:48%; transform:rotate(-10deg); transform-origin:50% 96% }
+.arena-headline { position:absolute; right:3%; top:9%; color:#ffe36a; transform:rotate(-6deg); font-size:calc(4 * var(--s)) }
+.browse-arrow { width:100%; height:45%; display:grid; place-items:center; z-index:1 }
+.browse-arrow .icon { width:100%; height:auto; stroke:#f4f8f5; stroke-width:3.5; filter:drop-shadow(0 2px 1px #030b17) }
+.browse-arrow[data-carousel-step="-1"] svg,.snow-arrow[data-winter-step="-1"] svg { transform:scaleX(-1) }
+.feature { width:100%; height:calc(22.2 * var(--s)); font-size:calc(3 * var(--s)); display:block; transform:translateY(6%) }
+.feature>strong { position:absolute; left:-7%; bottom:102%; width:114%; text-align:center; color:#ffcf44; white-space:nowrap }
+.feature-art { position:relative; display:block; border:calc(.38 * var(--s)) solid #121b28; border-radius:calc(.45 * var(--s)); background:#0d1723; box-shadow:0 0 0 1px #f6ba28,0 3px 6px #0b1326bc }
+.daily-card .route-scene { opacity:.79 }
+.daily-bar,.daily-goal,.reward-tag,.car-price,.gift-icon,.next-date,.event-meter { display:flex; align-items:center; justify-content:center; position:absolute; gap:.25em }
+.daily-bar { top:0; left:0; width:100%; height:25%; justify-content:space-between; padding:0 4%; background:#0a1322d1; font-size:.82em; white-space:nowrap }
+.daily-bar b { font-size:1.11em }
+.daily-goal { bottom:13%; left:0; right:0; gap:0; padding:1% 4%; background:#121420a6; justify-content:space-between }
+.daily-goal>span,.reward-tag { display:flex; gap:.2em; align-items:center; font-size:.93em }
+.daily-goal .sticker { width:1.35em; height:1.35em }
+.reward-tag { bottom:-12%; left:-2%; background:linear-gradient(160deg,#f8d556,#c2851b); color:white; border:.27vmin solid #39291b; padding:.12em .4em; transform:rotate(-6deg); box-shadow:0 .4vmin #0b1623 }
+.holiday-card .feature-art { border-radius:calc(2 * var(--s)); box-shadow:none; border:0; background:#102935 }
+.winter-village { position:absolute; inset:6%; background:url('./icons/winter.svg') 78% 75% / 160% auto; border-radius:.4em; box-shadow:inset 0 0 1.1em .15em #100c2f8c }
+.festoon { --bulb:calc(.48 * var(--s)); position:absolute; inset:0; pointer-events:none; z-index:2; border-radius:inherit;
+  background:radial-gradient(circle,#fffbe6 0 5%,#fffca4 6% 12%,#8f9c1188 20%,transparent 38%) left top / calc(var(--bulb)*7) calc(var(--bulb)*5),
+    radial-gradient(circle at 20% 50%,#fff6f8 0 2%,#d74367 5% 11%,#8d1841 14%,transparent 16%) 0 0 / calc(var(--bulb)*14) calc(var(--bulb)*6),
+    radial-gradient(circle at 40% 40%,#72a56a 0 7%,#166153 14%,#104834 30%,#0a302d 48%,#082222 64%) 0 0 / calc(var(--bulb)*3) calc(var(--bulb)*3);
+  padding:calc(var(--bulb)*4.2); mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
+  box-shadow:inset 0 0 .5em #061623; }
+.gift-icon { right:-2%; bottom:-6%; z-index:3; width:27%; aspect-ratio:1; border-radius:100%; background:radial-gradient(circle,#fff47d 20%,#ffce2288 52%,transparent 70%); transform:rotate(9deg) }
+.gift-icon .sticker { width:87%; height:87% }
+.event-meter,.next-date { display:grid; place-items:center; font-size:.85em; bottom:16%; left:12%; width:66%; height:18%; background:#151e2c; border:2px solid #0d1321; border-radius:.25em; overflow:hidden; box-shadow:inset 0 1px 0 #7891a45e; line-height:1 }
+.event-meter i { position:absolute; inset:0 auto 0 0; background:linear-gradient(#a5dd43,#639626) }
+.event-meter b { position:relative; z-index:1; font-variant-numeric:tabular-nums; white-space:nowrap; font-family:var(--comic); color:white; font-weight:900; text-shadow:0 1px #111 }
+.choosing-car .main-showcase { overflow:visible; box-shadow:none; background:radial-gradient(ellipse at 50% 93%,#050912bd 4%,transparent 52%); border:0 }
+.car-spot { transform:translateY(-9%) scale(.93) }
+.small-car { background:radial-gradient(ellipse at 50% 93%,#050d168c,transparent 62%); color:#e1ecf7; height:calc(25 * var(--s)) }
+.small-car-art { display:block; width:100%; height:100%; transform:translateY(-4%) }
+.car-price { font-size:calc(2.85 * var(--s)); font-family:var(--comic); text-transform:uppercase; top:87%; left:50%; transform:translateX(-50%); color:#fff4d4; white-space:nowrap }
+.small-car .car-price { font-size:.85em; top:96% }
+#vehicleCatalogBtn { font-size:max(9px,calc(1.84 * var(--s))); padding:0 .9em; position:static }
+.choosing-car .lobby-tools { top:62.3% }
+.main-showcase .car-price { z-index:3; background:#102032ea; border-radius:calc(.5 * var(--s)); padding:.18em .44em }
+.dock-button span:last-child { flex-shrink:0 }
+.lobby-heading h1,.feature>strong,.wallet-stack b { display:block; transform:scaleX(.84) }
+.wallet-stack b { transform-origin:left center }
+.lobby-tools { position:absolute; top:61.4%; left:50%; transform:translateX(-50%); display:grid; width:calc(85 * var(--s)); grid-template-columns:1fr 1.2fr 1fr; align-items:center; justify-items:center; height:calc(5.7 * var(--s)); font-size:max(9px,calc(1.85 * var(--s))); font-weight:800 }
+.race-mode,.level-picker,.catalog-link { background:#172332; color:#f2f7ff; display:flex; align-items:center; height:100%; border:1px solid #56788f; box-shadow:0 2px 0 #0a121d; border-radius:4px; white-space:nowrap; overflow:hidden }
+.race-mode { justify-self:end; padding-left:.5em }
+.race-mode .icon { height:1.38em; width:1.38em; color:#acd9ee }
+.race-mode select { height:100%; padding:0 .5em; color:inherit; background:#172332; text-transform:uppercase; font:inherit; border:0; cursor:pointer }
+.level-picker,.catalog-link { justify-self:start; padding:0 }
+.level-picker button,.catalog-link { height:100%; padding:0 .75em; color:#9cb5c7; background:none; border:0; font-size:.88em; font-weight:900 }
+.level-picker button.active,.catalog-link { background:linear-gradient(160deg,#4588a8,#2d607b); color:white }
+.route-dots { display:flex; width:92%; height:100%; justify-content:center; align-items:center }
+.route-dot { padding:0; height:100%; min-height:22px; width:calc(2.75 * var(--s)); display:grid; place-items:center; background:none; border:0 }
+.route-dot:before { content:''; width:max(5px,calc(1.24 * var(--s))); aspect-ratio:1; border-radius:50%; background:#627588; box-shadow:0 1px 2px black }
+.route-dot[aria-pressed=true]:before { background:#e6f7ff; box-shadow:0 0 calc(1.3 * var(--s)) #5dcaff; transform:scale(1.2) }
+.online-pick .race-mode { visibility:hidden }
+.menu-dock { bottom:12.5%; width:calc(126 * var(--s)); max-width:none; height:calc(12 * var(--s)); gap:1px }
+.dock-button,.game-btn,#fitRail button { --top:#525e66; --bottom:#323940; background:linear-gradient(14deg,#07142417 55%,#dbeefe0a 55%),linear-gradient(var(--top),var(--bottom)); border:var(--outline) solid #0a0e18; border-radius:calc(.47 * var(--s)); box-shadow:inset 0 0 0 calc(.4 * var(--s)) #d1ebfa24,inset 0 calc(.7 * var(--s)) 0 #deeff529,0 calc(.5 * var(--s)) 0 #080f19; white-space:nowrap; color:white; text-align:center }
+.game-btn { position:relative; padding:0 .35em; font-size:calc(4.15 * var(--s)) }
+.dock-button { font-size:calc(4.4 * var(--s)); padding:calc(1.8 * var(--s)) 0 0; min-width:0 }
+.dock-button>span:last-child { position:relative; z-index:2; transform:scaleX(.79); letter-spacing:-.02em }
+.dock-start,.game-btn.green { --top:#82c737; --bottom:#39831d }
+.dock-button.active,.game-btn.blue,#fitRail button[aria-pressed=true] { --top:#488fae; --bottom:#295b70; border-color:#07131f; box-shadow:inset 0 0 0 calc(.42 * var(--s)) #8acbe452,inset 0 calc(.7 * var(--s)) 0 #deeff529,0 calc(.6 * var(--s)) 0 #080f19 }
+.dock-button.active { background:linear-gradient(14deg,#07142412 55%,#dbeefe13 55%),linear-gradient(var(--top),var(--bottom)); transform:translateY(calc(-1.3 * var(--s))) }
+.dock-picture,.dock-button>.icon,.dock-start>.icon { position:absolute; top:calc(-3.6 * var(--s)); left:50%; transform:translateX(-50%) rotate(-12deg); width:calc(8 * var(--s)); height:calc(7.3 * var(--s)); display:block; filter:drop-shadow(0 2px 0 #0b1224); z-index:1 }
+.dock-picture>.lobby-vehicle-art { width:100%; height:100%; object-fit:contain }
+#vehicleBadge { width:calc(15 * var(--s)); height:calc(9.5 * var(--s)); top:calc(-5.1 * var(--s)) }
+#vehicleBadge .lobby-vehicle-art { filter:saturate(1.45) }
+.shop-icon { width:calc(14 * var(--s)) }
+.shop-icon .icon,.shop-icon .sticker { position:absolute; width:58%; height:100%; left:40%; bottom:0; stroke:none; transform:rotate(19deg) }
+.shop-icon .sticker { left:0; transform:rotate(-4deg) }
+.stage-icon { transform:translateX(-50%); overflow:hidden; border-radius:100%; border:calc(.38 * var(--s)) solid #091421; width:calc(8.6 * var(--s)); height:calc(8.6 * var(--s)); top:calc(-4.5 * var(--s)) }
+.stage-icon .lobby-vehicle-art { position:absolute; left:-11%; bottom:12%; width:122%; transform:rotate(-9deg) }
+.lobby-footer { bottom:max(1.2%,env(safe-area-inset-bottom)); left:max(5%,env(safe-area-inset-left)); right:max(5%,env(safe-area-inset-right)); font-size:max(10px,calc(1.85 * var(--s))); justify-content:center; gap:calc(5 * var(--s)); color:#adc3d6 }
+.lobby-footer .icon { width:1.65em; height:1.65em }
+.lobby-footer>button { padding:.5em; font-size:inherit; gap:.4em }
+.quick-settings { position:absolute; right:0; display:flex; gap:.5em }
+.quick-settings button { position:relative; padding:.5em }
+.quick-settings .sound-slash { left:18%; top:46%; width:64% }
+.modal-open .lobby-footer,.modal-open .site-header,body.modal-open .menu-dock,body.in-race.modal-open .site-header,body.in-race.modal-open .menu-dock { display:none }
+.modal-open .modal:not(.full-screen) { top:max(4%,env(safe-area-inset-top)); bottom:max(5%,env(safe-area-inset-bottom)) }
+.modal-open .garage-panel { max-height:100% }
+.modal-open .modal.full-screen { inset:0; background:var(--garage); z-index:42; --safe:max(2.5vw,env(safe-area-inset-left),env(safe-area-inset-right)) }
+.full-screen button:focus-visible { outline:calc(.45 * var(--s)) solid #fdfbdc; outline-offset:0px }
+.game-btn:disabled { color:#c3ced6; --top:#515f69; --bottom:#3a4449; cursor:default }
+
+/* The workshop previews the entire draft. The rail and the 3 × 4 grid stay
+   on screen even at 568 × 320 so there is no nested scrolling or paging. */
+.fit-layout { display:grid; grid-template-columns:9% 44% 47%; width:calc(131 * var(--s)); height:calc(88 * var(--s)); max-height:calc(96 * var(--vh) - env(safe-area-inset-bottom) - env(safe-area-inset-top)); position:relative }
+#fitRail { display:flex; flex-direction:column; gap:3.1%; align-items:stretch; padding:22% 7% 0 0 }
+#fitRail button { position:relative; padding:4%; aspect-ratio:1/1; width:100%; display:grid; place-items:center; overflow:hidden; --top:#8595a2; --bottom:#495d6c }
+#fitRail button[aria-pressed=true] { --top:#2f3f48; --bottom:#182832; box-shadow:inset 0 0 0 2px #7190a8,0 .42vmin #0a131d }
+#fitRail button[aria-pressed=true]:after { content:''; position:absolute; bottom:0; left:22%; width:56%; height:6%; background:#adece4 }
+#fitRail :is(svg,canvas) { width:100%; height:100%; position:absolute; inset:0; object-fit:contain; padding:7%; filter:drop-shadow(0 .3vmin 0 #10212e86) }
+#fitRail .lobby-vehicle-art { padding:0; transform:rotate(-19deg) scale(1.2) }
+#fitRail b { display:block; padding:0 .15em; background:white; color:#183343; font:bold italic calc(5 * var(--s)) Arial,sans-serif; border-radius:12%; transform:rotate(-11deg) }
+.fit-board { height:100%; min-height:0; padding:0 6% 6%; background:linear-gradient(155deg,#495568e0,#364354ea); box-shadow:inset 0 1px #9eabb256,0 .6vmin 2vmin #0d172438; border:1px solid #111f2a80; border-radius:calc(.8 * var(--s)); display:grid; grid-template-rows:15% 85% }
+.fit-board h2 { margin:0; align-self:center; text-align:center; font-size:calc(7.3 * var(--s)); transform:scaleX(.79); white-space:nowrap }
+#fitGrid { display:grid; min-height:0; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:repeat(4,minmax(0,1fr)); gap:calc(1.5 * var(--s)) }
+.fit-slot { position:relative; background:linear-gradient(144deg,#98aec711 50%,transparent 50%),linear-gradient(30deg,#223342 52%,#2c4354 52%); box-shadow:inset 0 .34vmin 1vmin #0913228c,0 1px 1px #c6e5ef3d; border-radius:.34vmin; border:calc(.32 * var(--s)) solid #182632; padding:0; font-size:calc(2.8 * var(--s)); min-width:0; min-height:0; overflow:hidden }
+.fit-slot.empty { background:linear-gradient(45deg,#1b293877 52%,#24384a44 52%),#263747; opacity:.65 }
+.fit-slot[aria-pressed=true] { background:linear-gradient(158deg,#87c82e 55%,#70b024 56%); border-color:#4f7d1e; box-shadow:inset 0 0 .4em #e0ff7466,0 .4vmin #0c1622 }
+.fit-slot>span { display:grid; place-items:center; position:absolute; inset:3% 0 20% }
+.fit-slot>span :is(svg,canvas) { position:absolute; width:100%; height:100%; object-fit:contain }
+.car-thumbs .fit-slot>span :is(svg,canvas) { transform:rotate(-11deg) scale(1.15) }
+.fit-slot[aria-pressed=false].locked>span { opacity:.84 }
+.fit-slot>strong { position:absolute; display:flex; align-items:center; justify-content:center; bottom:2%; left:0; width:100%; color:#fff; gap:.12em }
+.fit-slot>strong svg { order:2; width:1.14em; height:1.14em }
+.fit-slot>.sticker { position:absolute; right:1%; top:2%; width:25%; height:25%; transform:rotate(-15deg) }
+.fit-slot:not(.locked)>strong { color:#daf397; font-size:.76em; text-align:right; justify-content:end; right:4%; left:auto }
+.fit-slot[aria-pressed=true]:not(.locked)>strong { color:white }
+.fit-detail { padding-left:3%; display:grid; min-width:0; grid-template-rows:15% 56% 17% 12%; align-items:center }
+#fitBalance { display:flex; align-items:center; gap:.25em; font-size:calc(4.2 * var(--s)) }
+#fitBalance svg:not(:first-child) { margin-left:.65em }
+#fitPreview { position:relative; align-self:stretch; background:radial-gradient(ellipse 48% 5% at 50% 82%,#070810eb 9%,transparent 97%) }
+#fitPreview .lobby-vehicle-art { position:absolute; left:-9%; width:118%; height:100%; object-fit:contain }
+.fit-actions { height:100%; display:grid; grid-template-columns:1fr 1fr; gap:4% }
+.fit-actions .game-btn { font-size:calc(3.26 * var(--s)) }
+.fit-summary { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; column-gap:.7em; align-content:center; row-gap:.24em; font-size:calc(2.3 * var(--s)); color:#bed0dc; font-weight:700 }
+.fit-summary strong { font-size:calc(3.8 * var(--s)); color:#fff; text-align:center; width:100% }
+#fitCost { color:#fff4be; font-size:1.16em; display:flex; align-items:center; gap:.4em }
+#fitCost:empty { display:none }
+/* Daily goals and local rewards */
+.mission-panel { display:flex; flex-direction:column; width:calc(113 * var(--s)); height:calc(91 * var(--s)); padding:calc(2.75 * var(--s)); background:linear-gradient(160deg,#415566,#213345); border:var(--outline) solid #0b1a2b; box-shadow:inset 0 0 0 2px #7694a680,0 5px 0 #0b131f; font-size:max(10px,calc(2.5 * var(--s))); gap:.6em; border-radius:1vmin }
+.mission-panel header { display:flex; align-items:center; justify-content:space-between; gap:1em }
+.mission-panel h2 { font-size:calc(5.2 * var(--s)); margin:0 }
+.dismiss { width:calc(6.5 * var(--s)); height:calc(6.5 * var(--s)); z-index:5 }
+#tasksClock { font-weight:900; margin-left:auto; color:#ffe183; font-variant-numeric:tabular-nums; font-size:1.25em }
+#taskList { flex:1; display:grid; grid-template-rows:1.52fr repeat(3,1fr); min-height:0; gap:.4em }
+.daily-hero { display:flex; align-items:center; justify-content:space-between; position:relative; overflow:hidden; isolation:isolate; padding:0 .85em; border:2px solid #0a131e; background:#0c1728 }
+.daily-hero .route-scene { position:absolute; inset:0; z-index:-1; opacity:.73 }
+.daily-hero>span { font-size:1.5em }
+.mission-panel .game-btn { font-size:calc(2.85 * var(--s)); width:7em; min-height:65%; padding:.2em .35em }
+.task-row { background:#1b2b39; box-shadow:inset 0 1px 3px #0a182a; display:flex; align-items:center; justify-content:space-between; gap:.4em; padding:.22em .85em }
+.task-row>div { width:41%; display:grid; gap:.22em }
+.task-row strong { color:#f4f8fa; font-size:1em; line-height:1.15 }
+.task-row .event-meter,.chest .event-meter { position:relative; inset:auto; width:100%; height:1.4em; background-color:#0a1825; display:grid; font-size:.9em }
+.prizes,#taskExchange,#taskExchange button { display:flex; flex-wrap:nowrap; align-items:center; gap:.35em; white-space:nowrap; font-weight:900; font-variant-numeric:tabular-nums }
+#taskExchange { gap:1.1em; justify-content:center }
+#taskExchange button { background:linear-gradient(#3c809f,#255775); border:2px solid #132033; box-shadow:inset 0 1px 1px #5ebbe3; font-size:1em; padding:.28em .52em; border-radius:4px }
+#taskExchange button:disabled { background:#2b3c49; box-shadow:none; color:#a6bac9 }
+#taskNotice { text-align:center; font-size:.88em; color:#c4daea; font-weight:650; margin:0; line-height:1.1 }
+/* Winter event */
+.modal-open #winterModal { background:#0e2443 url('./icons/winter.svg') center/100% 100% no-repeat }
+.winter-screen { position:relative; height:100%; width:100%; max-width:calc(245 * var(--s)) }
+#eventBalance { position:absolute; left:var(--safe); top:max(2%,env(safe-area-inset-top)); display:grid; font-size:calc(5 * var(--s)); z-index:4; gap:.28em; font-variant-numeric:tabular-nums }
+#eventBalance small { padding:.22em .6em; background:#131a35b5; border:1px solid #96aeda6e; border-radius:2em; font-size:.57em; text-transform:none; white-space:nowrap }
+#closeWinterBtn { position:absolute; top:max(3%,env(safe-area-inset-top)); right:var(--safe); width:calc(9.5 * var(--s)); height:calc(9.5 * var(--s)) }
+.winter-header { position:absolute; z-index:4; top:max(4%,env(safe-area-inset-top)); left:50%; transform:translateX(-50%); display:grid; justify-items:center; gap:calc(.8 * var(--s)); white-space:nowrap }
+.winter-header h2 { margin:0; font:italic 900 calc(6.8 * var(--s))/1.13 Georgia,serif; text-transform:none; border:calc(.4 * var(--s)) solid #f5c37b; background:linear-gradient(#9e2046,#58112e); box-shadow:inset 0 0 0 .25vmin #6d0124,inset 0 .68vmin .3vmin #ffbd7e80,0 .45vmin 0 #2d1229; border-radius:calc(2.35 * var(--s)); padding:0 .55em .09em; text-shadow:0 .05em #54182a; -webkit-text-stroke:.07em #5f0b1d; color:#ffe49a }
+.winter-header h2:after { content:''; position:absolute; width:1.2em; height:.62em; left:50%; top:-.31em; transform:translateX(-50%); border-radius:.15em; clip-path:polygon(0 0,50% 35%,100% 0,100% 100%,50% 64%,0 100%); background:linear-gradient(#ff5262,#a30729 67%,#680729); box-shadow:inset 0 .12em .1em #ff8d73 }
+.winter-header>div { display:flex; gap:.4em; align-items:center; font-size:calc(2.95 * var(--s)); line-height:1.35 }
+.winter-header span { background:#172541; border-radius:2em; padding:.05em .9em; border:calc(.27 * var(--s)) solid #d6aa55; text-align:center; color:#fff8e2 }
+#winterCarousel,#winterGifts { position:absolute; width:calc(177 * var(--s)); height:calc(49 * var(--s)); left:50%; top:42.5%; transform:translate(calc(-50% + var(--drag, 0px)), -50%); touch-action:pan-y; color:white }
+.snow-card { display:grid; grid-template-rows:23% 61% 16%; position:absolute; top:0; left:50%; width:47%; height:100%; padding:calc(5 * var(--s)) calc(6.25 * var(--s)); background:linear-gradient(#0b1121 35%,#152746 85%,#0c1929); box-shadow:0 .8vmin .6vmin #02081794,inset 0 0 0 2.5vmin #0f4835; border:0; transform:translateX(-50%); border-radius:calc(5.8 * var(--s)); font-size:calc(4.1 * var(--s)); text-align:center; z-index:3 }
+.snow-card .festoon { --bulb:calc(1.12 * var(--s)); box-shadow:inset 0 0 .6em #021f29,inset 0 0 0 1px #8a9c73 }
+.snow-card:not(.center,.chest) { z-index:1; font-size:calc(2.9 * var(--s)); width:34%; height:73%; top:30%; padding:calc(3.5 * var(--s)) calc(4.6 * var(--s)); border-radius:calc(4 * var(--s)) }
+.snow-card:not(.center,.chest) .festoon { --bulb:calc(.85 * var(--s)) }
+.snow-card.left { transform:translateX(-153%) rotate(-5deg) }
+.snow-card.right { transform:translateX(53%) rotate(5deg) }
+.snow-card>strong { display:flex; align-items:center; justify-content:center; white-space:nowrap; position:relative }
+.snow-card>strong i { position:absolute; text-transform:none; right:.3em; border:.1em solid white; border-radius:50%; line-height:1; width:1.2em; height:1.2em; font:.75em/1 Georgia,serif }
+.snow-art { background:#192c58; position:relative; overflow:hidden; border-radius:.5em; box-shadow:0 .2em .1em #0814267d; isolation:isolate }
+.snow-art .route-scene { position:absolute; inset:0 }
+.event-car { position:absolute; width:39%; left:10%; bottom:15.5% }
+.event-car:before { content:''; position:absolute; inset:92% 10% 0; background:radial-gradient(ellipse,#061323bd,transparent 72%) }
+.event-car .lobby-vehicle-art { display:block; width:100%; height:auto }
+.snow-art.flight .event-car { left:13%; bottom:28%; transform:rotate(-16deg) }
+.snow-art.flight .event-car:before { display:none }
+.snow-art>.sticker { position:absolute; bottom:22%; right:19%; width:15%; height:auto; filter:drop-shadow(0 2px 1px #28142399) }
+.snow-art .sticker:nth-of-type(3) { left:43%; right:auto; bottom:29%; transform:rotate(-15deg); filter:drop-shadow(0 0 .25em #08101e) }
+.stage-rule { display:grid; place-items:center; position:absolute; inset:0; padding:0 9%; text-transform:none; background:#06132deb; color:white; font-size:.75em; line-height:1.25; text-shadow:none; -webkit-text-stroke:0 }
+.snow-best { font-size:.79em; align-self:end; color:#ebf6ff }
+.stage-time { position:absolute; top:94%; left:19%; width:62%; padding:.31em 0; z-index:3; background:linear-gradient(#36455c,#1c2336); box-shadow:0 .4vmin #0d1123,inset 0 0 0 .35vmin #98a8b370; border:calc(.44 * var(--s)) solid #11192b; font-size:.82em; color:#ffe086 }
+.snow-arrow { position:absolute; left:73%; top:47%; width:6.8%; height:22%; z-index:4; filter:drop-shadow(0 .4vmin 0 #191126) }
+.snow-arrow[data-winter-step="-1"] { left:20.2% }
+.snow-arrow>svg { width:100%; height:100% }
+#winterHint { position:absolute; left:50%; top:73%; text-align:center; transform:translateX(-50%); width:max-content; max-width:90%; margin:0; padding:.32em .85em; background:#0a2038e3; color:#fffbd7; border:1px solid #b7d9d954; border-radius:.5em; line-height:1.2; font-size:max(10px,calc(2.23 * var(--s))); font-weight:750; z-index:4 }
+.winter-dock { display:grid; position:absolute; left:50%; transform:translateX(-50%); width:calc(73 * var(--s)); height:calc(11.5 * var(--s)); bottom:max(4%,env(safe-area-inset-bottom)); grid-template-columns:1fr 1fr 1fr; gap:1px; z-index:4 }
+.winter-dock .game-btn.blue { transform:translateY(calc(-2.35 * var(--s))) }
+.winter-dock .game-btn { font-size:calc(3.9 * var(--s)) }
+#winterGifts { display:flex; align-items:center; justify-content:center; gap:calc(3 * var(--s)); height:calc(45 * var(--s)); top:45% }
+.snow-card.chest { position:relative; inset:auto; width:29%; padding:calc(4.5 * var(--s)) calc(5 * var(--s)); transform:none; grid-template-rows:44% 13% 20% 23%; justify-items:center; font-size:calc(3.2 * var(--s)) }
+.chest>.sticker { height:90%; width:auto; aspect-ratio:1 }
+.chest .festoon { --bulb:calc(.84 * var(--s)) }
+.chest .prizes { font-size:.85em }
+.chest .game-btn { font-size:.94em; width:84%; z-index:3 }
+@media(orientation:landscape) and (max-aspect-ratio: 8/5) {
+  .home-overlay .carousel { top:39% }
+  .modal-open .settings-panel { height:auto }
+  .home-overlay .lobby-heading { top:auto; bottom:calc(61% + 21 * var(--s)) }
+  .lobby-tools { top:calc(39% + 22 * var(--s)) }
+  .menu-dock { bottom:16% }
+  .winter-header { top:8% }
+  .choosing-car .lobby-tools { top:calc(39% + 23 * var(--s)) }
+  #winterHint { top:calc(42.5% + 31 * var(--s)) }
+  .winter-dock { bottom:7% }
+}
+@media(orientation:landscape) and (max-height:480px) {
+  .lobby-tools { width:calc(106 * var(--s)); height:calc(7 * var(--s)) }
+  .lobby-tools select,.level-picker button,.catalog-link { padding:0 .5em }
+  .route-dot { width:calc(3.1 * var(--s)) }
+  .lobby-footer { bottom:max(.5%,env(safe-area-inset-bottom)); font-size:max(9px,calc(2.3 * var(--s))) }
+  .lobby-footer>button { padding:.45em .2em }
+  .shortcuts { gap:calc(2.1 * var(--s)) }
+  .browse-arrow { min-width:24px }
+  .fit-summary { font-size:max(10px,calc(2.3 * var(--s))) }
+  .fit-summary strong { font-size:calc(3.45 * var(--s)) }
+  .mission-panel { font-size:calc(2.75 * var(--s)); gap:.4em }
+  .task-row { padding:.2em .4em }
+  .mission-panel .game-btn { min-height:70%; font-size:calc(2.8 * var(--s)) }
+  #taskNotice { font-size:1em }
+  .snow-card:not(.center)>strong i { display:none }
+}
+@media(orientation:landscape) and (max-width:660px) {
+  .lobby-tools { width:calc(120 * var(--s)) }
+  .level-picker button { font-size:8px }
+  #fitRail button { box-shadow:inset 0 0 0 1px #8395aa,0 2px 0 #060f1b }
+  .game-stage .home-overlay .carousel { width:94vw; grid-template-columns:1fr 5vw 43vw 5vw 1fr }
+  .mission-panel { width:calc(131 * var(--s)); font-size:calc(3.1 * var(--s)) }
+}
+@media(orientation:landscape) and (max-aspect-ratio: 19/10) {
+  #winterCarousel { width:98vw }
+  .snow-card:not(.center,.chest) { width:32%; font-size:calc(2.6 * var(--s)) }
+  .snow-card:not(.center) i { display:none }
+  .snow-card.left { transform:translateX(-154%) rotate(-4deg) }
+  .snow-card.right { transform:translateX(54%) rotate(4deg) }
+}
+@media(prefers-reduced-motion:reduce) { .carousel,#winterCarousel { transform:translate(-50%,-50%) } }

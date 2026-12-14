@@ -65,6 +65,13 @@ function terrainSample(x, map, difficulty, out) {
 }
 const slopeSample = { height: 0, slope: 0, curvature: 0 };
 
+// Collision broad phase. The steepest possible slope of the current tracks is
+// below 5 (including the extreme chop and the opening/late envelopes). A
+// sample halfway across a 1/8 m cell plus 5/16 m bounds the entire cell.
+// Anything close to the road still goes through the exact contact solver.
+const HULL_GRID = 8;
+const HULL_CLEARANCE = 5 / (2 * HULL_GRID) + 0.008;
+
 /** Choppy, continuous terrain. The first twelve metres remain level for takeoff. */
 export function terrainHeight(x, map = 'meadow', difficulty = 'hard') {
   const stage = mapName(map);
@@ -77,7 +84,10 @@ export function terrainHeight(x, map = 'meadow', difficulty = 'hard') {
   const multiplier = progression * opening * (extreme ? 1.22 : 1);
   let height = 0;
   const waves = TERRAIN_WAVES[stage] || TERRAIN_WAVES.meadow;
-  for (const [amplitude, frequency, phase] of waves) height += amplitude * Math.sin(p * frequency + phase);
+  for (let i = 0; i < waves.length; i++) {
+    const wave = waves[i];
+    height += wave[0] * Math.sin(p * wave[1] + wave[2]);
+  }
   const chop = extreme ? 0.2 * Math.sin(p * 0.98) : 0;
   return fade * multiplier * (height + chop);
 }
@@ -156,11 +166,13 @@ const gearParts = {
 export class GamePhysics {
   constructor(options = {}) {
     this.config = { map: 'meadow', difficulty: 'hard', vehicle: 'jeep', upgrades: {}, parts: { ...DEFAULT_PARTS }, ...options };
-    this.configure(options);
+    this._hullCells = new Float64Array(128).fill(NaN);
+    this._hullCeilings = new Float64Array(128);
     this.reset();
   }
 
   configure(options = {}) {
+    const { map, difficulty } = this.config;
     this.config = {
       ...this.config,
       ...options,
@@ -169,6 +181,9 @@ export class GamePhysics {
       upgrades: { ...this.config.upgrades, ...(options.upgrades || {}) },
       parts: { ...DEFAULT_PARTS, ...this.config.parts, ...(options.parts || {}) },
     };
+    if (this.config.map !== map || this.config.difficulty !== difficulty) this._hullCells.fill(NaN);
+    // A different loadout can change travel or tyre size at an identical pose.
+    if (this._contacts) for (const contact of this._contacts) contact.poseX = NaN;
     const u = this.config.upgrades;
     const level = key => clamp(Number(u[key]) || 0, 0, 8);
     const engine = level('engine'), suspension = level('suspension'), tires = level('tires');
@@ -179,7 +194,7 @@ export class GamePhysics {
       this._hullContacts = [];
       for (let i = 0; i < bodyHull.length; i++) {
         const a = bodyHull[i], b = bodyHull[(i + 1) % bodyHull.length];
-      const samples = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5);
+        const samples = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5);
         for (let j = 0; j < samples; j++) this._hullContacts.push([
           a[0] + (b[0] - a[0]) * j / samples,
           a[1] + (b[1] - a[1]) * j / samples,
@@ -283,17 +298,19 @@ export class GamePhysics {
   // patch, rather than a vertical gap at its centre, keeps the entire tyre above
   // curved/sloping ground even when the suspension has no usable alignment.
   _circleSupport(x, radius) {
-    const start = this._sample(x), slope = start.slope;
+    const slope = this._sample(x).slope;
     let patch = x + radius * slope / Math.hypot(1, slope);
+    let sample = this._sample(patch);
     for (let i = 0; i < 2; i++) {
-      const sample = this._sample(patch), d = sample.slope;
+      const d = sample.slope;
       const length = Math.hypot(1, d);
       const derivative = 1 - radius * sample.curvature / (length * length * length);
       const residual = patch - x - radius * d / length;
       if (Math.abs(residual) < 0.0005) break;
       patch = clamp(patch - residual / Math.max(0.25, derivative), x - radius, x + radius);
+      sample = this._sample(patch);
     }
-    const sample = this._sample(patch), ny = 1 / Math.hypot(1, sample.slope), nx = -sample.slope * ny;
+    const ny = 1 / Math.hypot(1, sample.slope), nx = -sample.slope * ny;
     this._support.y = sample.height + radius * ny;
     this._support.nx = nx; this._support.ny = ny;
     this._support.x = patch;
@@ -314,17 +331,29 @@ export class GamePhysics {
   }
 
   _wheelContact(i) {
-    const s = this.state, c = Math.cos(s.angle), sn = Math.sin(s.angle);
+    const s = this.state, contact = this._contacts[i];
+    // The end-of-step solver, telemetry and the next force pass often inspect
+    // exactly the same pose. A collision impulse can still change velocity.
+    if (contact.poseX === s.x && contact.poseY === s.y && contact.poseAngle === s.angle) {
+      const vx = s.vx - s.angularVelocity * contact.ry;
+      const vy = s.vy + s.angularVelocity * contact.rx;
+      contact.normalVelocity = vx * contact.nx + vy * contact.ny;
+      contact.tangentVelocity = vx * contact.ny - vy * contact.nx;
+      return contact;
+    }
+    contact.poseX = s.x; contact.poseY = s.y; contact.poseAngle = s.angle;
+    const c = Math.cos(s.angle), sn = Math.sin(s.angle);
     const localX = (i ? 1 : -1) * this.wheelbase * 0.5;
     const rx = localX * c + this.axleDrop * sn;
     const ry = localX * sn - this.axleDrop * c;
     const nominalX = s.x + rx, nominalY = s.y + ry;
     let x = nominalX, y = nominalY, compression = 0;
-    let nx = 0, ny = 1, alignment = c;
+    let nx = 0, ny = 1, alignment = c, nominalHeight;
     // Solve contact along the suspension axis. On a slope, a tyre's radius is
     // measured perpendicular to the road, and compression moves both x and y.
     for (let iteration = 0; iteration < 3; iteration++) {
       const sample = this._sample(x), slope = sample.slope;
+      if (!iteration) nominalHeight = sample.height;
       ny = 1 / Math.hypot(1, slope); nx = -slope * ny;
       alignment = ny * c - nx * sn;
       if (alignment < 0.22 || c < -0.1) break;
@@ -347,14 +376,13 @@ export class GamePhysics {
     const wheelX = nominalX - sn * travel, wheelY = nominalY + c * travel;
     const wheelVx = s.vx - s.angularVelocity * (wheelY - s.y);
     const wheelVy = s.vy + s.angularVelocity * (wheelX - s.x);
-    const contact = this._contacts[i];
     // Reuse solver contacts: this path runs repeatedly at every physics substep.
     contact.rx = wheelX - s.x; contact.ry = wheelY - s.y;
     contact.x = wheelX; contact.y = wheelY;
     contact.nx = nx; contact.ny = ny; contact.alignment = alignment;
     contact.compression = valid ? Math.max(0, compression) : 0;
     contact.travel = travel; contact.contact = valid && compression >= -0.002;
-    contact.clearance = Math.max(0, (nominalY - this._sample(nominalX).height) * ny - this.wheelRadius);
+    contact.clearance = Math.max(0, (nominalY - nominalHeight) * ny - this.wheelRadius);
     contact.normalVelocity = wheelVx * nx + wheelVy * ny;
     contact.tangentVelocity = wheelVx * ny - wheelVy * nx;
     contact.mountX = s.x + localX * c + 0.1 * sn;
@@ -397,8 +425,15 @@ export class GamePhysics {
         const point = this._hullContacts[i];
         const rx = point[0] * c - point[1] * sn;
         const ry = point[0] * sn + point[1] * c;
-        const surface = this._sample(s.x + rx);
-        const depth = surface.height + 0.008 - (s.y + ry);
+        const x = s.x + rx, y = s.y + ry;
+        const cell = Math.floor(x * HULL_GRID), index = cell & 127;
+        if (this._hullCells[index] !== cell) {
+          this._hullCells[index] = cell;
+          this._hullCeilings[index] = this.height((cell + 0.5) / HULL_GRID) + HULL_CLEARANCE;
+        }
+        if (y > this._hullCeilings[index]) continue;
+        const surface = this._sample(x);
+        const depth = surface.height + 0.008 - y;
         if (depth > 0) {
           lift = Math.max(lift, depth);
           const ny = 1 / Math.hypot(1, surface.slope), nx = -surface.slope * ny;
@@ -533,8 +568,11 @@ export class GamePhysics {
     if (airborne) s.totalAirtime += dt;
     s.impact = Math.max(s.impact * Math.exp(-dt * 8), impact);
 
+    const uncorrectedY = s.y;
     let touchingBody = this._solveSolidContacts();
-    touchingBody = this._solveSolidContacts(true) || touchingBody;
+    // Without a correction, the second pass would sample exactly the same
+    // hull and wheels. Keep the full position solve for every actual impact.
+    if (s.y !== uncorrectedY) touchingBody = this._solveSolidContacts(true) || touchingBody;
     if (!s.crashed) {
       const stuckUpsideDown = s.time > 0.3 && touchingBody
         && Math.cos(s.angle) <= ROLLOVER_COS_LIMIT

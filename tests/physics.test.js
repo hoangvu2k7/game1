@@ -544,6 +544,20 @@ test('fast falls onto steep terrain stop at the actual wheel and hull surfaces',
   }
 });
 
+test('a free flight skips the redundant contact pass, an impact still checks the corrected pose', t => {
+  const game = new GamePhysics();
+  const solve = t.mock.method(game, '_solveSolidContacts');
+  game.state.y += 5;
+  game.update(1 / 240);
+  assert.equal(solve.mock.callCount(), 1);
+  game.state.y = 0;
+  game.state.vy = -10;
+  game.update(1 / 240);
+  assert.equal(solve.mock.callCount(), 3);
+  assert.equal(solve.mock.calls[2].arguments[0], true);
+  assert.ok(maximumSurfacePenetration(game) < 0.04);
+});
+
 test('new maps share exact collision and rendering surfaces with distinct contours', () => {
   const profiles = new Set();
   for (const { id: map } of maps) {
@@ -580,4 +594,48 @@ test('new specialist tires, hybrid engine and handling upgrades change actual be
   assert.ok(handling.state.angle > basic.state.angle * 1.3, 'handling should give stronger midair rotation');
   assert.equal(handling.state.x, basic.state.x, 'handling must preserve the ballistic flight path');
   assert.equal(handling.state.y, basic.state.y);
+});
+
+test('wheel contact reuse refreshes impact velocity and invalidates at a new pose or loadout', t => {
+  const game = new GamePhysics({ map: 'alpine', x: 165 });
+  const sample = t.mock.method(game, '_sample');
+  const contact = game._wheelContact(0);
+  const before = sample.mock.callCount();
+  const s = game.state;
+  s.vx = 4; s.vy = -3; s.angularVelocity = 7;
+  assert.equal(game._wheelContact(0), contact);
+  assert.equal(sample.mock.callCount(), before);
+  const vx = s.vx - 7 * contact.ry, vy = s.vy + 7 * contact.rx;
+  assert.equal(contact.normalVelocity, vx * contact.nx + vy * contact.ny);
+  assert.equal(contact.tangentVelocity, vx * contact.ny - vy * contact.nx);
+  s.angle += .03;
+  game._wheelContact(0);
+  const rotated = sample.mock.callCount();
+  assert.ok(rotated > before);
+  game.configure({ vehicle: 'monster', parts: { tires: 'mud' } });
+  game._wheelContact(0);
+  assert.ok(sample.mock.callCount() > rotated);
+});
+
+test('cached hull ceilings bound each track and cannot cross a map or difficulty change', () => {
+  const game = new GamePhysics();
+  for (const { id: map } of maps) {
+    for (const difficulty of ['hard', 'extreme']) {
+      game.configure({ map, difficulty });
+      assert.ok(game._hullCells.every(Number.isNaN));
+      for (let x = -5; x <= 900; x += 3.125) {
+        game.state.x = x; game.state.y = 80;
+        game._solveSolidContacts(true);
+        for (let index = 0; index < game._hullCells.length; index++) {
+          const cell = game._hullCells[index];
+          if (!Number.isFinite(cell) || Math.abs(x - cell / 8) > 3) continue;
+          const ceiling = game._hullCeilings[index];
+          for (const fraction of [0, .25, .5, .75, 1]) {
+            const wx = (cell + fraction) / 8;
+            assert.ok(terrainHeight(wx, map, difficulty) + .008 <= ceiling);
+          }
+        }
+      }
+    }
+  }
 });

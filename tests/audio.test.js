@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AUDIO_MIX, GameAudio } from '../audio.js';
+import { AUDIO_MIX, GameAudio, engineFrequency } from '../audio.js';
 
 // A small Web Audio control stub checks routing and silence transitions. Actual
 // perceived loudness still requires a browser render/listening check.
@@ -156,4 +156,11 @@ test('pause, stop, and mute silence every continuous layer without rescheduling 
     audio.update({ speed: 24, gas: 1 });
     assert.ok(gains.every(gain => gain.value === 0), 'muted driving cannot restart continuous sounds');
   });
+});
+
+test('engine pitch shared by the tachometer stays in range at idle, in reverse and in the air', () => {
+  assert.equal(engineFrequency(0, 0, true), 35);
+  assert.equal(engineFrequency(-18, 1, true), engineFrequency(18, 1, true));
+  assert.ok(engineFrequency(12, 1, false) > engineFrequency(12, 1, true));
+  assert.ok(engineFrequency(120, 1, false) * 30 < 4800);
 });

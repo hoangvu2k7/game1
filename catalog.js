@@ -1,3 +1,5 @@
+import { normalizeEvents } from './events.js';
+
 export const vehicles = [
   { id: 'jeep', name: 'Trail Jeep', number: '01', price: 0, description: 'Đa dụng, dễ kiểm soát. Điểm khởi đầu cho mọi bản độ.', spec: 'ĐA DỤNG', speed: 60, grip: 60, stability: 75 },
   { id: 'buggy', name: 'Dune Buggy', number: '02', price: 2500, description: 'Khung nhẹ, tăng tốc nhanh. Chuyên gia vượt cồn cát.', spec: 'NHẸ · LINH HOẠT', speed: 79, grip: 62, stability: 52 },
@@ -113,6 +115,14 @@ export const paints = [
   { id: 'black', name: 'Đen nhám', color: '#424c50', price: 200 },
   { id: 'teal', name: 'Xanh ngọc', color: '#75a5a0', price: 120 },
   { id: 'pink', name: 'Hồng neon', color: '#dd7f9d', price: 200 },
+  { id: 'ice', name: 'Băng lam', color: '#54cee3', price: 0, paintCost: 30 },
+  { id: 'holly', name: 'Đỏ Giáng sinh', color: '#ee2846', price: 0, paintCost: 55 },
+];
+export const companions = [
+  { id: 'none', name: 'Đi một mình', price: 0 },
+  { id: 'dog', name: 'Cún Bắp', price: 350 },
+  { id: 'cat', name: 'Mèo Mướp', price: 500 },
+  { id: 'fox', name: 'Cáo Tuyết', price: 850 },
 ];
 export const rims = [
   { id: 'classic', name: 'Classic 5 chấu', price: 0 },
@@ -147,7 +157,7 @@ export const partKey = (slot, id) => `${slot}:${id}`;
 export const bestKey = (map, difficulty = 'hard', mode = 'endless') => `${map}:${difficulty}${mode === 'endless' ? '' : `:${mode}`}`;
 
 /** Preserve version-one progress while validating every equipped and owned item. */
-export function normalizeSave(raw) {
+export function normalizeSave(raw, now = Date.now()) {
   raw = raw && typeof raw === 'object' ? raw : {};
   // Keep valid progress even if a numeric field in the saved JSON is malformed.
   const count = (value, max = 9999999) => {
@@ -156,6 +166,9 @@ export function normalizeSave(raw) {
   };
   const save = {
     version: 3, coins: raw.coins === undefined ? 1000 : count(raw.coins, 99999999),
+    events: normalizeEvents(raw.events, now),
+    companion: 'none',
+    unlockedCompanions: companions.filter(pet => !pet.price || (Array.isArray(raw.unlockedCompanions) && raw.unlockedCompanions.includes(pet.id))).map(pet => pet.id),
     vehicle: 'jeep', map: maps.some(m => m.id === raw.map) ? raw.map : 'meadow',
     character: 'rookie', gameMode: gameModes.some(mode => mode.id === raw.gameMode) ? raw.gameMode : 'endless',
     unlockedCharacters: characters.filter(character => character.price === 0 || (Array.isArray(raw.unlockedCharacters) && raw.unlockedCharacters.includes(character.id))).map(character => character.id),
@@ -166,6 +179,7 @@ export function normalizeSave(raw) {
   };
   save.vehicle = save.unlocked.includes(raw.vehicle) ? raw.vehicle : 'jeep';
   save.character = save.unlockedCharacters.includes(raw.character) ? raw.character : 'rookie';
+  if (save.unlockedCompanions.includes(raw.companion)) save.companion = raw.companion;
   for (const v of vehicles) {
     save.upgrades[v.id] = defaultUpgrades(); save.parts[v.id] = defaultParts(); save.styles[v.id] = defaultStyle(v.id);
     const owned = new Set(partSlots.flatMap(s => s.items.filter(i => !i.price).map(i => partKey(s.id, i.id))));
@@ -176,7 +190,7 @@ export function normalizeSave(raw) {
     }
     save.ownedParts[v.id] = [...owned];
     for (const up of upgrades) save.upgrades[v.id][up.id] = count(raw.upgrades?.[v.id]?.[up.id], MAX_UPGRADE_LEVEL);
-    const ownedStyle = new Set(['rims:classic', 'decal:none', ...paints.filter(p => !p.price || p.color === save.styles[v.id].paint).map(p => `paint:${p.id}`)]);
+    const ownedStyle = new Set(['rims:classic', 'decal:none', ...paints.filter(p => (!p.price && !p.paintCost) || p.color === save.styles[v.id].paint).map(p => `paint:${p.id}`)]);
     const rawOwnedStyle = Array.isArray(raw.ownedStyles?.[v.id]) ? raw.ownedStyles[v.id] : [];
     for (const [kind, list] of [['paint', paints], ['rims', rims], ['decal', decals]]) {
       for (const item of list) if (rawOwnedStyle.includes(`${kind}:${item.id}`)) ownedStyle.add(`${kind}:${item.id}`);

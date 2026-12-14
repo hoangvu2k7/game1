@@ -1,13 +1,18 @@
-import { GamePhysics, terrainHeight } from './physics.js';
-import { GameRenderer, mapSVG } from './renderer.js';
+import { GamePhysics } from './physics.js';
+import { GameRenderer, isGraphicsMode, mapSVG } from './renderer.js';
 import { lobbyVehicleArt } from './lobby-art.js';
-import { GameAudio } from './audio.js';
+import { GameAudio, engineFrequency } from './audio.js';
 import { vehicles, maps, characters, gameModes, bestKey, normalizeSave, arenaLoadout } from './catalog.js';
-import { loadoutEffects, challengeProgress, recoverRollover } from './gameplay.js';
+import { loadoutEffects, advanceNitro, challengeProgress, recoverRollover, populatePickups, nextFuelDistance } from './gameplay.js';
 import { createShop } from './shop.js';
 import { initPlatform, requestLandscape } from './app-platform.js';
 import { ArenaClient, interpolateState, selectArenaSpectator } from './arena-client.js';
 import { createArenaUI } from './arena-ui.js';
+import { badge, landscape, enableSwipe } from './scenes.js';
+import { createWorkshop } from './customize.js';
+import { characterSVG } from './driver-art.js';
+import { enterEvent, eventScore, bankProgress, syncEvents } from './events.js';
+import { createEventsUI } from './event-ui.js';
 
 const elements = Object.create(null);
 const $ = id => elements[id] || (elements[id] = document.getElementById(id));
@@ -25,23 +30,23 @@ const audio = new GameAudio();
 audio.enabled = save.sound;
 const physicsOptions = () => ({ map: save.map, difficulty: save.difficulty, vehicle: save.vehicle, upgrades: save.upgrades[save.vehicle], parts: save.parts[save.vehicle] });
 const physics = new GamePhysics(physicsOptions());
-const renderer = new GameRenderer($('gameCanvas'));
 let graphicsMode = 'auto';
 try { graphicsMode = localStorage.getItem('hillrush-graphics') || 'auto'; } catch { /* Use automatic quality without storage. */ }
-if (!['auto', 'low', 'medium', 'high'].includes(graphicsMode)) graphicsMode = 'auto';
-renderer.setQuality(graphicsMode);
-graphicsMode = renderer.qualityMode;
+if (!isGraphicsMode(graphicsMode)) graphicsMode = 'auto';
+const renderer = new GameRenderer($('gameCanvas'), graphicsMode, $('vehicleCanvas'));
+document.body.dataset.graphics = renderer.quality;
 let mode = 'home';
 let run = null;
 let modal = null;
 let previousFocus = null;
 let modalResume = false;
 let modalChanged = false;
-let lobbyView = 'vehicles';
+let lobbyView = 'maps';
+const stages = [...maps, { id: 'arena', name: 'Đấu trường', description: 'Tạo phòng hoặc nhập mã để đua cùng 2–4 tay lái.' }];
 let vehicleIndex = vehicles.findIndex(v => v.id === save.vehicle);
 let mapIndex = maps.findIndex(m => m.id === save.map);
-const modalIds = { garage: 'garageModal', maps: 'mapsModal', settings: 'settingsModal', records: 'recordsModal' };
-const modalCloseIds = { garage: 'closeGarageBtn', maps: 'closeMapsBtn', settings: 'closeSettingsBtn', records: 'closeRecordsBtn' };
+const modalIds = { garage: 'garageModal', maps: 'mapsModal', settings: 'settingsModal', records: 'recordsModal', workshop: 'workshopModal', tasks: 'tasksModal', winter: 'winterModal' };
+const modalCloseIds = { garage: 'closeGarageBtn', maps: 'closeMapsBtn', settings: 'closeSettingsBtn', records: 'closeRecordsBtn', workshop: 'closeFitBtn', tasks: 'closeTasksBtn', winter: 'closeWinterBtn' };
 let toastTimeout;
 let lastTime = 0;
 let accumulator = 0;
@@ -78,11 +83,35 @@ const currentMap = () => maps.find(m => m.id === save.map);
 const currentVehicle = () => vehicles.find(v => v.id === save.vehicle);
 const recordKey = () => bestKey(save.map, save.difficulty, save.gameMode);
 const currentCharacter = () => characters.find(character => character.id === save.character) || characters[0];
-const vehicleStyle = id => ({ ...save.styles[id], driver: currentCharacter() });
+const vehicleStyle = id => ({ ...save.styles[id], driver: currentCharacter(), companion: save.companion });
 const shop = createShop(save, {
-  onChange: () => { modalChanged = true; vehicleIndex = vehicles.findIndex(v => v.id === save.vehicle); persist(); updateProfile(); },
+  onCustomize: kind => openModal('workshop', kind),
+  onChange: () => {
+    // A running race owns its loadout. Purchases and vehicle selection take
+    // effect at the next start, including a retry from the result screen.
+    modalChanged = !!modal && mode === 'home';
+    vehicleIndex = vehicles.findIndex(v => v.id === save.vehicle);
+    persist();
+    if (run) updateWallet(); else updateProfile();
+  },
   onNotice: message => modal ? modalNotice(message) : toast(message),
   onSound: () => audio.click(),
+});
+const workshop = createWorkshop(save, {
+  onSound: () => audio.click(),
+  onApply: () => {
+    audio.click(); persist(); closeModal();
+    if (mode === 'home') updateProfile();
+    else if (run && run.vehicle === save.vehicle) { run.style = vehicleStyle(run.vehicle); run.character = save.character; invalidateScene(); }
+    toast('Đã áp dụng bản phối!');
+  },
+});
+const eventsUI = createEventsUI(save, {
+  onStart: id => start(id), onSound: () => audio.click(),
+  onSave: () => { persist(); updateWallet(); eventsUI.updateBadge(); },
+  carArt: size => lobbyVehicleArt(save.vehicle, vehicleStyle(save.vehicle), save.parts[save.vehicle], size),
+  onRefresh: renderLobby,
+  visible: () => mode !== 'home' || arenaUI.isOpen ? null : modal === 'tasks' || modal === 'winter' ? modal : !modal && lobbyView === 'maps' ? 'lobby' : null,
 });
 const arena = new ArenaClient(handleArenaEvent);
 const canDriveArena = () => isArena() && arena.connected && !arenaUI.isOpen && !document.hidden
@@ -111,6 +140,7 @@ async function openArena() {
   let name = 'Tay đua';
   try { name = localStorage.getItem('hillrush-arena-name') || name; } catch { /* Optional preference. */ }
   arenaUI.open({ name, map: save.map, difficulty: save.difficulty, code: new URL(location.href).searchParams.get('arena') || '' });
+  eventsUI.tick();
   try { await arena.connect(); } catch (error) { if (arenaUI.isOpen) arenaUI.showError(error.message); }
 }
 
@@ -151,7 +181,7 @@ function updateArenaView(direction = 0) {
 
 function updateArenaRaceUI() {
   if (!arena.room) return;
-  const latest = arena.snapshots.at(-1);
+  const latest = arena.snapshots[arena.snapshots.length - 1];
   arenaUI.updateRace({ ...arena.room,
     serverTime: latest ? latest.serverTime + performance.now() - latest.receivedAt : arena.room.serverTime,
   }, arena.id, { spectatingId: arenaSpectatingId });
@@ -195,7 +225,8 @@ function handleArenaEvent(event) {
     if (event.snapshot.status === 'finished' && !arenaUI.isOpen) {
       clearInput(); audio.stop(); arenaUI.setRoom(arena.room, arena.id); arenaUI.open();
     }
-    updateMode();
+    // A new position alone changes neither the controls nor the current screen.
+    if (run.arenaStatus !== event.snapshot.status || run.driving !== canDriveArena()) updateMode();
   }
 }
 
@@ -206,20 +237,23 @@ function toast(text, duration = 2600) {
 }
 
 function updateWallet() {
+  setHUDText('walletGems', format(save.events.gems));
+  setHUDText('walletPaint', format(save.events.paint));
   $('walletCoins').textContent = format(save.coins);
   $('modalCoins').textContent = format(save.coins);
 }
 
 function updateProfile() {
+  syncEvents(save); eventsUI.updateBadge();
+  $('charactersBtn').innerHTML = characterSVG(currentCharacter());
+  $('nitroCount').textContent = save.parts[save.vehicle].boost === 'nitro' ? '1' : '0';
   const map = currentMap(), vehicle = currentVehicle();
   $('gameModeSelect').value = save.gameMode;
   const challenge = gameModes.find(item => item.id === save.gameMode);
   $('gameModeSelect').title = challenge.description;
   $('charactersBtn').title = `Nhân vật: ${currentCharacter().name}`;
   updateWallet();
-  $('bestDistance').textContent = format(save.bests[recordKey()] || 0);
   $('vehicleName').textContent = vehicle.name;
-  $('currentMapName').textContent = map.name;
   $('terrainLabel').textContent = `${map.name.toLocaleUpperCase('vi-VN')} · ${save.difficulty === 'extreme' ? 'CỰC HẠN' : 'THỬ THÁCH'}`;
   $('soundBtn').classList.toggle('muted', !save.sound);
   $('soundBtn').setAttribute('aria-pressed', String(save.sound));
@@ -227,13 +261,14 @@ function updateProfile() {
   $('settingsSound').setAttribute('aria-checked', String(save.sound));
   $('gameStage').classList.toggle('lunar', save.map === 'moon' || save.map === 'volcano');
   $('gameStage').dataset.map = save.map;
-  renderLobby();
+  if (mode === 'home' && !modal) renderLobby();
 }
 
 function updateMode() {
   const active = mode !== 'home';
   const arenaRace = isArena();
   const arenaDriving = canDriveArena();
+  if (arenaRace) { run.arenaStatus = arena.room?.status; run.driving = arenaDriving; }
   if (arenaRace && !arenaDriving) clearInput();
   show($('homeOverlay'), mode === 'home');
   show($('gameHud'), active && !arenaRace);
@@ -244,6 +279,7 @@ function updateMode() {
   show($('soloObjective'), active && !arenaRace && Boolean(run) && run.gameMode !== 'endless');
   show($('boostBtn'), (mode === 'playing' || arenaDriving) && run?.parts.boost === 'nitro');
   show($('arenaExitBtn'), arenaRace);
+  show($('homeBtn'), !arenaRace);
   show($('raceGarageBtn'), !arenaRace);
   show($('raceMapsBtn'), !arenaRace);
   document.body.classList.toggle('arena-race', arenaRace);
@@ -254,7 +290,8 @@ function updateMode() {
   $('gameStage').classList.toggle('is-home', !active);
   document.body.classList.toggle('in-race', active);
   document.body.dataset.mode = mode;
-  updateDock();
+  if (!arenaRace) updateDock();
+  eventsUI.tick();
   if (mode === 'playing' || mode === 'ending' || mode === 'arena') requestFrame();
   else invalidateScene();
 }
@@ -270,44 +307,77 @@ function updateDock() {
 
 function renderLobby() {
   const stage = lobbyView === 'maps';
-  const items = stage ? maps : vehicles;
+  const items = stage ? stages : vehicles;
   const index = stage ? mapIndex : vehicleIndex;
   const item = items[index];
-  const current = stage ? save.map : save.vehicle;
-  $('lobbyEyebrow').textContent = stage ? 'CHỌN ĐIỂM ĐẾN TIẾP THEO' : 'MỘT CHIẾC XE. VẠN CON DỐC.';
-  $('lobbyTitle').textContent = item.name.toLocaleUpperCase('vi-VN');
+  const selected = stage ? save.map === item.id : save.vehicle === item.id;
+  const online = stage && item.id === 'arena';
+  const locked = !stage && !save.unlocked.includes(item.id);
+  const picture = (id, size) => lobbyVehicleArt(id, vehicleStyle(id), save.parts[id], size);
+  $('lobbyEyebrow').textContent = stage ? online ? 'ĐUA TRỰC TUYẾN' : item.difficulty : item.spec;
+  $('lobbyTitle').textContent = item.name;
   $('lobbyDescription').textContent = item.description;
-  const art = entry => stage ? mapSVG(entry.id).replace('<svg ', '<svg preserveAspectRatio="xMidYMid slice" ') : lobbyVehicleArt(entry.id, vehicleStyle(entry.id), save.parts[entry.id]);
-  const card = (entry, offset) => {
-    const owned = stage || save.unlocked.includes(entry.id);
-    const selected = current === entry.id;
-    return `<button type="button" class="showcase-card ${offset ? 'side-card' : 'center-card'} ${offset < 0 ? 'previous-card' : offset > 0 ? 'next-card' : ''}${selected ? ' chosen' : ''}" data-carousel-offset="${offset}" aria-label="${offset ? 'Xem ' : owned ? 'Chọn ' : 'Mở khóa '}${entry.name}">
-      ${offset ? `<span class="showcase-name">${entry.name}</span>` : ''}
-      <span class="showcase-art ${stage ? 'map-showcase' : 'vehicle-showcase'}">${art(entry)}</span>
-      <span class="showcase-status">${selected ? '<span class="status-dot"></span> ĐANG CHỌN' : owned ? 'CHỌN ' + (stage ? 'ĐỊA HÌNH' : 'XE NÀY') : `${icon('coin')} ${format(entry.price)} XU`}</span>
-      ${!owned ? `<span class="showcase-lock">${icon('lock')}</span>` : ''}
+  if (stage && !online) {
+    $('currentMapName').textContent = item.name;
+    $('bestDistance').textContent = format(save.bests[bestKey(item.id, save.difficulty, save.gameMode)] || 0);
+  } else {
+    $('currentMapName').textContent = currentMap().name;
+    $('bestDistance').textContent = format(save.bests[recordKey()] || 0);
+  }
+  $('startLabel').textContent = online ? 'Vào phòng' : locked ? 'Mua xe' : 'Bắt đầu';
+  $('homeOverlay').classList.toggle('choosing-car', !stage);
+  $('homeOverlay').classList.toggle('online-pick', online);
+  const sideCar = offset => {
+    const car = items[(index + offset + items.length) % items.length];
+    return `<button type="button" class="feature small-car" data-carousel-offset="${offset}" aria-label="Xem ${car.name}">
+      <strong>${car.name}</strong><span class="small-car-art" data-car="${car.id}"></span>
+      <span class="car-price">${save.unlocked.includes(car.id) ? 'Đã mở khóa' : badge('coin') + format(car.price)}</span>
     </button>`;
   };
-  $('carouselContent').innerHTML = `<button class="carousel-arrow arrow-previous" type="button" data-carousel-step="-1" aria-label="${stage ? 'Địa hình' : 'Xe'} trước">${icon('chevron')}</button>${[-1,0,1].map(offset => card(items[(index + offset + items.length) % items.length], offset)).join('')}<button class="carousel-arrow arrow-next" type="button" data-carousel-step="1" aria-label="${stage ? 'Địa hình' : 'Xe'} tiếp theo">${icon('chevron')}</button>`;
-  $('carouselDots').innerHTML = items.map((entry, i) => `<button type="button" class="carousel-dot${i === index ? ' active' : ''}" data-carousel-index="${i}" aria-label="Xem ${entry.name}" aria-pressed="${i === index}"></button>`).join('');
-  show($('vehicleCatalogBtn'), !stage); show($('lobbyDifficulty'), stage);
+  const [left, right] = stage ? eventsUI.sides() : [sideCar(-1), sideCar(1)];
+  const art = online ? `${landscape('meadow')}<span class="featured-car rival" data-car="rally"></span><span class="featured-car buggy" data-car="buggy"></span><span class="featured-car player" data-car="jeep"></span><b class="arena-headline">2–4 người</b>`
+    : stage ? `${landscape(item.id)}<span class="stage-car" data-car="${save.vehicle}" data-size="720"></span>`
+      : `<span class="car-spot" data-car="${item.id}" data-size="900"></span><span class="car-price">${locked ? badge('lock') + badge('coin') + format(item.price) + ' xu' : selected ? 'Đang chọn' : 'Chọn xe này'}</span>`;
+  const arrow = offset => `<button type="button" class="browse-arrow" data-carousel-step="${offset}" aria-label="${stage ? 'Địa hình' : 'Xe'} ${offset < 0 ? 'trước' : 'tiếp theo'}">${icon('chevron')}</button>`;
+  $('carouselContent').innerHTML = `${left}${arrow(-1)}<button type="button" class="main-showcase${selected ? ' chosen' : ''}" data-carousel-offset="0" aria-label="${locked ? 'Mở khóa' : 'Chọn'} ${item.name}">${art}</button>${arrow(1)}${right}`;
+  for (const slot of $('carouselContent').querySelectorAll('[data-car]')) {
+    slot.append(picture(slot.dataset.car, Number(slot.dataset.size) || 432));
+  }
+  // Draw the biggest car first so the two smaller dock icons can reuse it.
+  $('vehicleBadge').replaceChildren(picture(save.vehicle, 216));
+  $('stageBadge').innerHTML = landscape(stage && !online ? item.id : save.map);
+  $('stageBadge').append(picture(save.vehicle, 216));
+  $('carouselDots').innerHTML = items.map((entry, i) => `<button type="button" class="route-dot" data-carousel-index="${i}" aria-label="Xem ${entry.name}" aria-pressed="${i === index}"></button>`).join('');
+  show($('vehicleCatalogBtn'), !stage); show($('lobbyDifficulty'), stage && !online);
   document.querySelectorAll('[data-difficulty]').forEach(button => {
     const selected = button.dataset.difficulty === save.difficulty;
     button.classList.toggle('active', selected); button.setAttribute('aria-pressed', String(selected));
   });
 }
 
-function moveCarousel(step) {
-  const items = lobbyView === 'maps' ? maps : vehicles;
-  if (lobbyView === 'maps') mapIndex = (mapIndex + step + items.length) % items.length;
-  else vehicleIndex = (vehicleIndex + step + items.length) % items.length;
+function browseCarousel(index) {
+  if (lobbyView === 'maps') {
+    mapIndex = index;
+    const map = stages[index].id;
+    // Maps are free. Keep the displayed route when opening the vehicle picker.
+    if (map !== 'arena' && map !== save.map) {
+      save.map = map;
+      persist();
+    }
+  } else vehicleIndex = index;
   renderLobby(); audio.click();
+}
+
+function moveCarousel(step) {
+  const stage = lobbyView === 'maps';
+  const length = stage ? stages.length : vehicles.length;
+  browseCarousel(((stage ? mapIndex : vehicleIndex) + step + length) % length);
 }
 
 function selectCarousel() {
   if (lobbyView === 'maps') {
-    const next = maps[mapIndex];
-    if (save.map !== next.id) { save.map = next.id; persist(); physics.reset(physicsOptions()); renderer.reset(); updateProfile(); }
+    const next = stages[mapIndex];
+    if (next.id === 'arena') { openArena(); return; }
     toast(`Đã chọn ${next.name}. Sẵn sàng lên đường!`);
   } else {
     const next = vehicles[vehicleIndex];
@@ -344,6 +414,8 @@ function readInput() {
 function recordBest() {
   if (!run || isArena()) return;
   const distance = Math.floor(mode === 'ending' || mode === 'result' ? run.distance : physics.state.distance);
+  bankProgress(save, run, { distance });
+  if (run.event) return;
   const key = bestKey(run.map, run.difficulty, run.gameMode);
   if (distance > (save.bests[key] || 0)) save.bests[key] = distance;
 }
@@ -358,35 +430,58 @@ function home() {
   updateProfile(); updateMode();
 }
 
-function start() {
+function start(eventId = run?.event?.id) {
   if (isArena() || arenaUI.isOpen) return;
   if (window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches) return;
-  if (mode === 'home' && !modal) {
+  const event = eventId ? enterEvent(save, eventId) : null;
+  if (eventId && !event) {
+    if (mode !== 'home') home();
+    if (modal !== 'winter') openModal('winter', eventId);
+    else eventsUI.showWinter();
+    return;
+  }
+  if (!event && mode === 'home' && !modal) {
     if (lobbyView === 'vehicles' && save.vehicle !== vehicles[vehicleIndex].id && !shop.selectVehicle(vehicles[vehicleIndex].id)) return;
-    if (lobbyView === 'maps') { save.map = maps[mapIndex].id; updateProfile(); }
+    if (lobbyView === 'maps') {
+      if (stages[mapIndex].id === 'arena') { openArena(); return; }
+      save.map = stages[mapIndex].id;
+    }
   }
   requestLandscape();
   if (modal) closeModal(false);
-  recordBest(); save.runs++; persist();
-  clearInput();
-  physics.reset(physicsOptions());
+  recordBest(); save.runs++;
+  const { day } = syncEvents(save);
+  persist(); clearInput();
+  const map = event?.map || save.map;
+  const difficulty = event ? 'hard' : save.difficulty;
+  $('gameStage').dataset.map = map;
+  $('gameStage').classList.toggle('lunar', map === 'moon' || map === 'volcano');
+  physics.reset({ ...physicsOptions(), map, difficulty });
   renderer.reset(); accumulator = 0;
   resetVisualState();
+  const effects = loadoutEffects(save.parts[save.vehicle], save.upgrades[save.vehicle]);
   run = {
-    map: save.map, difficulty: save.difficulty, vehicle: save.vehicle, fuel: 100, coins: 0, pickups: [], spawnX: 21, group: 0,
+    map, difficulty, event, day, gifts: 0, coinsPicked: 0, vehicle: save.vehicle, fuel: 100, coins: 0, gems: 0,
+    pickups: [], spawnX: 21, group: 0, pickupCursor: 0, controls: {},
     parts: { ...save.parts[save.vehicle] }, upgrades: { ...save.upgrades[save.vehicle] }, style: vehicleStyle(save.vehicle),
-    gameMode: save.gameMode, character: save.character, stuntScore: 0, pendingStunt: 0, challengeReward: 0,
-    finishDistance: save.gameMode === 'sprint' ? gameModes.find(item => item.id === 'sprint').target : null,
-    effects: loadoutEffects(save.parts[save.vehicle], save.upgrades[save.vehicle]),
-    recoveries: loadoutEffects(save.parts[save.vehicle], save.upgrades[save.vehicle]).recoveries,
+    gameMode: event ? 'event' : save.gameMode, character: save.character, stuntScore: 0, pendingStunt: 0, challengeReward: 0,
+    finishDistance: event ? (event.id === 'daily' ? event.target : event.id === 'delivery' ? event.target * 4 : null)
+      : save.gameMode === 'sprint' ? gameModes.find(item => item.id === 'sprint').target : null,
+    effects, recoveries: effects.recoveries,
     nextFuel: 80, fuelIndex: 0, emptyTime: 0, saveTimer: 0, milestone: 0, endTime: 0,
-    bestAtStart: save.bests[recordKey()] || 0, previousAir: 0, airBonus: 0, nitro: 100, peakSpeed: 0,
+    bestAtStart: event ? (event.id === 'daily' ? save.events.daily.best : save.events.winter.best[event.id]) : save.bests[recordKey()] || 0, previousAir: 0, airBonus: 0, nitro: 100, peakSpeed: 0,
     takeoffAngle: 0, lastFlip: 0, airborne: false, distance: 0, lastLandingId: 0,
   };
   spawnPickups(); mode = 'playing'; updateMode(); updateHUD();
   audio.setEnabled(save.sound); if (save.sound) audio.unlock();
-  const challenge = gameModes.find(item => item.id === run.gameMode);
-  toast(run.gameMode !== 'endless' ? challenge.description : save.map === 'moon' ? 'Nhả ga khi bay. Phanh để hạ đầu xe trước khi tiếp đất.' : 'Dốc gắt phía trước! Nhả ga trước đỉnh dốc · Phanh để hạ đầu xe.', 4500);
+  const challenge = event || gameModes.find(item => item.id === run.gameMode);
+  const ticketRun = event && event.id !== 'daily';
+  $('restartBtn').textContent = ticketRun ? 'Chơi lại (1 vé)' : 'Chơi lại';
+  $('retryBtn').firstChild.nodeValue = ticketRun ? 'CHƠI LẠI (1 VÉ) ' : 'CHƠI LẠI ';
+  $('resultHomeBtn').textContent = event ? ticketRun ? 'Về sự kiện' : 'Nhiệm vụ' : 'Về gara';
+  if (run.gameMode !== 'endless') toast(challenge.description, 2500);
+  else if (save.runs <= 2) toast('Khi bay, giữ phanh để hạ đầu xe.', 2200);
+  else { clearTimeout(toastTimeout); show($('toast'), false); }
   $('startBtn').blur(); $('retryBtn').blur();
 }
 
@@ -409,12 +504,12 @@ function endRun(reason) {
   clearTimeout(toastTimeout); show($('toast'), false);
   run.distance = physics.state.distance;
   run.elapsed = physics.state.time;
-  if (reason === 'complete') {
+  if (reason === 'complete' && !run.event) {
     run.challengeReward = gameModes.find(item => item.id === run.gameMode).reward;
     earn(run.challengeReward);
   }
   mode = 'ending'; run.reason = reason; run.endTime = 0;
-  clearInput(); recordBest(); persist(); updateProfile(); updateMode();
+  clearInput(); recordBest(); persist(); updateMode(); updateHUD();
   if (reason === 'crash') audio.crash(); else if (reason === 'complete') audio.jump(); else audio.stop();
   renderer.shake = reason === 'crash' ? 10 : 0;
   if (reason === 'crash' || reason === 'complete') renderer.burst(physics.state.x, physics.state.y + 0.6, reason === 'complete' ? '#f9d276' : '#e7c489', 18);
@@ -423,54 +518,71 @@ function endRun(reason) {
 function showResult() {
   mode = 'result';
   const distance = Math.floor(run.distance);
-  const newRecord = distance > run.bestAtStart;
-  const challenge = gameModes.find(item => item.id === run.gameMode);
+  const points = run.event ? Math.min(eventScore(run, run), run.event.target) : distance;
+  const newRecord = points > run.bestAtStart;
+  const challenge = run.event || gameModes.find(item => item.id === run.gameMode);
   $('resultTitle').textContent = run.reason === 'complete' ? 'Chinh phục thử thách!' : run.reason === 'timeout' ? 'Hết giờ. Thử lại nào!' : run.reason === 'fuel' ? 'Hết xăng, vẫn còn đam mê.' : newRecord && distance > 10 ? 'Một kỷ lục mới!' : 'Lật xe. Đừng lật ý chí!';
   $('resultTitle').nextElementSibling.textContent = run.reason === 'complete' ? `${challenge.name} hoàn thành · Thưởng ${format(run.challengeReward)} xu!` : run.reason === 'timeout' ? challenge.description : run.reason === 'fuel' ? 'Nhớ nhặt bình xăng màu đỏ trên đường nhé.' : 'Nhả ga khi bay. Phanh nhẹ để hạ đầu xe trước khi tiếp đất.';
   $('resultChallenge').textContent = `${challenge.name} · ${run.elapsed.toFixed(1)} giây${run.gameMode === 'stunt' ? ` · ${format(run.stuntScore)} / ${challenge.target} điểm` : ''}`;
   show($('resultChallenge'), run.gameMode !== 'endless');
   $('resultDistance').textContent = format(distance);
   $('resultCoins').textContent = format(run.coins);
-  $('resultBest').textContent = format(save.bests[bestKey(run.map, run.difficulty, run.gameMode)] || 0);
+  setHUDText('resultGems', format(run.gems));
+  setHUDText('resultPeak', Math.round(run.peakSpeed));
+  const seasonal = run.event && run.event.id !== 'daily';
+  $('resultBest').nextElementSibling.textContent = seasonal ? 'đ' : 'm';
+  $('resultBest').textContent = format(run.event ? Math.max(run.bestAtStart, points) : save.bests[bestKey(run.map, run.difficulty, run.gameMode)] || 0);
+  if (run.event) {
+    $('resultChallenge').textContent = `${challenge.name} · ${format(points)} / ${challenge.target} ${challenge.unit} · ${run.elapsed.toFixed(1)} s`;
+    $('resultTitle').nextElementSibling.textContent = seasonal ? `+${points} điểm Giáng sinh · Tổng ${format(save.events.winter.score)} điểm`
+      : run.reason === 'complete' ? save.events.daily.claimed.includes('daily') ? 'Đã nhận phần thưởng hôm nay.' : 'Vào Nhiệm vụ để nhận thưởng hôm nay!' : challenge.description;
+  }
   updateMode(); audio.stop(); $('retryBtn').focus({ preventScroll: true });
 }
 
 function spawnPickups() {
-  const ahead = physics.state.x + 110;
-  while (run.spawnX < ahead) {
-    for (let i = 0; i < 5; i++) {
-      const x = run.spawnX + i * 1.25;
-      run.pickups.push({ type: 'coin', x, y: terrainHeight(x, run.map, run.difficulty) + 1.45 + Math.sin(i / 4 * Math.PI) * 0.45, value: run.group % 5 === 4 ? 25 : 10, collected: false });
-    }
-    run.spawnX += 18; run.group++;
-  }
-  // Fuel spacing grows slowly as the hills get harder.
-  while (run.nextFuel < ahead) {
-    const x = run.nextFuel;
-    run.pickups.push({ type: 'fuel', x, y: terrainHeight(x, run.map, run.difficulty) + 1.2, collected: false });
-    run.fuelIndex++; run.nextFuel += 95 + Math.min(run.fuelIndex * 10, 100);
-  }
-  if (run.pickups.length > 160) run.pickups = run.pickups.filter(p => p.x > physics.state.x - 25);
+  if (run.spawnX >= physics.state.x + 110) return;
+  populatePickups(run, physics.state.x);
+  run.pickupCursor = 0;
 }
 
 function earn(value) {
-  run.coins += value; save.coins += value; updateWallet();
+  run.coins += value; save.coins += value;
 }
 
 function step(dt) {
-  const boosting = input.boost && input.gas && run.nitro > 0 && run.parts.boost === 'nitro' && run.fuel > 0;
-  const s = physics.update(dt, { gas: run.fuel > 0 ? input.gas : 0, brake: input.brake, boost: Number(boosting) });
-  run.nitro = clamp(run.nitro + dt * (boosting ? -run.effects.nitroDrain : run.effects.nitroRecovery), 0, 100);
+  const boosting = run.parts.boost === 'nitro' && advanceNitro(run, input.boost && input.gas && run.fuel > 0, dt);
+  const controls = run.controls;
+  controls.gas = run.fuel > 0 ? input.gas : 0;
+  controls.brake = input.brake;
+  controls.boost = Number(boosting);
+  const s = physics.update(dt, controls);
   run.fuel = Math.max(0, run.fuel - dt * (0.95 + input.gas * 1.5 + s.speed * 0.045 + (boosting ? 1 : 0)) * run.effects.fuelDrain);
   run.peakSpeed = Math.max(run.peakSpeed, Math.abs(s.vx) * 3.6);
   spawnPickups();
-  for (const item of run.pickups) {
-    const radius = item.type === 'fuel' ? 1.65 : run.effects.coinRadius;
+  // Only test items in reach. The cursor follows the car both ways, so
+  // reversing for a missed can still works and never respawns collected loot.
+  const items = run.pickups, reach = Math.max(1.85, run.effects.coinRadius);
+  let cursor = run.pickupCursor;
+  while (cursor > 0 && items[cursor - 1].x >= s.x - reach) cursor--;
+  while (cursor < items.length && items[cursor].x < s.x - reach) cursor++;
+  run.pickupCursor = cursor;
+  for (let i = cursor; i < items.length && items[i].x <= s.x + reach; i++) {
+    const item = items[i];
+    const radius = item.type === 'coin' ? run.effects.coinRadius : item.type === 'gift' ? 1.85 : 1.65;
     if (item.collected || Math.abs(item.x - s.x) > radius) continue;
     const dx = item.x - s.x, dy = item.y - (s.y + 0.22);
     if (dx * dx + dy * dy < radius * radius) {
       item.collected = true;
-      if (item.type === 'coin') {
+      if (item.type === 'gift') {
+        run.gifts++; audio.coin(); renderer.burst(item.x, item.y, '#ffd057', 8);
+        renderer.floating(item.x, item.y + 1, '+10 ĐIỂM', '#ffef85');
+      } else if (item.type === 'gem') {
+        run.gems++; save.events.gems++; audio.coin();
+        renderer.burst(item.x, item.y, '#5de6ff', 9);
+        renderer.floating(item.x, item.y + .75, '+1 NGỌC', '#89f6ff');
+      } else if (item.type === 'coin') {
+        run.coinsPicked++;
         const value = Math.round(item.value * run.effects.coinMultiplier);
         earn(value); audio.coin(); renderer.burst(item.x, item.y, '#f9d276', 5);
         if (value >= 25) renderer.floating(item.x, item.y + 0.4, `+${value}`);
@@ -517,12 +629,12 @@ function step(dt) {
     run.airborne = false;
     if (!s.crashed && run.pendingStunt > 0) {
       run.stuntScore += run.pendingStunt;
-      if (run.gameMode === 'stunt') renderer.floating(s.x, s.y + 2.5, `+${run.pendingStunt} ĐIỂM`, '#bfe6d7');
+      if (run.gameMode === 'stunt' || run.event?.id === 'flight') renderer.floating(s.x, s.y + 2.5, `+${run.pendingStunt} ĐIỂM`, '#bfe6d7');
     }
     run.pendingStunt = 0;
   }
   run.emptyTime = run.fuel <= 0 ? run.emptyTime + dt : 0;
-  const progress = challengeProgress(run, s);
+  const progress = run.gameMode === 'endless' ? null : challengeProgress(run, s);
   if (s.crashed) {
     if (recoverRollover(physics, run)) {
       run.pendingStunt = 0;
@@ -530,51 +642,75 @@ function step(dt) {
       renderer.burst(s.x, s.y + 0.6, '#bfe6d7', 12);
       toast('Khung chống lật đã cứu xe! Mỗi lượt dùng được một lần.', 3500);
     } else endRun('crash');
-  } else if (progress.complete) endRun('complete');
-  else if (progress.expired) endRun('timeout');
+  } else if (progress?.complete) endRun('complete');
+  else if (progress?.expired) endRun('timeout');
   else if (run.emptyTime > 8 || run.emptyTime > 1.7 && s.speed < 0.8) endRun('fuel');
   run.saveTimer += dt;
   if (run.saveTimer > 2) { run.saveTimer = 0; recordBest(); persist(); }
 }
 
+function setGauge(id, fraction) {
+  const needle = $(id), angle = Math.round(-120 + 240 * clamp(fraction, 0, 1));
+  const transform = 'rotate(' + angle + ' 64 64)';
+  if (needle.getAttribute('transform') !== transform) needle.setAttribute('transform', transform);
+}
+
 function updateHUD() {
   if (!run) return;
-  const s = raceState();
-  const distanceCovered = mode === 'ending' || mode === 'result' ? run.distance : s.distance;
-  setHUDText('distanceValue', format(distanceCovered));
-  setHUDText('runCoins', format(run.coins));
-  setHUDText('fuelValue', `${Math.ceil(run.fuel)}%`);
-  $('fuelFill').style.transform = `scaleX(${clamp(run.fuel / 100, 0, 1).toFixed(3)})`;
-  $('fuelFill').classList.toggle('low', run.fuel < 24);
-  const speed = Math.abs(s.vx) * 3.6;
-  const gaugeMax = Math.max(120, Math.ceil(physics.maxSpeed * 3.6 / 40) * 40);
-  setHUDText('speedValue', Math.round(speed));
-  setHUDText('speedMax', gaugeMax);
-  $('speedNeedle').setAttribute('transform', `rotate(${-50 + clamp(speed / gaugeMax, 0, 1) * 180} 90 91)`);
-  $('speedometer').setAttribute('aria-label', `Tốc độ ${Math.round(speed)} ki lô mét trên giờ`);
-  setHUDText('gearValue', s.vx < -0.4 ? 'R' : speed < 1 ? 'N' : `${Math.min(run.parts.gearbox === 'long' ? 6 : 5, 1 + Math.floor(speed / 24))}`);
-  $('boostFill').style.transform = `scaleX(${clamp(run.nitro / 100, 0, 1).toFixed(3)})`;
-  $('boostBtn').classList.toggle('depleted', run.nitro < 2);
+  const s = raceState(), nitro = run.parts.boost === 'nitro';
+  if (nitro) {
+    $('boostFill').style.transform = 'scaleX(' + (run.nitro / 100).toFixed(3) + ')';
+    $('boostBtn').classList.toggle('depleted', run.nitro < 2);
+    setHUDText('boostLabel', run.nitro === 0 && input.gas && input.boost ? 'NHẢ NÚT' : 'NITRO');
+    $('boostBtn').classList.toggle('pressed', !!s.boosting && !!input.boost);
+  }
+  const terrainName = run.terrainName ??= maps.find(m => m.id === run.map).name;
   if (isArena()) {
     const player = arena.room?.players.find(candidate => candidate.id === arena.id);
-    const raceHint = arenaSpectatingId ? `ĐANG XEM: ${arenaViewPlayer.name}`
-      : player?.status === 'finished' ? 'ĐÃ VỀ ĐÍCH · ĐANG CHỜ KẾT QUẢ'
-        : player && !['racing', 'waiting'].includes(player.status) ? 'ĐÃ DỪNG ĐUA · ĐANG CHỜ KẾT QUẢ'
-          : `ĐÍCH ${arena.room?.distance || 300} m · XE ĐỐI THỦ KHÔNG VA CHẠM`;
-    setHUDText('terrainLabel', `${maps.find(m => m.id === run.map).name.toLocaleUpperCase('vi-VN')} · ${raceHint}`);
+    const raceHint = arenaSpectatingId ? 'Đang xem ' + arenaViewPlayer.name
+      : player?.status === 'finished' ? 'Đã về đích · Đang chờ kết quả'
+        : player && !['racing', 'waiting'].includes(player.status) ? 'Đã dừng đua · Đang chờ kết quả'
+          : 'Đích ' + (arena.room?.distance || 300) + ' m · Xe đối thủ không va chạm';
+    setHUDText('terrainLabel', terrainName + ' · ' + raceHint);
     return;
   }
-  setHUDText('bestDistance', format(Math.max(save.bests[bestKey(run.map, run.difficulty, run.gameMode)] || 0, distanceCovered)));
-  const progress = challengeProgress(run, mode === 'ending' || mode === 'result' ? { ...s, time: run.elapsed, distance: run.distance } : s);
+  const ended = mode === 'ending' || mode === 'result';
+  const distanceCovered = ended ? run.distance : s.distance;
+  setHUDText('distanceValue', format(distanceCovered));
+  setHUDText('runCoins', format(run.coins));
+  setHUDText('runGems', format(run.gems));
+  setHUDText('fuelValue', Math.ceil(run.fuel) + '%');
+  $('fuelFill').style.transform = 'scaleX(' + (run.fuel / 100).toFixed(3) + ')';
+  $('fuelFill').classList.toggle('low', run.fuel < 24);
+  const speed = Math.abs(s.vx) * 3.6, rounded = Math.round(speed);
+  const gear = s.vx < -.4 ? 'R' : speed < 1 ? 'N' : Math.min(run.parts.gearbox === 'long' ? 6 : 5, 1 + Math.floor(speed / 24));
+  const rpm = engineFrequency(s.speed, input.gas && run.fuel > 0, s.onGround) * 30;
+  setHUDText('speedValue', rounded);
+  setHUDText('gearValue', gear);
+  setHUDText('dialLabel', nitro ? 'NITRO' : 'KM/H');
+  setGauge('rpmNeedle', rpm / 4800);
+  setGauge('speedNeedle', nitro ? run.nitro / 100 : speed / Math.max(120, Math.ceil(physics.maxSpeed * 3.6 / 40) * 40));
+  $('speedNeedle').parentElement.classList.toggle('depleted', nitro && run.nitro < 15);
+  const label = rounded + ' km/h · ' + Math.round(rpm) + ' vòng/phút' + (nitro ? ' · Nitro ' + Math.ceil(run.nitro) + '%' : '');
+  if ($('speedometer').getAttribute('aria-label') !== label) $('speedometer').setAttribute('aria-label', label);
+  let fraction;
   if (run.gameMode !== 'endless') {
+    const progress = challengeProgress(run, ended ? { time: run.elapsed, distance: run.distance } : s);
+    const unit = run.event?.unit || (run.gameMode === 'stunt' ? 'điểm' : 'm');
     setHUDText('objectiveName', progress.challenge.name);
-    setHUDText('objectiveProgress', `${format(progress.value)} / ${progress.challenge.target} ${run.gameMode === 'stunt' ? 'điểm' : 'm'}`);
-    setHUDText('objectiveTimer', `${Math.ceil(progress.remaining)}s`);
-    $('objectiveFill').style.transform = `scaleX(${progress.fraction.toFixed(3)})`;
+    setHUDText('objectiveProgress', format(Math.min(progress.value, progress.challenge.target)) + ' / ' + progress.challenge.target + ' ' + unit);
+    setHUDText('objectiveTimer', Math.ceil(progress.remaining) + 's');
+    setHUDText('routeGoal', '');
+    fraction = progress.fraction;
+  } else {
+    const target = (Math.floor(distanceCovered / 100) + 1) * 100;
+    setHUDText('routeGoal', format(target) + ' m');
+    fraction = (distanceCovered % 100) / 100;
   }
-  const next = run.pickups.find(p => p.type === 'fuel' && !p.collected && p.x > s.x - 1.5);
-  const distance = Math.max(0, Math.round((next?.x ?? run.nextFuel) - s.x));
-  setHUDText('terrainLabel', `${maps.find(m => m.id === run.map).name.toLocaleUpperCase('vi-VN')} · XĂNG TIẾP THEO: ${distance} m`);
+  $('routeFill').style.transform = 'scaleX(' + fraction.toFixed(3) + ')';
+  $('routeCar').style.transform = 'translateX(' + (fraction * 100).toFixed(1) + '%)';
+  const distance = nextFuelDistance(run, s.x);
+  setHUDText('terrainLabel', (renderer.width < 560 ? '' : terrainName + ' · ') + 'Trạm xăng ' + distance + ' m');
 }
 
 function setHUDText(id, value) {
@@ -603,10 +739,15 @@ function frame(timestamp) {
   lastTime = timestamp;
   if (mode === 'home' || mode === 'playing' || mode === 'ending' || mode === 'arena') renderTime += dt;
   if (isArena()) {
-    arenaPlayers = arena.sample().map(player => {
+    arenaPlayers = arena.sample(timestamp, arenaPlayers);
+    // Apply fresh room status immediately while motion is interpolated.
+    for (const player of arenaPlayers) {
       const current = arena.room?.players.find(candidate => candidate.id === player.id);
-      return { ...player, vehicle: current?.vehicle || player.vehicle, status: current?.status || player.status, connected: current?.connected ?? player.connected };
-    });
+      if (!current) continue;
+      player.vehicle = current.vehicle || player.vehicle;
+      player.status = current.status || player.status;
+      player.connected = current.connected ?? player.connected;
+    }
     const self = arenaPlayers.find(player => player.id === arena.id);
     if (self) { arenaState = self.state; run.fuel = self.fuel; run.nitro = self.nitro; run.distance = self.distance; run.peakSpeed = Math.max(run.peakSpeed, Math.abs(self.state.vx) * 3.6); }
     updateArenaView();
@@ -626,7 +767,7 @@ function frame(timestamp) {
     accumulator += dt;
     while (accumulator + 1e-9 >= SIMULATION_STEP && mode === 'playing') {
       // Keep interpolation separate from live collision, reward and fuel state.
-      interpolateState(null, physics.state, 1, previousState);
+      if (accumulator + 1e-9 < 2 * SIMULATION_STEP) interpolateState(null, physics.state, 1, previousState);
       step(SIMULATION_STEP);
       accumulator = Math.max(0, accumulator - SIMULATION_STEP);
     }
@@ -643,7 +784,7 @@ function frame(timestamp) {
   }
   if (mode === 'playing' || mode === 'ending') {
     hudTimer += dt;
-    if (hudTimer > (renderer.quality === 'low' ? 0.12 : 0.075) && run) { hudTimer = 0; updateHUD(); }
+    if (hudTimer > (renderer.economy ? 0.12 : 0.075) && run) { hudTimer = 0; updateHUD(); }
   }
   const animated = !modal && !arenaUI.isOpen && (mode === 'playing' || mode === 'ending' || mode === 'arena');
   const resized = renderer.width !== lastSceneWidth || renderer.height !== lastSceneHeight;
@@ -651,20 +792,31 @@ function frame(timestamp) {
   renderAccumulator = animated ? Math.min(0.12, renderAccumulator + dt) : 0;
   // 30 divides a 60 Hz display evenly; 45 produces alternating frame lengths.
   const targetFps = renderer.quality === 'high' ? 60 : 30;
+  // Browser timestamps are rounded. A 33.3 ms interval is a full 30 FPS
+  // frame, not a reason to wait for 50 ms and then draw twice back-to-back.
+  const frameTolerance = 0.00025;
   if (animated || mode !== lastSceneMode || resized || invalidated) {
-    if (mode !== lastSceneMode || resized || invalidated || renderAccumulator + 1e-9 >= 1 / targetFps) {
+    if (mode !== lastSceneMode || resized || invalidated || renderAccumulator + frameTolerance >= 1 / targetFps) {
       const renderedVersion = sceneVersion;
       const renderDt = lastRenderTime ? clamp((timestamp - lastRenderTime) / 1000, 0, 0.12) : dt;
       lastRenderTime = timestamp;
-      // Consume near-exact intervals too; a floating-point remainder just below
-      // one interval would otherwise render again on the following callback.
-      renderAccumulator = Math.max(0, renderAccumulator - Math.floor((renderAccumulator + 1e-9) * targetFps) / targetFps);
+      const intervals = Math.floor((renderAccumulator + frameTolerance) * targetFps);
+      renderAccumulator = intervals ? renderAccumulator - intervals / targetFps : 0;
       const viewId = isArena() ? arenaSpectatingId || arena.id : null;
       const viewStyle = isArena() ? { paint: arenaColors[arena.room.players.findIndex(player => player.id === viewId)] || arenaColors[0] } : run?.style || vehicleStyle(save.vehicle);
+      const opponents = [];
+      if (isArena()) {
+        for (const player of arenaPlayers) {
+          if (player.id === viewId) continue;
+          opponents.push({ ...player, self: player.id === arena.id, style: { paint: arenaColors[arena.room.players.findIndex(candidate => candidate.id === player.id)] || arenaColors[1] } });
+        }
+      }
       const state = mode === 'playing' ? interpolateState(previousState, physics.state, clamp(accumulator / SIMULATION_STEP, 0, 1), visualState) : raceState();
       const viewVehicle = isArena() ? arenaViewPlayer?.vehicle || run.vehicle : run?.vehicle || save.vehicle;
       renderer.render({ state, mode: mode === 'arena' ? 'playing' : mode, map: run?.map || save.map, difficulty: run?.difficulty || save.difficulty, vehicle: viewVehicle, style: viewStyle, parts: run?.parts || save.parts[save.vehicle], boost: !!state.boosting, pickups: run?.pickups || [], time: renderTime, dt: renderDt, displayDt: dt, gas: arenaSpectatingId ? Math.abs(state.vx) > 0.5 : !!input.gas,
-        opponents: isArena() ? arenaPlayers.filter(player => player.id !== viewId).map(player => ({ ...player, self: player.id === arena.id, style: { paint: arenaColors[arena.room.players.findIndex(candidate => candidate.id === player.id)] || arenaColors[1] } })) : [],
+        opponents, coinMultiplier: run?.effects?.coinMultiplier,
+        winter: !!run?.event && run.event.id !== 'daily',
+        visible: mode !== 'home', // The garage carousel covers the entire race canvas.
         finishDistance: isArena() ? (arena.room?.distance || 300) : run?.finishDistance ?? null,
         cameraTargetId: viewId, playerIsSelf: !arenaSpectatingId,
         playerLabel: isArena() ? arena.room?.players.find(player => player.id === viewId)?.name : null });
@@ -683,7 +835,7 @@ function renderMaps() {
   $('difficultyNote').textContent = save.difficulty === 'extreme' ? 'CỰC HẠN: dốc cao hơn 22%, gồ ghề hơn. Thưởng mỗi mốc 100 m tăng lên 150 xu.' : 'THỬ THÁCH: dốc gắt từ chặng đầu. Thưởng mỗi mốc 100 m là 100 xu. Điều tiết ga để đi xa.';
 }
 
-async function openModal(type) {
+function openModal(type, option) {
   if (!modalIds[type]) return;
   const returnToRace = mode === 'playing' || (modal && modalResume && !modalChanged);
   if (modal) closeModal(false);
@@ -692,6 +844,9 @@ async function openModal(type) {
   if (mode === 'playing') pause();
   modal = type;
   if (type === 'garage') shop.render();
+  else if (type === 'workshop') workshop.open(option);
+  else if (type === 'tasks') eventsUI.showTasks();
+  else if (type === 'winter') eventsUI.openWinter(option);
   else if (type === 'maps') renderMaps();
   else if (type === 'records') renderRecords();
   show($(modalIds[type]), true);
@@ -704,6 +859,8 @@ async function openModal(type) {
 
 function closeModal(shouldResume = true) {
   if (!modal) return;
+  const returning = modal;
+  if (returning === 'workshop') workshop.close();
   Object.values(modalIds).forEach(id => show($(id), false));
   document.body.classList.remove('modal-open'); modal = null;
   delete document.body.dataset.modal;
@@ -711,6 +868,7 @@ function closeModal(shouldResume = true) {
   if (modalChanged) home();
   else if (shouldResume && modalResume && mode === 'paused') resume();
   else updateMode();
+  if (shouldResume && mode === 'home' && (returning === 'tasks' || returning === 'winter')) renderLobby();
   previousFocus?.focus({ preventScroll: true });
   modalResume = false; modalChanged = false;
 }
@@ -726,26 +884,34 @@ function modalNotice(message) {
 
 document.querySelectorAll('[data-difficulty]').forEach(button => button.addEventListener('click', () => {
   if (save.difficulty === button.dataset.difficulty) return;
-  save.difficulty = button.dataset.difficulty; modalChanged = true; persist(); updateProfile(); renderMaps(); audio.click();
+  save.difficulty = button.dataset.difficulty; modalChanged = Boolean(modal); persist(); updateProfile();
+  if (modal === 'maps') renderMaps();
+  audio.click();
   if (!modal && mode === 'home') { physics.reset(physicsOptions()); renderer.reset(); }
 }));
 $('mapGrid').addEventListener('click', event => {
   const button = event.target.closest('[data-map]'); if (!button) return;
-  save.map = button.dataset.map; modalChanged = true; persist(); updateProfile(); renderMaps(); audio.click();
-  mapIndex = maps.findIndex(m => m.id === save.map); renderLobby();
+  save.map = button.dataset.map; modalChanged = true; persist(); audio.click();
+  mapIndex = maps.findIndex(m => m.id === save.map);
   closeModal(false); toast(`Điểm đến mới: ${currentMap().name}. Sẵn sàng lên đường!`);
 });
 
 for (const [id, action] of [
-  ['startBtn', start], ['retryBtn', start], ['restartBtn', start], ['pauseBtn', pause], ['resumeBtn', resume], ['arenaBtn', openArena], ['arenaExitBtn', home],
-  ['openGarageBtn', () => openModal('garage')], ['resultGarageBtn', () => openModal('garage')],
+  ['startBtn', () => start()], ['retryBtn', () => start()], ['restartBtn', () => start()], ['pauseBtn', pause], ['resumeBtn', resume], ['arenaBtn', openArena], ['arenaExitBtn', home],
+  ['openGarageBtn', () => openModal('garage')], ['resultGarageBtn', () => openGarageTab('upgrades')],
   ['raceGarageBtn', () => openModal('garage')], ['raceMapsBtn', () => openModal('maps')], ['homeBtn', home],
   ['openMapsBtn', () => openModal('maps')], ['closeGarageBtn', () => closeModal()], ['closeMapsBtn', () => closeModal()],
   ['settingsBtn', () => openModal('settings')], ['recordsBtn', () => openModal('records')],
   ['closeSettingsBtn', () => closeModal()], ['closeRecordsBtn', () => closeModal()],
-  ['pauseSettingsBtn', () => openModal('settings')], ['pauseHomeBtn', home], ['resultHomeBtn', home],
-  ['vehicleCatalogBtn', () => openGarageTab('vehicles')], ['styleBtn', () => openGarageTab('style')],
-  ['charactersBtn', () => openGarageTab('characters')],
+  ['pauseSettingsBtn', () => openModal('settings')], ['pauseHomeBtn', home], ['resultHomeBtn', () => {
+    const id = run?.event?.id; home();
+    if (id) openModal(id === 'daily' ? 'tasks' : 'winter', id);
+  }],
+  ['vehicleCatalogBtn', () => openGarageTab('vehicles')], ['styleBtn', () => openModal('workshop', 'paint')],
+  ['charactersBtn', () => openModal('workshop', 'character')], ['closeFitBtn', () => closeModal()],
+  ['tasksBtn', () => openModal('tasks')], ['walletBtn', () => openModal('tasks')],
+  ['nitroBtn', () => { shop.setTab('parts', 'boost'); openModal('garage'); }],
+  ['closeTasksBtn', () => closeModal()], ['closeWinterBtn', () => closeModal()],
 ]) $(id).addEventListener('click', action);
 
 $('gameModeSelect').addEventListener('change', event => {
@@ -765,14 +931,17 @@ for (const [id, view] of [['stageMenuBtn', 'maps'], ['vehicleMenuBtn', 'vehicles
   lobbyView = view;
   if (view === 'maps') mapIndex = maps.findIndex(m => m.id === save.map);
   else vehicleIndex = vehicles.findIndex(v => v.id === save.vehicle);
-  renderLobby(); updateDock(); audio.click();
+  renderLobby(); updateDock(); eventsUI.tick(); audio.click();
 });
+enableSwipe($('carouselContent'), moveCarousel);
 $('homeOverlay').addEventListener('click', event => {
+  const open = event.target.closest('[data-open]');
+  if (open) { openModal(open.dataset.open); return; }
   const step = event.target.closest('[data-carousel-step]');
   const dot = event.target.closest('[data-carousel-index]');
   const card = event.target.closest('[data-carousel-offset]');
   if (step) moveCarousel(Number(step.dataset.carouselStep));
-  else if (dot) { if (lobbyView === 'maps') mapIndex = Number(dot.dataset.carouselIndex); else vehicleIndex = Number(dot.dataset.carouselIndex); renderLobby(); }
+  else if (dot) browseCarousel(Number(dot.dataset.carouselIndex));
   else if (card) { const offset = Number(card.dataset.carouselOffset); if (offset) moveCarousel(offset); else selectCarousel(); }
 });
 $('garageModal').addEventListener('click', event => { if (event.target.closest('[data-garage-tab]')) updateDock(); });
@@ -792,6 +961,8 @@ $('settingsGraphics').value = graphicsMode;
 function changeGraphics(event) {
   graphicsMode = event.target.value;
   renderer.setQuality(graphicsMode);
+  document.body.dataset.graphics = renderer.quality;
+  if (mode === 'home') renderLobby();
   $('graphicsQuality').value = graphicsMode; $('settingsGraphics').value = graphicsMode;
   try { localStorage.setItem('hillrush-graphics', graphicsMode); } catch { /* The current session still uses this quality. */ }
   lastSceneMode = '';
@@ -826,6 +997,7 @@ for (const [id, control] of [['gasBtn', 'gas'], ['brakeBtn', 'brake'], ['boostBt
 
 document.addEventListener('keydown', event => {
   if (modal) {
+    if (modal === 'winter' && ['ArrowLeft', 'ArrowRight'].includes(event.code)) { event.preventDefault(); eventsUI.move(event.code === 'ArrowRight' ? 1 : -1); }
     if (event.code === 'Escape') { event.preventDefault(); closeModal(); }
     if (event.code === 'Tab') {
       const focusables = [...$(modalIds[modal]).querySelectorAll('button:not(:disabled), a[href], select, input')].filter(element => element.getClientRects().length);
@@ -845,7 +1017,7 @@ document.addEventListener('keydown', event => {
   }
   if (event.repeat) return;
   const interactive = event.target.closest?.('button, a, input, select, textarea');
-  if (mode === 'home' && !interactive && ['ArrowLeft', 'ArrowRight'].includes(event.code)) { event.preventDefault(); moveCarousel(event.code === 'ArrowLeft' ? -1 : 1); }
+  if (mode === 'home' && !arenaUI.isOpen && ['ArrowLeft', 'ArrowRight'].includes(event.code)) { event.preventDefault(); moveCarousel(event.code === 'ArrowLeft' ? -1 : 1); }
   if (event.code === 'Enter' && !interactive && (mode === 'home' || mode === 'result')) { event.preventDefault(); start(); }
   if (event.code === 'Space' || event.code === 'Escape') {
     if (mode === 'playing' || mode === 'paused') { event.preventDefault(); if (mode === 'playing') pause(); else resume(); }
@@ -879,6 +1051,7 @@ window.hillRush = Object.freeze({
     return {
       mode, map: save.map, difficulty: save.difficulty, vehicle: save.vehicle,
       gameMode: save.gameMode, character: save.character, unlockedCharacters: [...save.unlockedCharacters],
+      companion: save.companion, events: JSON.parse(JSON.stringify(save.events)),
       coins: save.coins, best: save.bests[recordKey()] || 0, sound: save.sound,
       performance: renderer.getPerformanceStats(),
       arena: isArena() ? {
@@ -893,7 +1066,10 @@ window.hillRush = Object.freeze({
       upgrades: { ...save.upgrades[save.vehicle] }, parts: { ...save.parts[save.vehicle] }, style: { ...save.styles[save.vehicle] },
       run: run ? {
         distance: mode === 'ending' || mode === 'result' ? run.distance : s.distance,
-        fuel: run.fuel, coins: run.coins, nitro: run.nitro, boosting: s.boosting,
+        fuel: run.fuel, coins: run.coins, gems: run.gems || 0, nitro: run.nitro, boosting: s.boosting,
+        nextFuel: isArena() ? null : nextFuelDistance(run, s.x),
+        vehicle: run.vehicle, upgrades: { ...run.upgrades }, parts: { ...run.parts },
+        map: run.map, event: run.event?.id || null, score: run.event ? eventScore(run, { distance: run.elapsed == null ? s.distance : run.distance }) : 0,
         gameMode: run.gameMode || 'arena', stuntScore: run.stuntScore || 0, recoveries: run.recoveries || 0,
         elapsed: run.elapsed ?? s.time, challengeReward: run.challengeReward || 0,
         speed: s.speed, speedKmh: Math.abs(s.vx) * 3.6, peakSpeed: run.peakSpeed,

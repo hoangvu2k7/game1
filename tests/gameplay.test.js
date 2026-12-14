@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { gameModes } from '../catalog.js';
 import { GamePhysics } from '../physics.js';
-import { loadoutEffects, challengeProgress, recoverRollover } from '../gameplay.js';
+import { loadoutEffects, advanceNitro, challengeProgress, recoverRollover, populatePickups, nextFuelDistance } from '../gameplay.js';
 
 // Exercise the actual transaction and driving functions without page startup.
 const mainSource = readFileSync(new URL('../main.js', import.meta.url), 'utf8');
@@ -23,15 +23,15 @@ function raceHarness({ gameMode = 'endless', parts = {}, upgrades = {} } = {}) {
     mode: 'playing', toastTimeout: 0,
     run: { gameMode, map: 'meadow', difficulty: 'hard', parts, upgrades,
       effects: loadoutEffects(parts, upgrades), recoveries: loadoutEffects(parts, upgrades).recoveries,
-      fuel: 100, nitro: 100, coins: 0, peakSpeed: 0, pickups: [], milestone: 0,
+      fuel: 100, nitro: 100, coins: 0, gems: 0, peakSpeed: 0, coinsPicked: 0, gifts: 0, pickups: [], pickupCursor: 0, controls: {}, milestone: 0,
       airborne: false, takeoffAngle: 0, lastFlip: 0, airBonus: 0, pendingStunt: 0,
       stuntScore: 0, lastLandingId: 0, emptyTime: 0, saveTimer: 0, challengeReward: 0 },
-    input: { gas: 0, brake: 0, boost: 0 }, save: { coins: 200 },
+    input: { gas: 0, brake: 0, boost: 0 }, save: { coins: 200, events: { gems: 0 } },
     physics: { state, update(dt) { state.time += dt; return state; } },
-    gameModes, challengeProgress, recoverRollover,
+    gameModes, advanceNitro, challengeProgress, recoverRollover,
     clamp: (value, min, max) => Math.max(min, Math.min(max, value)),
     clearTimeout() {}, $: () => ({}), show() {}, clearInput() {}, recordBest() {},
-    persist() {}, updateProfile() {}, updateMode() {}, updateWallet() {},
+    persist() {}, updateProfile() {}, updateMode() {}, updateWallet() {}, updateHUD() { events.push(['hud']); },
     resetVisualState() {}, spawnPickups() {}, toast(message) { events.push(['toast', message]); },
     audio: Object.fromEntries(['coin', 'fuel', 'jump', 'crash', 'stop', 'land'].map(name => [name, (...args) => events.push([name, ...args])])),
     renderer: { shake: 0, burst() {}, floating(...args) { events.push(['floating', ...args]); } },
@@ -210,6 +210,21 @@ test('stunt points require a safe landing and the same touchdown cannot score tw
   assert.equal(wreck.run.reason, 'crash');
 });
 
+test('the last winter pickup finishes the run, refreshes the HUD and never pays a standard challenge twice', () => {
+  const race = raceHarness({ gameMode: 'event' });
+  race.run.event = { id: 'gifts', name: 'Săn quà tuyết', target: 60, timeLimit: 90 };
+  race.run.gifts = 5;
+  race.run.pickups.push({ type: 'gift', x: race.state.x, y: race.state.y });
+  race.step(1 / 120);
+  assert.equal(race.run.reason, 'complete');
+  assert.equal(race.run.gifts, 6);
+  assert.equal(race.run.coinsPicked, 0);
+  assert.equal(race.run.challengeReward, 0);
+  race.context.endRun('complete');
+  assert.equal(race.events.filter(([event]) => event === 'hud').length, 1);
+  assert.equal(race.context.save.coins, 200);
+});
+
 test('the actual race resolves a goal, deadline or crash in the correct order', () => {
   const sprint = raceHarness({ gameMode: 'sprint' });
   Object.assign(sprint.state, { time: 89.5, distance: 500 }); sprint.step(0.5);
@@ -226,4 +241,62 @@ test('the actual race resolves a goal, deadline or crash in the correct order', 
   stunt.run.stuntScore = 499; stunt.run.airborne = true; stunt.run.pendingStunt = 25;
   stunt.step(1 / 120);
   assert.equal(stunt.run.reason, 'complete', 'landing secured points must resolve the challenge in the same tick');
+});
+
+test('nitro stays off at zero until one of the controls is released', () => {
+  const { run, context, step } = raceHarness({ parts: { boost: 'nitro' } });
+  Object.assign(context.input, { boost: 1, gas: 1 });
+  run.nitro = .01;
+  step(1 / 120);
+  assert.equal(run.controls.boost, 1);
+  for (let frame = 0; frame < 120; frame++) {
+    step(1 / 120);
+    assert.equal(run.controls.boost, 0);
+    assert.equal(run.nitro, 0);
+  }
+  context.input.gas = 0;
+  step(.1);
+  assert.ok(run.nitro > 0);
+  context.input.gas = 1;
+  step(1 / 120);
+  assert.equal(run.controls.boost, 1);
+});
+
+test('ten kilometres of pickup sections stay ordered, bounded and leave fuel cans visible', () => {
+  const run = { map: 'volcano', difficulty: 'extreme', pickups: [], group: 0, nextFuel: 80, fuelIndex: 0, spawnX: 21 };
+  const gems = new Set(), fuel = new Set();
+  for (let x = 6; x < 10000; x += 9) {
+    populatePickups(run, x);
+    const items = run.pickups;
+    assert.ok(items.length < 70);
+    for (const [i, item] of items.entries()) {
+      if (item.type === 'gem') gems.add(item.x);
+      if (item.type === 'fuel') fuel.add(item.x);
+      assert.ok(Number.isFinite(item.y));
+      if (i) {
+        const gap = item.x - items[i - 1].x;
+        assert.ok(gap >= (item.type === 'coin' && items[i - 1].type === 'coin' ? 1.25 : 2));
+      }
+    }
+  }
+  assert.deepEqual([...fuel].slice(0, 4), [80, 185, 300, 425]);
+  assert.equal(gems.size, Math.floor((run.group + 6) / 14));
+  assert.equal([...gems][0], 158);
+});
+
+test('reversing collects a missed gem once and never multiplies the gem reward', () => {
+  const { state, run, context, step } = raceHarness({ parts: { utility: 'collector' } });
+  run.pickups = [{ type: 'gem', x: 20, y: 1.72 }, { type: 'fuel', x: 26, y: 1.72 }];
+  run.nextFuel = 131;
+  state.x = 24; step(1 / 120);
+  assert.equal(run.pickupCursor, 1);
+  assert.equal(nextFuelDistance(run, state.x), 2);
+  state.x = 20; step(1 / 120);
+  state.x = 26; step(1 / 120);
+  state.x = 20; step(1 / 120);
+  assert.equal(run.gems, 1);
+  assert.equal(context.save.events.gems, 1);
+  assert.equal(run.coinsPicked, 0);
+  assert.equal(run.coins, 0);
+  assert.equal(nextFuelDistance(run, state.x), 111);
 });
