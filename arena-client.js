@@ -1,5 +1,5 @@
-// The server owns physics and rankings. Browsers only submit controls and
-// interpolate its snapshots, so changing a local save cannot improve a lap.
+// The server locks the selected builds at countdown, simulates the controls
+// and ranks the race. Browsers interpolate the resulting snapshots.
 const SESSION_KEY = 'hillrush-arena-session';
 const MOTION_KEYS = ['x', 'y', 'vx', 'vy', 'angle', 'speed', 'angularVelocity', 'distance', 'airHeight', 'time'];
 const WHEEL_KEYS = ['x', 'y', 'angle', 'mountX', 'mountY', 'contactX', 'contactY', 'compression', 'load'];

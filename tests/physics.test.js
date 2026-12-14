@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GamePhysics, terrainHeight, terrainSlope, VEHICLE_TUNING, VEHICLE_HULLS, DEFAULT_PARTS } from '../physics.js';
-import { maps, vehicles, defaultParts } from '../catalog.js';
+import { GamePhysics, terrainHeight, terrainSlope, VEHICLE_TUNING, VEHICLE_HULLS, DEFAULT_PARTS, STREET_STRAIGHT } from '../physics.js';
+import { maps, vehicles, defaultParts, arenaLoadout } from '../catalog.js';
 
 /** Simulate wall-clock time with the same public API used by the game. */
 function simulate(game, seconds, input = {}, fps = 120) {
@@ -82,6 +82,34 @@ test('throttle moves the vehicle forward and braking reduces forward momentum', 
   assert.equal(driven.state.crashed, false);
 });
 
+test('street starts with exactly 500 level metres on both difficulties and climbs smoothly afterwards', () => {
+  const start = new GamePhysics({ map: 'street' }).state.startX;
+  assert.equal(STREET_STRAIGHT, 500);
+  for (const difficulty of ['hard', 'extreme']) {
+    for (let x = start; x <= start + 500; x += .125) {
+      assert.equal(terrainHeight(x, 'street', difficulty), 0);
+      assert.equal(terrainSlope(x, 'street', difficulty), 0);
+    }
+    assert.ok(terrainHeight(start + 501, 'street', difficulty) > 0);
+    assert.ok(Math.abs(terrainSlope(start + 500.01, 'street', difficulty)) < .00001);
+    assert.ok(terrainHeight(start + 520, 'street', difficulty) > 1);
+  }
+  const road = new GamePhysics({ map: 'street', parts: { tires: 'road' } });
+  const stock = new GamePhysics({ map: 'street' });
+  assert.ok(road.grip > stock.grip && road.maxSpeed > stock.maxSpeed);
+});
+
+test('every stock vehicle can complete the street sprint at full throttle without a jump', () => {
+  for (const { id: vehicle } of vehicles) {
+    const game = new GamePhysics({ map: 'street', vehicle, difficulty: 'extreme' });
+    const s = game.state;
+    while (s.distance < 500 && !s.crashed && s.time < 90) game.update(1 / 60, { gas: 1 });
+    assert.ok(s.distance >= 500 && !s.crashed, vehicle);
+    assert.equal(s.totalAirtime, 0, vehicle);
+    assert.ok(s.vx > 0, vehicle);
+  }
+});
+
 for (const { id: map } of maps) {
   test(`${map}: terrain, suspension and wheel states stay finite through driving and landings`, () => {
     for (let x = -10; x <= 1000; x += 2) {
@@ -92,7 +120,9 @@ for (const { id: map } of maps) {
     const game = new GamePhysics({ map });
     let moved = false;
     let leftGround = false;
-    for (let frame = 0; frame < 20 * 120; frame++) {
+    // Give the stock Jeep time to reach the overpasses after the straight.
+    const seconds = map === 'street' ? 40 : 20;
+    for (let frame = 0; frame < seconds * 120; frame++) {
       const state = game.update(1 / 120, { gas: 1 });
       assertFiniteState(state, `${map}, frame ${frame}`);
       moved ||= state.distance > 20;
@@ -129,47 +159,68 @@ test('upright landings and the first upside-down impact remain survivable', () =
   }
 });
 
-test('only prolonged immobilization with the wheels facing up counts as a rollover', () => {
+test('a grounded car wedged on one wheel, either bumper or its roof has five seconds to recover', () => {
   for (const vehicle of Object.keys(VEHICLE_TUNING)) {
-    for (const [degrees, crashed] of [[90, false], [134, false], [136, true], [224, true], [226, false]]) {
+    for (const degrees of [70, 90, 134, 136, 224, 226, 270]) {
       const game = new GamePhysics({ vehicle });
-      game.state.time = 1;
       const pose = { angle: degrees * Math.PI / 180 };
-      holdRoadContact(game, 1.4, pose);
-      assert.equal(game.state.crashed, false, `${vehicle} at ${degrees} degrees must retain its recovery time`);
-      holdRoadContact(game, 0.2, pose);
-      assert.equal(game.state.crashed, crashed, `${vehicle} held at ${degrees} degrees`);
-      assert.equal(game.state.crashReason, crashed ? 'rollover' : '');
+      const state = holdRoadContact(game, 5 - 1 / 240, pose);
+      assert.equal(state.crashed, false, `${vehicle} at ${degrees} degrees needs the full recovery window`);
+      if (degrees === 70) assert.equal(state.groundedWheels, 1);
+      assert.equal(state.airtime, 0, 'a wedge cannot count as a jump');
+      assert.equal(state.totalAirtime, 0);
+      holdRoadContact(game, 1 / 240, pose);
+      assert.equal(state.crashed, true, `${vehicle} held at ${degrees} degrees`);
+      assert.equal(state.crashReason, 'rollover');
     }
   }
 });
 
 test('rollover detection treats negative angles and completed rotations consistently', () => {
   for (const turns of [-2, -1, 0, 1, 2]) {
-    for (const [degrees, crashed] of [[134, false], [136, true], [180, true], [224, true], [226, false]]) {
+    for (const degrees of [0, 45, 90, 134, 136, 180, 224, 226]) {
       const game = new GamePhysics();
-      game.state.time = 1;
-      holdRoadContact(game, 1.6, { angle: turns * Math.PI * 2 + degrees * Math.PI / 180 });
-      assert.equal(game.state.crashed, crashed, `${turns} turns plus ${degrees} degrees`);
+      holdRoadContact(game, 5, { angle: turns * Math.PI * 2 + degrees * Math.PI / 180 });
+      assert.equal(game.state.crashed, degrees >= 90, `${turns} turns plus ${degrees} degrees`);
     }
   }
 });
 
-test('all chassis eventually die when settled on the roof with consistent timing across frame rates', () => {
+test('all chassis recognize a settled roof with consistent timing across frame rates', () => {
   for (const vehicle of Object.keys(VEHICLE_TUNING)) {
     const deathTimes = [30, 60, 120, 144].map(fps => {
       const game = new GamePhysics({ vehicle });
-      Object.assign(game.state, { time: 1, y: 0.7, angle: Math.PI });
-      while (!game.state.crashed && game.state.time < 6) game.update(1 / fps);
+      Object.assign(game.state, { y: 0.7, angle: Math.PI });
+      while (!game.state.crashed && game.state.time < 8) game.update(1 / fps);
       assert.equal(game.state.crashed, true, `${vehicle} at ${fps} FPS must eventually recognize a stuck roof`);
       assert.equal(game.state.crashReason, 'rollover');
-      const elapsed = game.state.time - 1;
-      assert.ok(elapsed >= 1.5, `${vehicle} must survive at least 1.5 seconds before rollover death`);
-      return elapsed;
+      assert.ok(game.state.stuckTime >= 5 && game.state.stuckTime < 5.1, 'only continuous immobilization counts');
+      return game.state.time;
     });
     assert.ok(Math.max(...deathTimes) - Math.min(...deathTimes) <= 1 / 30 + 1 / 240,
       `${vehicle} rollover timing must agree within one frame: ${deathTimes.join(', ')}`);
   }
+});
+
+test('the coast Buggy and alpine Pickup settle at a slant and end the run without earning airtime', () => {
+  const buggy = new GamePhysics({ map: 'coast', ...arenaLoadout('buggy') });
+  Object.assign(buggy.state, { y: 1.5, angle: -128 * Math.PI / 180 });
+  const pickup = new GamePhysics({ map: 'alpine', difficulty: 'extreme', vehicle: 'pickup' });
+  Object.assign(pickup.state, { x: 1042, y: pickup.height(1042) + 2, angle: 133 * Math.PI / 180 });
+  for (const game of [buggy, pickup]) {
+    const state = simulate(game, 1);
+    const airtime = state.totalAirtime;
+    assert.ok(state.bodyContact && state.stuckTime > 0, 'the chassis must settle on the terrain');
+    simulate(game, 3.99);
+    assert.equal(state.crashed, false);
+    while (!state.crashed && state.time < 6) game.update(1 / 120);
+    assert.equal(state.crashReason, 'rollover');
+    assert.ok(state.stuckTime >= 5 && state.stuckTime < 5.1);
+    assert.equal(state.totalAirtime, airtime);
+    const tilt = Math.abs(state.angle) * 180 / Math.PI;
+    assert.ok(tilt > 125 && tilt < 135, 'a slanted wreck can stay outside the old roof threshold');
+  }
+  assert.equal(Math.floor(pickup.state.distance), 1036);
 });
 
 test('an upside-down vehicle keeps sliding or tumbling instead of dying on contact', () => {
@@ -187,48 +238,79 @@ test('an upside-down vehicle keeps sliding or tumbling instead of dying on conta
   assert.ok(tumbling.state.speed > 1, 'the tumbling fixture must remain in motion');
 });
 
-test('slow sliding and slow rocking each prevent an immobilization death', () => {
-  for (const pose of [{ vx: 0.2 }, { angularVelocity: 0.14 }]) {
+test('slow sliding and rocking reset the delay as displacement accumulates', () => {
+  for (const movement of ['slide', 'rock']) {
     const game = new GamePhysics();
-    game.state.time = 1;
-    holdRoadContact(game, 1.8, pose);
-    assert.equal(game.state.crashed, false, 'continued movement must preserve the chance to recover');
-    if (pose.vx) {
-      assert.ok(game.state.speed > 0.1 && Math.abs(game.state.angularVelocity) < 0.05);
-    } else {
-      assert.ok(game.state.speed < 0.1 && Math.abs(game.state.angularVelocity) > 0.05);
+    for (let i = 0; i < 60; i++) {
+      const pose = movement === 'slide' ? { x: 6 + i * 0.01 } : { angle: Math.PI + i * 0.006 };
+      holdRoadContact(game, 0.1, pose);
     }
+    assert.equal(game.state.crashed, false, movement);
+    assert.ok(game.state.stuckTime < 3.2, movement);
   }
 });
 
-test('recovery, leaving the road, sliding, or rocking restarts the continuous stuck delay', () => {
+test('recovery, leaving the road, sliding or rocking restarts the full five-second delay', () => {
   for (const [event, pose] of [
-    ['recovery', { angle: Math.PI / 2 }],
+    ['recovery', { angle: 0 }],
     ['airborne', { y: 10 }],
-    ['sliding', { vx: 0.2 }],
-    ['rocking', { angularVelocity: 0.14 }],
+    ['sliding', { x: 6.5 }],
+    ['rocking', { angle: Math.PI + 0.25 }],
   ]) {
     const game = new GamePhysics();
-    game.state.time = 1;
-    holdRoadContact(game, 0.9);
-    holdRoadContact(game, 1 / 240, pose);
-    holdRoadContact(game, 1.4);
+    holdRoadContact(game, 4);
+    holdRoadContact(game, 0.1, pose);
+    assert.ok(game.state.stuckTime < 0.11, event);
+    holdRoadContact(game, 5 - 1 / 240);
     assert.equal(game.state.crashed, false, `${event} must erase the earlier immobilization time`);
-    holdRoadContact(game, 0.2);
+    holdRoadContact(game, 1 / 240);
     assert.equal(game.state.crashed, true, `${event} must allow a fresh stuck delay to finish`);
   }
 });
 
-test('reset clears a partially accumulated rollover delay', () => {
+test('pausing preserves a partial countdown and resetting clears it', () => {
   const game = new GamePhysics();
-  game.state.time = 1;
-  holdRoadContact(game, 1);
+  holdRoadContact(game, 4);
+  const before = game.state.stuckTime;
+  assert.ok(before > 3.99);
+  for (let i = 0; i < 600; i++) game.update(0);
+  assert.equal(game.state.stuckTime, before);
   game.reset();
-  game.state.time = 1;
-  holdRoadContact(game, 1.4);
+  assert.equal(game.state.stuckTime, 0);
+  assert.equal(game.state.bodyContact, false);
+  holdRoadContact(game, 5 - 1 / 240);
   assert.equal(game.state.crashed, false, 'a new run must receive the full recovery delay');
-  holdRoadContact(game, 0.2);
+  holdRoadContact(game, 1 / 240);
   assert.equal(game.state.crashed, true, 'a genuinely stuck new run must still end');
+});
+
+test('a commanded two-wheel wedge ends after five seconds, while released controls stay safe', () => {
+  const game = new GamePhysics();
+  const holdPose = (physics, seconds, input) => {
+    for (let i = 0; i < Math.round(seconds * 240); i++) {
+      Object.assign(physics.state, { x: 6, y: 0.7, angle: 0, vx: 0, vy: 0, angularVelocity: 0 });
+      physics.update(1 / 240, input);
+    }
+  };
+  holdPose(game, 5 - 1 / 240, { gas: 1 });
+  assert.equal(game.state.crashed, false, 'the player still gets the full five-second window');
+  holdPose(game, 1 / 240, { gas: 1 });
+  assert.equal(game.state.crashed, true);
+  assert.equal(game.state.crashReason, 'propulsion');
+
+  const waiting = new GamePhysics();
+  holdPose(waiting, 8, {});
+  assert.equal(waiting.state.crashed, false, 'parking without input must remain safe');
+});
+
+test('an inverted jump longer than five seconds earns airtime without counting as a wedge', () => {
+  const game = new GamePhysics({ map: 'moon' });
+  Object.assign(game.state, { y: 100, angle: Math.PI });
+  const state = simulate(game, 6);
+  assert.equal(state.crashed, false);
+  assert.equal(state.bodyContact, false);
+  assert.equal(state.stuckTime, 0);
+  assert.ok(state.airtime > 5.99 && state.totalAirtime > 5.99);
 });
 
 test('an inverted vehicle in the air stays alive and retains throttle and brake control', () => {
@@ -274,7 +356,8 @@ test('extreme terrain is rougher while preserving the safe starting grid', () =>
       assert.equal(terrainSlope(6, map, difficulty), 0, 'starting grid must not roll the car');
     }
     let hardVariation = 0, extremeVariation = 0;
-    for (let x = 30; x < 200; x += 0.5) {
+    const offset = map === 'street' ? STREET_STRAIGHT : 0;
+    for (let x = offset + 30; x < offset + 200; x += 0.5) {
       hardVariation += Math.abs(terrainSlope(x, map, 'hard'));
       extremeVariation += Math.abs(terrainSlope(x, map, 'extreme'));
     }

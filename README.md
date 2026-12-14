@@ -2,17 +2,30 @@
 
 Game đua xe địa hình 2D dành cho màn hình ngang, với gara độ xe riêng.
 
-Giao diện gara tối toàn màn hình: chọn giữa 3 chế độ (Tự do, Nước rút 500 m hoặc Biểu diễn), mở khóa tay đua, rồi vuốt/chạm nút mũi tên để xem xe hoặc địa hình. Chọn xe, phụ tùng và nâng cấp ở thanh bên dưới. Có nút phối màu, âm thanh, toàn màn hình, kỷ lục và cài đặt ngay phía trên. Cửa hàng có 12 xe, 6 nhân vật, 10 hạng nâng cấp và 8 nhóm phụ tùng; xe mua và phụ tùng được lưu riêng.
+Giao diện gara tối toàn màn hình: chọn giữa 3 chế độ (Tự do, Nước rút 500 m hoặc Biểu diễn), mở khóa tay đua, rồi vuốt/chạm nút mũi tên để xem xe hoặc địa hình. Chọn xe, phụ tùng và nâng cấp ở thanh bên dưới. Có nút phối màu, âm thanh, toàn màn hình, kỷ lục và cài đặt ngay phía trên. Cửa hàng có 22 xe, 11 nhân vật, 12 hạng nâng cấp và 8 nhóm phụ tùng; xe mua và phụ tùng được lưu riêng.
 
 ## Chạy game
 
 Cần Node.js 22 trở lên. Chạy `npm ci` để cài thư viện WebSocket, sau đó `npm start`, mở http://localhost:3000. Trên điện thoại, xoay ngang; chế độ dọc hiện hướng dẫn. Khi chơi một mình, xoay dọc sẽ tạm dừng cuộc đua.
 
+## Thử xe trên Đường phố
+
+Chọn **Địa hình → Đường phố** và **Tự do**. Đoạn đường nhựa đầu tiên dài 500 m, bằng phẳng ở cả hai mức khó, có biển báo mỗi 100 m. Đồng hồ bắt đầu khi bạn nhấn ga lần đầu. Khi xe qua mốc 500 m, bảng thử xe giữ lại thời gian và tốc độ tại mốc để bạn so sánh các bản độ. Bạn có thể tiếp tục chạy qua các cầu vượt hoặc bấm **R** để thử lại.
+
+Chọn **Nước rút** để kết thúc lượt đua ngay tại vạch đích 500 m. Nếu đua cùng bạn bè, chọn **Đường phố** khi tạo phòng để game gợi ý cự ly 500 m. Bạn vẫn có thể nhập cự ly khác.
+
 ## Đấu trường với bạn bè
 
 Mở **ĐẤU TRƯỜNG**, nhập tên và tạo phòng hoặc nhập mã phòng của bạn bè. Một phòng có 2–4 người; chủ phòng chọn địa hình, độ khó và cự ly vạch đích từ 50 đến 10.000 mét khi tạo. Trong phòng chờ trước mỗi trận, chủ phòng có thể đổi cự ly rồi áp dụng; các tay đua khác cần bấm **SẴN SÀNG** lại khi cự ly thay đổi. Chủ phòng bấm bắt đầu để cùng xuất phát sau đếm ngược **5 giây**. Có thể sao chép mã phòng để gửi cho bạn bè; không cần tài khoản.
 
-Mỗi tay đua chọn miễn phí giữa **Trail Jeep, Dune Buggy, Rally RS và Hot Rod 32** trước khi tạo/vào phòng hoặc trong phòng chờ. Tất cả xe luôn có đủ **10 hạng nâng cấp tối đa 8/8**, Nitro Kit và xăng không giới hạn; máy chủ áp dụng cấu hình cố định cho từng mẫu xe, kể cả hiệu quả làm mát Nitro. Đổi xe trong phòng chờ cần bấm **SẴN SÀNG** lại (chủ phòng vẫn sẵn sàng); xe đã chọn được giữ khi nối lại và đua lại. Xe và nâng cấp Đấu trường độc lập với tiền, xe đã mua và bản độ chơi một mình.
+Chủ phòng chọn một trong hai chế độ xe khi tạo phòng. Người vào bằng mã tự động theo chế độ của phòng.
+
+- **Xe MAX** là chế độ mặc định. Chọn miễn phí Trail Jeep, Dune Buggy, Rally RS hoặc Hot Rod 32. Mỗi xe có đủ 12 hạng nâng cấp ở mức 8/8 và Nitro Kit.
+- **Xe gara** cho phép mỗi tay đua chọn xe đã mở khóa trong mục **Xe của tôi**. Mỗi xe dùng cấp nâng, phụ tùng đang lắp, màu sơn, mâm và tem đã lưu của người đó. Chỉ xe lắp Nitro mới dùng được Nitro. Khung chống lật giúp dựng xe một lần mỗi lượt nếu đã lắp.
+
+Ở cả hai chế độ, bạn có thể đổi xe trong phòng chờ. Sau khi đổi, bạn cần bấm **SẴN SÀNG** lại, trừ khi bạn là chủ phòng. Bản độ được chốt khi bắt đầu đếm ngược và giữ nguyên khi kết nối lại hoặc đua lại. Xăng không giới hạn và đường đua không có vật phẩm. Việc chọn xe trong phòng không đổi xe đang dùng ở chế độ chơi một mình.
+
+Gara lưu trong `localStorage` của trình duyệt trên từng thiết bị. Máy chủ kiểm tra mẫu xe, cấp nâng và phụ tùng theo danh mục rồi mô phỏng cuộc đua. Do game không có tài khoản, máy chủ không thể xác minh độc lập lịch sử mua xe và phụ tùng.
 
 Tên người chơi hiện bên trên mỗi xe; đối thủ xuất hiện đúng mẫu xe đã chọn trên cùng đường đua dưới dạng xe không va chạm. Vạch đích kẻ ô xuất hiện đúng cự ly đã chọn (mặc định 300 m). Khi qua vạch đích, xe tiếp tục trôi theo đà trong 2 giây; các nút ga, phanh và Nitro biến mất ngay, bàn phím cũng ngừng điều khiển xe. Máy chủ chốt thời gian và thứ hạng tại lúc cán đích: người về đích được xếp theo thời gian, người chưa về đích xếp theo quãng đường. Ván kết thúc khi mọi người đã dừng/về đích hoặc hết 90 giây, sau khi các xe vừa về đích trôi hết đà; chủ phòng có thể mở ván mới. Đấu trường không cộng xu hoặc ghi kỷ lục chơi một mình.
 
@@ -45,18 +58,18 @@ GitHub Pages phục vụ bản web tĩnh, không chạy `server.cjs`, nên chỉ
 - → / D / W: ga, ngẩng đầu xe khi bay.
 - ← / A / S: phanh/lùi, hạ đầu xe khi bay.
 - N / Shift trái: giữ cùng ga để dùng nitro sau khi lắp Nitro Kit. Bình tự hồi khi nhả.
-- Nút Nitro cảm ứng nằm ngay phía trên nút PHANH bên trái; nút GA nằm bên phải. Trong đấu trường, mọi xe có sẵn Nitro Kit.
+- Nút Nitro cảm ứng ở trên nút PHANH bên trái khi xe có lắp Nitro. Nút GA nằm bên phải.
 - Space / Esc: tạm dừng hoặc tiếp tục. R: chơi lại. Enter: bắt đầu.
 - Cảm ứng hỗ trợ giữ nhiều nút đồng thời. Đồng hồ hiển thị km/h, số mô phỏng và thang tốc độ thích ứng với xe.
 
 ## Nội dung
 
-- 12 xe có khung, bánh, lực kéo và tốc độ riêng; bốn mẫu mới: ATV Wildcat, Baja Pickup, Neon GT và Safari Expedition.
-- 8 bản đồ có đường đua, phong cảnh và đặc tính địa hình riêng: Đồi gãy, Cồn cát, Mặt trăng, Đèo băng, Núi lửa, Rừng sương, Hẻm núi đỏ và Bờ biển. Hai mức Thử thách / Cực hạn; độ dốc và độ gồ ghề tăng theo quãng đường.
+- 22 xe có khung, bánh, lực kéo và tốc độ riêng; 10 mẫu mới gồm Coast Kombi, Frost Plow, Farm Titan, Dune Hauler, Vintage S, Apex Formula, Ridge MX, Pixel EV, Tide Runner và Rescue 22.
+- 9 bản đồ gồm Đồi gãy, Cồn cát, Mặt trăng, Đèo băng, Núi lửa, Rừng sương, Hẻm núi đỏ, Bờ biển và Đường phố. Mỗi bản đồ có hai mức Thử thách và Cực hạn.
 - 3 chế độ chơi: Tự do để chinh phục kỷ lục đường dài; Nước rút cán đích 500 m trong 90 giây; Biểu diễn ghi 500 điểm từ những cú bay và lần tiếp đất an toàn. Vượt thử thách nhận thưởng xu.
-- 6 nhân vật phong cách khác nhau; mở khóa một lần và dùng trên mọi xe. Ngoại hình nhân vật không làm thay đổi chỉ số.
-- 10 hạng nâng cấp, mỗi hạng 8 cấp: động cơ, phuộc, bám đường, xăng, truyền động, turbo, phanh, trọng lượng, điều khiển trên không và làm mát Nitro.
-- 8 nhóm phụ tùng gồm lốp, phuộc, động cơ, tỷ số truyền, Nitro, bình xăng, tiện ích và khung bảo vệ. Lốp có gai tăng bám mặt đá; lốp cát/băng có lợi thế đúng địa hình; động cơ lai và bình nhiên liệu kéo dài chuyến đi; bộ hút xu mở rộng tầm thu gom; khung chống lật cứu xe một lần mỗi chuyến.
+- 11 nhân vật phong cách khác nhau; 5 nhân vật mới gồm Phi công, Tay trượt tuyết, Thợ mỏ, DJ tai mèo và Bóng đêm. Mở khóa một lần và dùng trên mọi xe. Ngoại hình nhân vật không làm thay đổi chỉ số.
+- 12 hạng nâng cấp, mỗi hạng 8 cấp: động cơ, phuộc, bám đường, xăng, truyền động, turbo, phanh, trọng lượng, điều khiển trên không, làm mát Nitro, tầm hút xu và tầm lấy xăng.
+- 8 nhóm phụ tùng gồm lốp, phuộc, động cơ, tỷ số truyền, Nitro, bình xăng, tiện ích và khung bảo vệ. Lốp Lunar Mesh và Trail Cross bổ sung lựa chọn cho Mặt trăng, đồi và rừng; Nitro Burst và Nitro Cruise đổi lực đẩy và thời gian dùng; bình dự phòng tự nạp một lần; Nam châm ngọc hút cả ngọc; con quay Gyro tự cân bằng khi đang bay.
 - 10 màu sơn, 4 mẫu mâm, 4 mẫu tem hiện trên xe khi chơi. Bản độ lưu riêng theo từng xe.
 
 ## Đồ họa và cảm giác lái

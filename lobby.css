@@ -58,6 +58,7 @@
 .carousel .main-showcase { position:relative; min-height:0; min-width:0; width:100%; height:100%; background:#1d3247; padding:0; border:var(--outline) solid #101726; box-shadow:0 0 0 .47vmin #fafcf7,0 0 1.8vmin .6vmin #c3effc99; overflow:hidden; border-radius:calc(.5 * var(--s)) }
 .route-scene,.feature-art,.stage-car,.stage-car .lobby-vehicle-art,.car-spot,.car-spot .lobby-vehicle-art,.featured-car .lobby-vehicle-art,.small-car-art .lobby-vehicle-art { width:100%; height:100%; display:block; pointer-events:none; object-fit:contain }
 .stage-car { position:absolute; width:54%; height:auto; left:27%; bottom:24.9%; transform:rotate(-9.6deg); transform-origin:50% 96% }
+.street-scene + .stage-car { transform:none; bottom:24.5% }
 .stage-car:before { content:''; position:absolute; bottom:.3%; height:8%; width:80%; left:10%; z-index:-1; background:radial-gradient(ellipse,#0c263dad,transparent 70%) }
 .featured-car { position:absolute; filter:drop-shadow(0 2px 1px #0c24448a) }
 .featured-car.rival { width:35%; top:7%; left:30%; transform:rotate(19deg) }
@@ -133,6 +134,7 @@
 .shop-icon .sticker { left:0; transform:rotate(-4deg) }
 .stage-icon { transform:translateX(-50%); overflow:hidden; border-radius:100%; border:calc(.38 * var(--s)) solid #091421; width:calc(8.6 * var(--s)); height:calc(8.6 * var(--s)); top:calc(-4.5 * var(--s)) }
 .stage-icon .lobby-vehicle-art { position:absolute; left:-11%; bottom:12%; width:122%; transform:rotate(-9deg) }
+.stage-icon .street-scene + .lobby-vehicle-art { transform:none; bottom:10% }
 .lobby-footer { bottom:max(1.2%,env(safe-area-inset-bottom)); left:max(5%,env(safe-area-inset-left)); right:max(5%,env(safe-area-inset-right)); font-size:max(10px,calc(1.85 * var(--s))); justify-content:center; gap:calc(5 * var(--s)); color:#adc3d6 }
 .lobby-footer .icon { width:1.65em; height:1.65em }
 .lobby-footer>button { padding:.5em; font-size:inherit; gap:.4em }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { interpolateState, selectArenaSpectator } from '../arena-client.js';
-import { arenaVehicles, arenaLoadout, normalizeSave } from '../catalog.js';
+import { arenaVehicles, arenaLoadout, garageLoadout, garageAppearance, normalizeSave } from '../catalog.js';
 import { GamePhysics } from '../physics.js';
 
 // Run the actual loop against a deterministic display clock. The page setup
@@ -232,6 +232,51 @@ test('preparing an arena race uses the local selected maxed car without altering
     assert.equal(context.arenaViewPlayer, null);
     assert.deepEqual(save, before, `${vehicle.name} must be usable without changing solo ownership or upgrades`);
   }
+});
+
+test('garage racing and spectating keep each player’s tuning and appearance even on the same model', () => {
+  const loop = loopHarness({ mode: 'arena' });
+  const c = loop.context;
+  const save = normalizeSave({ vehicle: 'jeep', unlocked: ['truck'], upgrades: { truck: { engine: 4 } },
+    ownedParts: { truck: ['tires:road'] }, parts: { truck: { tires: 'road' } } });
+  const before = structuredClone(save);
+  const self = garageLoadout(save, 'truck');
+  const rival = garageLoadout(normalizeSave({ vehicle: 'truck', unlocked: ['truck'],
+    ownedParts: { truck: ['tires:mud', 'boost:pulse'] }, parts: { truck: { tires: 'mud', boost: 'pulse' } },
+    ownedStyles: { truck: ['paint:yellow'] }, styles: { truck: { paint: '#e4b33b' } },
+    unlockedCharacters: ['dj'], character: 'dj' }));
+  const room = { map: 'street', difficulty: 'hard', status: 'racing', distance: 500,
+    vehicleMode: 'garage', loadouts: { self, rival }, players: [
+      { id: 'self', vehicle: 'truck', status: 'racing' }, { id: 'rival', vehicle: 'truck', status: 'racing' },
+    ] };
+  const snapshot = room.players.map(player => ({ ...player, state: { ...loop.state }, fuel: 100, nitro: 0, distance: 0 }));
+  Object.assign(c, { save, arenaLoadout, garageAppearance, selectArenaSpectator, physics: new GamePhysics(),
+    arena: { id: 'self', room, sample: () => snapshot, send() {} }, arenaViewPlayer: null,
+    isArena: () => true, canDriveArena: () => false, recordBest() {}, persist() {}, updateMode() {},
+    raceState: () => c.arenaViewPlayer?.state || c.arenaState, $: () => ({ dataset: {}, classList: { toggle() {} } }),
+  });
+  c.renderer.reset = c.arenaUI.close = c.audio.setEnabled = c.audio.unlock = () => {};
+  vm.runInContext(['prepareArena', 'updateArenaView'].map(mainFunction).join('\n'), c);
+  c.prepareArena(room);
+  assert.equal(c.physics.config.vehicle, 'truck');
+  assert.equal(c.physics.config.upgrades.engine, 4);
+  assert.equal(c.run.nitro, 0);
+  loop.runFrames(60, 1);
+  const driving = loop.draws.at(-1);
+  assert.equal(driving.finishDistance, 500);
+  assert.equal(driving.parts.tires, 'road');
+  assert.equal(driving.opponents[0].parts.tires, 'mud');
+  assert.equal(driving.opponents[0].style.paint, '#e4b33b');
+  room.players[0].status = 'finished';
+  loop.tick(1000 + 2000 / 60);
+  const watching = loop.draws.at(-1);
+  assert.equal(watching.cameraTargetId, 'rival');
+  assert.equal(watching.style.driver.id, 'dj');
+  assert.equal(watching.parts.boost, 'pulse');
+  assert.equal(watching.parts.tires, 'mud');
+  assert.equal(watching.opponents[0].style.paint, self.style.paint);
+  assert.equal(watching.opponents[0].parts.tires, 'road');
+  assert.deepEqual(save, before);
 });
 
 test('arena frames render selected models for the driver, spectators and visible opponents', () => {

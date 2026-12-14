@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { gameModes } from '../catalog.js';
-import { GamePhysics } from '../physics.js';
+import { GamePhysics, STREET_STRAIGHT } from '../physics.js';
 import { loadoutEffects, advanceNitro, challengeProgress, recoverRollover, populatePickups, nextFuelDistance } from '../gameplay.js';
 
 // Exercise the actual transaction and driving functions without page startup.
@@ -28,7 +28,7 @@ function raceHarness({ gameMode = 'endless', parts = {}, upgrades = {} } = {}) {
       stuntScore: 0, lastLandingId: 0, emptyTime: 0, saveTimer: 0, challengeReward: 0 },
     input: { gas: 0, brake: 0, boost: 0 }, save: { coins: 200, events: { gems: 0 } },
     physics: { state, update(dt) { state.time += dt; return state; } },
-    gameModes, advanceNitro, challengeProgress, recoverRollover,
+    gameModes, advanceNitro, challengeProgress, recoverRollover, STREET_STRAIGHT,
     clamp: (value, min, max) => Math.max(min, Math.min(max, value)),
     clearTimeout() {}, $: () => ({}), show() {}, clearInput() {}, recordBest() {},
     persist() {}, updateProfile() {}, updateMode() {}, updateWallet() {}, updateHUD() { events.push(['hud']); },
@@ -78,6 +78,19 @@ test('cooling gives a longer usable nitro burst and faster refill while respecti
   assert.deepEqual(loadoutEffects({}, { cooling: -3, fuel: -2 }), loadoutEffects());
 });
 
+test('the three Nitro kits expose distinct boost profiles and cooling scales each one', () => {
+  const nitro = loadoutEffects({ boost: 'nitro' });
+  const burst = loadoutEffects({ boost: 'burst' });
+  const pulse = loadoutEffects({ boost: 'pulse' }, { cooling: 4 });
+  assert.equal(nitro.hasNitro, true);
+  assert.equal(burst.hasNitro, true);
+  assert.equal(nitro.nitroDrain, 26);
+  assert.equal(burst.nitroDrain, 40);
+  assert.ok(pulse.nitroDrain < 17 && pulse.nitroDrain > 0);
+  assert.ok(burst.nitroDrain > nitro.nitroDrain);
+  assert.equal(loadoutEffects({ boost: 'none' }).hasNitro, false);
+});
+
 test('magnet reaches distant coins and collector pays its advertised 50% bonus exactly once', () => {
   const stock = raceHarness(), magnet = raceHarness({ parts: { utility: 'magnet' } });
   for (const race of [stock, magnet]) {
@@ -108,6 +121,47 @@ test('coin magnets do not collect distant fuel and nearby fuel resets depletion'
   assert.equal(fuel.collected, true);
   assert.equal(race.run.fuel, 100);
   assert.equal(race.run.emptyTime, 0);
+});
+
+test('reserve fuel restores one empty tank and radar reaches gems without changing coin rules', () => {
+  const reserve = raceHarness({ parts: { tank: 'reserve' } });
+  reserve.run.reserveFuel = reserve.run.effects.reserveFuel;
+  reserve.run.fuel = 0;
+  reserve.step(1 / 120);
+  assert.equal(reserve.run.fuel, 35);
+  assert.equal(reserve.run.reserveFuel, 0);
+
+  const stock = raceHarness();
+  const radar = raceHarness({ parts: { utility: 'radar' } });
+  for (const race of [stock, radar]) {
+    race.run.pickups = [{ type: 'gem', x: 10, y: 1.72, collected: false }];
+    race.step(1 / 120);
+  }
+  assert.equal(stock.run.gems, 0);
+  assert.equal(radar.run.gems, 1);
+  assert.equal(radar.run.coins, 0);
+});
+
+test('pickup and siphon upgrades extend the corresponding collection radii only', () => {
+  const base = loadoutEffects();
+  const tuned = loadoutEffects({}, { pickup: 8, siphon: 8 });
+  assert.equal(tuned.coinRadius, base.coinRadius + 1.6);
+  assert.equal(tuned.fuelRadius, base.fuelRadius + 2);
+  assert.equal(tuned.gemRadius, base.gemRadius);
+  assert.ok(loadoutEffects({ utility: 'magnet' }).coinRadius > tuned.coinRadius);
+});
+
+test('the gyro protection module gently aligns an airborne chassis when controls are released', () => {
+  const free = new GamePhysics({ parts: { protection: 'none' } });
+  const gyro = new GamePhysics({ parts: { protection: 'gyro' } });
+  Object.assign(free.state, { y: 5, angle: 1.2, angularVelocity: 0 });
+  Object.assign(gyro.state, { y: 5, angle: 1.2, angularVelocity: 0 });
+  for (let frame = 0; frame < 120; frame++) {
+    free.update(1 / 120);
+    gyro.update(1 / 120);
+  }
+  assert.ok(Math.abs(gyro.state.angle) < 0.5, 'gyro should reduce a large airborne pitch error');
+  assert.ok(Math.abs(free.state.angle) > 0.8, 'without gyro the same released chassis keeps its pitch longer');
 });
 
 test('endless driving has no deadline and challenge success respects the exact deadline', () => {
@@ -223,6 +277,40 @@ test('the last winter pickup finishes the run, refreshes the HUD and never pays 
   race.context.endRun('complete');
   assert.equal(race.events.filter(([event]) => event === 'hud').length, 1);
   assert.equal(race.context.save.coins, 200);
+});
+
+test('street timing measures a crossing between simulation steps at the 500 m line', () => {
+  const { state, context, run, step } = raceHarness();
+  run.map = 'street';
+  run.test500 = { start: 2, elapsed: null, speed: null };
+  Object.assign(state, { time: 14, distance: 499.875, vx: 29 });
+  context.physics.update = dt => Object.assign(state, { time: state.time + dt, distance: 500.125, vx: 31 });
+  step(1 / 120);
+  assert.ok(Math.abs(run.test500.elapsed - (12 + 1 / 240)) < 1e-10);
+  assert.equal(run.test500.speed, 108);
+});
+
+test('street free driving measures the first 500 m from throttle, freezes the result and continues', () => {
+  const { state, context, run, step } = raceHarness();
+  run.map = 'street';
+  run.test500 = { start: null, elapsed: null, speed: null };
+  state.time = 3.75;
+  step(.25);
+  assert.equal(run.test500.start, null);
+  context.input.gas = 1;
+  step(.25);
+  assert.equal(run.test500.start, 4);
+  Object.assign(state, { time: 19.5, distance: 499.9, vx: 29 });
+  step(.25);
+  assert.equal(run.test500.elapsed, null);
+  Object.assign(state, { distance: 500, vx: 30 });
+  step(.25);
+  assert.deepEqual(run.test500, { start: 4, elapsed: 16, speed: 108 });
+  Object.assign(state, { distance: 670, vx: 20 });
+  step(.25);
+  assert.equal(context.mode, 'playing');
+  assert.equal(run.challengeReward, 0);
+  assert.deepEqual(run.test500, { start: 4, elapsed: 16, speed: 108 });
 });
 
 test('the actual race resolves a goal, deadline or crash in the correct order', () => {

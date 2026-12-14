@@ -1,8 +1,8 @@
-import { GamePhysics } from './physics.js';
+import { GamePhysics, nitroKit, STUCK_SECONDS, STREET_STRAIGHT } from './physics.js';
 import { GameRenderer, isGraphicsMode, mapSVG } from './renderer.js';
 import { lobbyVehicleArt } from './lobby-art.js';
 import { GameAudio, engineFrequency } from './audio.js';
-import { vehicles, maps, characters, gameModes, bestKey, normalizeSave, arenaLoadout } from './catalog.js';
+import { vehicles, maps, characters, gameModes, bestKey, normalizeSave, arenaLoadout, garageLoadout, garageAppearance } from './catalog.js';
 import { loadoutEffects, advanceNitro, challengeProgress, recoverRollover, populatePickups, nextFuelDistance } from './gameplay.js';
 import { createShop } from './shop.js';
 import { initPlatform, requestLandscape } from './app-platform.js';
@@ -117,10 +117,11 @@ const arena = new ArenaClient(handleArenaEvent);
 const canDriveArena = () => isArena() && arena.connected && !arenaUI.isOpen && !document.hidden
   && arena.room?.status === 'racing' && arena.room.players.find(player => player.id === arena.id)?.status === 'racing';
 const arenaUI = createArenaUI({
+  getGarage: () => ({ selected: save.vehicle, cars: save.unlocked.map(id => garageLoadout(save, id)) }),
   onCreate: values => arenaRequest('create', values),
   onJoin: values => arenaRequest('join', values),
   onConfigure: values => arena.send('configure', values),
-  onVehicle: vehicle => arena.send('vehicle', { vehicle }),
+  onVehicle: choice => arena.send('vehicle', choice),
   onReady: ready => arena.send('ready', { ready }),
   onStart: () => { requestLandscape(); arena.send('start'); },
   onRematch: () => arena.send('rematch'),
@@ -158,12 +159,14 @@ async function arenaRequest(type, values) {
 
 function prepareArena(room) {
   recordBest(); persist(); clearInput();
-  const loadout = arenaLoadout(room.players.find(player => player.id === arena.id)?.vehicle);
-  physics.reset({ map: room.map, difficulty: room.difficulty, ...loadout });
+  const loadout = room.loadouts?.[arena.id] || arenaLoadout(room.players.find(player => player.id === arena.id)?.vehicle);
+  const styles = Object.fromEntries(room.players.map((player, i) => [player.id,
+    room.loadouts?.[player.id] ? garageAppearance(room.loadouts[player.id]) : { paint: arenaColors[i] || arenaColors[0] }]));
+  physics.reset({ map: room.map, difficulty: room.difficulty, vehicle: loadout.vehicle, upgrades: loadout.upgrades, parts: loadout.parts });
   arenaState = physics.state; arenaPlayers = []; arenaSpectatingId = null; arenaViewPlayer = null;
   run = { arena: true, map: room.map, difficulty: room.difficulty, ...loadout,
-    style: { paint: arenaColors[room.players.findIndex(player => player.id === arena.id)] || arenaColors[0] },
-    fuel: 100, nitro: 100, coins: 0, pickups: [], distance: 0, peakSpeed: 0 };
+    styles, style: styles[arena.id], fuel: 100, nitro: loadout.parts.boost === 'none' ? 0 : 100,
+    coins: 0, pickups: [], distance: 0, peakSpeed: 0 };
   mode = 'arena'; accumulator = 0; arenaInputTimer = 0; arenaUiTimer = 0;
   renderer.reset(); arenaUI.close();
   audio.setEnabled(save.sound); if (save.sound) audio.unlock();
@@ -189,7 +192,7 @@ function updateArenaRaceUI() {
 
 function handleArenaEvent(event) {
   if (event.type === 'connection') {
-    arenaUI.connection(event.message);
+    arenaUI.connection(event.message, event.connected);
     if (!event.connected) clearInput();
     if (isArena()) {
       updateMode();
@@ -221,7 +224,7 @@ function handleArenaEvent(event) {
     }
   } else if (event.type === 'snapshot' && isArena()) {
     const self = event.snapshot.players.find(player => player.id === arena.id);
-    if (self) { run.fuel = self.fuel; run.nitro = self.nitro; run.distance = self.distance; }
+    if (self) { run.fuel = self.fuel; run.nitro = self.nitro; run.distance = self.distance; run.recoveries = self.recoveries; }
     if (event.snapshot.status === 'finished' && !arenaUI.isOpen) {
       clearInput(); audio.stop(); arenaUI.setRoom(arena.room, arena.id); arenaUI.open();
     }
@@ -246,7 +249,7 @@ function updateWallet() {
 function updateProfile() {
   syncEvents(save); eventsUI.updateBadge();
   $('charactersBtn').innerHTML = characterSVG(currentCharacter());
-  $('nitroCount').textContent = save.parts[save.vehicle].boost === 'nitro' ? '1' : '0';
+  $('nitroCount').textContent = nitroKit(save.parts[save.vehicle].boost) ? '1' : '0';
   const map = currentMap(), vehicle = currentVehicle();
   $('gameModeSelect').value = save.gameMode;
   const challenge = gameModes.find(item => item.id === save.gameMode);
@@ -276,8 +279,8 @@ function updateMode() {
   show($('driveControls'), mode === 'playing' || arenaDriving);
   show($('raceActions'), active);
   show($('speedometer'), active && !arenaRace);
-  show($('soloObjective'), active && !arenaRace && Boolean(run) && run.gameMode !== 'endless');
-  show($('boostBtn'), (mode === 'playing' || arenaDriving) && run?.parts.boost === 'nitro');
+  show($('soloObjective'), active && !arenaRace && Boolean(run) && (run.gameMode !== 'endless' || !!run.test500));
+  show($('boostBtn'), (mode === 'playing' || arenaDriving) && !!nitroKit(run?.parts.boost));
   show($('arenaExitBtn'), arenaRace);
   show($('homeBtn'), !arenaRace);
   show($('raceGarageBtn'), !arenaRace);
@@ -465,9 +468,10 @@ function start(eventId = run?.event?.id) {
     pickups: [], spawnX: 21, group: 0, pickupCursor: 0, controls: {},
     parts: { ...save.parts[save.vehicle] }, upgrades: { ...save.upgrades[save.vehicle] }, style: vehicleStyle(save.vehicle),
     gameMode: event ? 'event' : save.gameMode, character: save.character, stuntScore: 0, pendingStunt: 0, challengeReward: 0,
+    test500: !event && map === 'street' && save.gameMode === 'endless' ? { start: null, elapsed: null, speed: null } : null,
     finishDistance: event ? (event.id === 'daily' ? event.target : event.id === 'delivery' ? event.target * 4 : null)
       : save.gameMode === 'sprint' ? gameModes.find(item => item.id === 'sprint').target : null,
-    effects, recoveries: effects.recoveries,
+    effects, recoveries: effects.recoveries, reserveFuel: effects.reserveFuel,
     nextFuel: 80, fuelIndex: 0, emptyTime: 0, saveTimer: 0, milestone: 0, endTime: 0,
     bestAtStart: event ? (event.id === 'daily' ? save.events.daily.best : save.events.winter.best[event.id]) : save.bests[recordKey()] || 0, previousAir: 0, airBonus: 0, nitro: 100, peakSpeed: 0,
     takeoffAngle: 0, lastFlip: 0, airborne: false, distance: 0, lastLandingId: 0,
@@ -480,6 +484,7 @@ function start(eventId = run?.event?.id) {
   $('retryBtn').firstChild.nodeValue = ticketRun ? 'CHƠI LẠI (1 VÉ) ' : 'CHƠI LẠI ';
   $('resultHomeBtn').textContent = event ? ticketRun ? 'Về sự kiện' : 'Nhiệm vụ' : 'Về gara';
   if (run.gameMode !== 'endless') toast(challenge.description, 2500);
+  else if (run.test500) toast('Nhấn ga để bắt đầu đo thời gian chạy 500 m.', 3200);
   else if (save.runs <= 2) toast('Khi bay, giữ phanh để hạ đầu xe.', 2200);
   else { clearTimeout(toastTimeout); show($('toast'), false); }
   $('startBtn').blur(); $('retryBtn').blur();
@@ -508,7 +513,7 @@ function endRun(reason) {
     run.challengeReward = gameModes.find(item => item.id === run.gameMode).reward;
     earn(run.challengeReward);
   }
-  mode = 'ending'; run.reason = reason; run.endTime = 0;
+  mode = 'ending'; run.reason = reason; run.crashReason = physics.state.crashReason || ''; run.endTime = 0;
   clearInput(); recordBest(); persist(); updateMode(); updateHUD();
   if (reason === 'crash') audio.crash(); else if (reason === 'complete') audio.jump(); else audio.stop();
   renderer.shake = reason === 'crash' ? 10 : 0;
@@ -521,10 +526,14 @@ function showResult() {
   const points = run.event ? Math.min(eventScore(run, run), run.event.target) : distance;
   const newRecord = points > run.bestAtStart;
   const challenge = run.event || gameModes.find(item => item.id === run.gameMode);
-  $('resultTitle').textContent = run.reason === 'complete' ? 'Chinh phục thử thách!' : run.reason === 'timeout' ? 'Hết giờ. Thử lại nào!' : run.reason === 'fuel' ? 'Hết xăng, vẫn còn đam mê.' : newRecord && distance > 10 ? 'Một kỷ lục mới!' : 'Lật xe. Đừng lật ý chí!';
-  $('resultTitle').nextElementSibling.textContent = run.reason === 'complete' ? `${challenge.name} hoàn thành · Thưởng ${format(run.challengeReward)} xu!` : run.reason === 'timeout' ? challenge.description : run.reason === 'fuel' ? 'Nhớ nhặt bình xăng màu đỏ trên đường nhé.' : 'Nhả ga khi bay. Phanh nhẹ để hạ đầu xe trước khi tiếp đất.';
+  const stuck = run.crashReason === 'propulsion';
+  $('resultTitle').textContent = run.reason === 'complete' ? 'Chinh phục thử thách!' : run.reason === 'timeout' ? 'Hết giờ. Thử lại nào!' : run.reason === 'fuel' ? 'Hết xăng, vẫn còn đam mê.' : stuck ? 'Xe bị kẹt quá lâu.' : newRecord && distance > 10 ? 'Một kỷ lục mới!' : 'Lật xe. Đừng lật ý chí!';
+  $('resultTitle').nextElementSibling.textContent = run.reason === 'complete' ? `${challenge.name} hoàn thành · Thưởng ${format(run.challengeReward)} xu!` : run.reason === 'timeout' ? challenge.description : run.reason === 'fuel' ? 'Nhớ nhặt bình xăng màu đỏ trên đường nhé.' : stuck ? 'Xe không di chuyển trong 5 giây khi đang điều khiển.' : 'Nhả ga khi bay. Phanh nhẹ để hạ đầu xe trước khi tiếp đất.';
   $('resultChallenge').textContent = `${challenge.name} · ${run.elapsed.toFixed(1)} giây${run.gameMode === 'stunt' ? ` · ${format(run.stuntScore)} / ${challenge.target} điểm` : ''}`;
-  show($('resultChallenge'), run.gameMode !== 'endless');
+  if (run.test500?.elapsed != null) {
+    $('resultChallenge').textContent = `500 m đầu · ${run.test500.elapsed.toFixed(2)} giây · ${run.test500.speed} km/h tại mốc`;
+  }
+  show($('resultChallenge'), run.gameMode !== 'endless' || run.test500?.elapsed != null);
   $('resultDistance').textContent = format(distance);
   $('resultCoins').textContent = format(run.coins);
   setHUDText('resultGems', format(run.gems));
@@ -551,25 +560,36 @@ function earn(value) {
 }
 
 function step(dt) {
-  const boosting = run.parts.boost === 'nitro' && advanceNitro(run, input.boost && input.gas && run.fuel > 0, dt);
+  const boosting = run.effects.hasNitro && advanceNitro(run, input.boost && input.gas && run.fuel > 0, dt);
   const controls = run.controls;
   controls.gas = run.fuel > 0 ? input.gas : 0;
   controls.brake = input.brake;
   controls.boost = Number(boosting);
+  const test = run.test500;
+  if (test && test.start === null && controls.gas) test.start = physics.state.time;
+  const previousDistance = physics.state.distance, previousVx = physics.state.vx;
   const s = physics.update(dt, controls);
+  if (test && test.start !== null && test.elapsed === null && s.distance >= STREET_STRAIGHT) {
+    // Interpolate the crossing so the last partial step doesn't round the time up.
+    const overshoot = previousDistance < STREET_STRAIGHT
+      ? (s.distance - STREET_STRAIGHT) / (s.distance - previousDistance) : 0;
+    test.elapsed = s.time - test.start - dt * overshoot;
+    test.speed = Math.round(Math.abs(s.vx + (previousVx - s.vx) * overshoot) * 3.6);
+  }
   run.fuel = Math.max(0, run.fuel - dt * (0.95 + input.gas * 1.5 + s.speed * 0.045 + (boosting ? 1 : 0)) * run.effects.fuelDrain);
   run.peakSpeed = Math.max(run.peakSpeed, Math.abs(s.vx) * 3.6);
   spawnPickups();
   // Only test items in reach. The cursor follows the car both ways, so
   // reversing for a missed can still works and never respawns collected loot.
-  const items = run.pickups, reach = Math.max(1.85, run.effects.coinRadius);
+  const { coinRadius, gemRadius, fuelRadius } = run.effects;
+  const items = run.pickups, reach = Math.max(1.85, coinRadius, gemRadius, fuelRadius);
   let cursor = run.pickupCursor;
   while (cursor > 0 && items[cursor - 1].x >= s.x - reach) cursor--;
   while (cursor < items.length && items[cursor].x < s.x - reach) cursor++;
   run.pickupCursor = cursor;
   for (let i = cursor; i < items.length && items[i].x <= s.x + reach; i++) {
     const item = items[i];
-    const radius = item.type === 'coin' ? run.effects.coinRadius : item.type === 'gift' ? 1.85 : 1.65;
+    const radius = item.type === 'coin' ? coinRadius : item.type === 'gift' ? 1.85 : item.type === 'gem' ? gemRadius : fuelRadius;
     if (item.collected || Math.abs(item.x - s.x) > radius) continue;
     const dx = item.x - s.x, dy = item.y - (s.y + 0.22);
     if (dx * dx + dy * dy < radius * radius) {
@@ -595,10 +615,13 @@ function step(dt) {
   const milestone = Math.floor(s.distance / 100);
   if (milestone > run.milestone) {
     run.milestone = milestone; const bonus = run.difficulty === 'extreme' ? 150 : 100; earn(bonus); audio.coin();
-    renderer.floating(s.x, s.y + 2, `${milestone * 100} m · +${bonus} XU`, '#fff0b0');
+    if (run.map === 'street') renderer.floating(s.x, s.y + 4, `+${bonus} XU`, '#fff0b0');
+    else renderer.floating(s.x, s.y + 2, `${milestone * 100} m · +${bonus} XU`, '#fff0b0');
     if (milestone === 1) toast(`100 mét đầu tiên! +${bonus} xu cho tay lái bản lĩnh.`);
   }
-  if (!s.onGround && !run.airborne) {
+  if (s.bodyContact) {
+    run.airborne = false; run.pendingStunt = 0;
+  } else if (!s.onGround && !run.airborne) {
     run.airborne = true; run.takeoffAngle = s.angle; run.lastFlip = 0; run.airBonus = 0; run.pendingStunt = 0;
   }
   if (run.airborne && !s.onGround) {
@@ -617,7 +640,7 @@ function step(dt) {
   // briefly lifts again as the suspension rebounds.
   if (s.landingId > run.lastLandingId) {
     run.lastLandingId = s.landingId;
-    if (!s.crashed) {
+    if (!s.crashed && !s.bodyContact) {
       audio.land(s.landingImpact, run.map);
       if (s.landingAirTime > 0.5 && s.landingAngle < 0.2 && s.landingQuality !== 'hard') {
         run.pendingStunt += 30;
@@ -632,6 +655,11 @@ function step(dt) {
       if (run.gameMode === 'stunt' || run.event?.id === 'flight') renderer.floating(s.x, s.y + 2.5, `+${run.pendingStunt} ĐIỂM`, '#bfe6d7');
     }
     run.pendingStunt = 0;
+  }
+  // Give a fuel can collected on this step priority over the one-use tank.
+  if (run.fuel <= 0 && run.reserveFuel > 0) {
+    run.fuel = run.reserveFuel; run.reserveFuel = 0; audio.fuel();
+    renderer.floating(s.x, s.y + 1.8, '+' + run.fuel + '% XĂNG DỰ PHÒNG', '#ffdf88');
   }
   run.emptyTime = run.fuel <= 0 ? run.emptyTime + dt : 0;
   const progress = run.gameMode === 'endless' ? null : challengeProgress(run, s);
@@ -657,7 +685,7 @@ function setGauge(id, fraction) {
 
 function updateHUD() {
   if (!run) return;
-  const s = raceState(), nitro = run.parts.boost === 'nitro';
+  const s = raceState(), nitro = nitroKit(run.parts.boost);
   if (nitro) {
     $('boostFill').style.transform = 'scaleX(' + (run.nitro / 100).toFixed(3) + ')';
     $('boostBtn').classList.toggle('depleted', run.nitro < 2);
@@ -665,13 +693,22 @@ function updateHUD() {
     $('boostBtn').classList.toggle('pressed', !!s.boosting && !!input.boost);
   }
   const terrainName = run.terrainName ??= maps.find(m => m.id === run.map).name;
+  const stuck = s.stuckTime >= 0.5 && !s.crashed && !arenaSpectatingId && (mode === 'playing' || canDriveArena());
+  const recoverableStuck = run.recoveries > 0 && s.bodyContact && s.groundedWheels !== 2
+    && !(s.onGround && Math.cos(s.angle) > 0.5);
+  const countdown = stuck ? 'Xe bị kẹt · ' + (recoverableStuck ? 'Cứu xe sau ' : 'Còn ')
+    + Math.max(1, Math.ceil(STUCK_SECONDS - s.stuckTime)) + ' giây' : '';
+  $('terrainLabel').classList.toggle('stuck', stuck);
   if (isArena()) {
     const player = arena.room?.players.find(candidate => candidate.id === arena.id);
-    const raceHint = arenaSpectatingId ? 'Đang xem ' + arenaViewPlayer.name
+    let raceHint = arenaSpectatingId ? 'Đang xem ' + arenaViewPlayer.name
       : player?.status === 'finished' ? 'Đã về đích · Đang chờ kết quả'
         : player && !['racing', 'waiting'].includes(player.status) ? 'Đã dừng đua · Đang chờ kết quả'
           : 'Đích ' + (arena.room?.distance || 300) + ' m · Xe đối thủ không va chạm';
-    setHUDText('terrainLabel', terrainName + ' · ' + raceHint);
+    if (run.map === 'street' && arenaViewPlayer?.status === 'racing') {
+      raceHint = `${Math.floor(s.distance)} / ${arena.room.distance} m · ${Math.round(Math.abs(s.vx) * 3.6)} km/h`;
+    }
+    setHUDText('terrainLabel', countdown || terrainName + ' · ' + raceHint);
     return;
   }
   const ended = mode === 'ending' || mode === 'result';
@@ -683,7 +720,8 @@ function updateHUD() {
   $('fuelFill').style.transform = 'scaleX(' + (run.fuel / 100).toFixed(3) + ')';
   $('fuelFill').classList.toggle('low', run.fuel < 24);
   const speed = Math.abs(s.vx) * 3.6, rounded = Math.round(speed);
-  const gear = s.vx < -.4 ? 'R' : speed < 1 ? 'N' : Math.min(run.parts.gearbox === 'long' ? 6 : 5, 1 + Math.floor(speed / 24));
+  const sixSpeed = run.parts.gearbox === 'long' || run.parts.gearbox === 'close';
+  const gear = s.vx < -.4 ? 'R' : speed < 1 ? 'N' : Math.min(sixSpeed ? 6 : 5, 1 + Math.floor(speed / 24));
   const rpm = engineFrequency(s.speed, input.gas && run.fuel > 0, s.onGround) * 30;
   setHUDText('speedValue', rounded);
   setHUDText('gearValue', gear);
@@ -694,7 +732,15 @@ function updateHUD() {
   const label = rounded + ' km/h · ' + Math.round(rpm) + ' vòng/phút' + (nitro ? ' · Nitro ' + Math.ceil(run.nitro) + '%' : '');
   if ($('speedometer').getAttribute('aria-label') !== label) $('speedometer').setAttribute('aria-label', label);
   let fraction;
-  if (run.gameMode !== 'endless') {
+  if (run.test500) {
+    const { start, elapsed, speed } = run.test500;
+    const measured = elapsed !== null;
+    setHUDText('objectiveName', measured ? '500 m đầu' : 'Thử xe');
+    setHUDText('objectiveProgress', measured ? speed + ' km/h' : format(distanceCovered) + ' / ' + STREET_STRAIGHT + ' m');
+    setHUDText('objectiveTimer', (elapsed ?? (start === null ? 0 : (ended ? run.elapsed : s.time) - start)).toFixed(2) + ' s');
+    setHUDText('routeGoal', measured ? format((Math.floor(distanceCovered / 100) + 1) * 100) + ' m' : '');
+    fraction = measured ? (distanceCovered % 100) / 100 : distanceCovered / STREET_STRAIGHT;
+  } else if (run.gameMode !== 'endless') {
     const progress = challengeProgress(run, ended ? { time: run.elapsed, distance: run.distance } : s);
     const unit = run.event?.unit || (run.gameMode === 'stunt' ? 'điểm' : 'm');
     setHUDText('objectiveName', progress.challenge.name);
@@ -710,7 +756,7 @@ function updateHUD() {
   $('routeFill').style.transform = 'scaleX(' + fraction.toFixed(3) + ')';
   $('routeCar').style.transform = 'translateX(' + (fraction * 100).toFixed(1) + '%)';
   const distance = nextFuelDistance(run, s.x);
-  setHUDText('terrainLabel', (renderer.width < 560 ? '' : terrainName + ' · ') + 'Trạm xăng ' + distance + ' m');
+  setHUDText('terrainLabel', countdown || (renderer.width < 560 ? '' : terrainName + ' · ') + 'Trạm xăng ' + distance + ' m');
 }
 
 function setHUDText(id, value) {
@@ -803,17 +849,18 @@ function frame(timestamp) {
       const intervals = Math.floor((renderAccumulator + frameTolerance) * targetFps);
       renderAccumulator = intervals ? renderAccumulator - intervals / targetFps : 0;
       const viewId = isArena() ? arenaSpectatingId || arena.id : null;
-      const viewStyle = isArena() ? { paint: arenaColors[arena.room.players.findIndex(player => player.id === viewId)] || arenaColors[0] } : run?.style || vehicleStyle(save.vehicle);
+      const viewStyle = isArena() ? run.styles?.[viewId] || run.style : run?.style || vehicleStyle(save.vehicle);
+      const viewParts = isArena() ? arena.room.loadouts?.[viewId]?.parts || run.parts : run?.parts || save.parts[save.vehicle];
       const opponents = [];
       if (isArena()) {
         for (const player of arenaPlayers) {
           if (player.id === viewId) continue;
-          opponents.push({ ...player, self: player.id === arena.id, style: { paint: arenaColors[arena.room.players.findIndex(candidate => candidate.id === player.id)] || arenaColors[1] } });
+          opponents.push({ ...player, self: player.id === arena.id, style: run.styles?.[player.id], parts: arena.room.loadouts?.[player.id]?.parts });
         }
       }
       const state = mode === 'playing' ? interpolateState(previousState, physics.state, clamp(accumulator / SIMULATION_STEP, 0, 1), visualState) : raceState();
       const viewVehicle = isArena() ? arenaViewPlayer?.vehicle || run.vehicle : run?.vehicle || save.vehicle;
-      renderer.render({ state, mode: mode === 'arena' ? 'playing' : mode, map: run?.map || save.map, difficulty: run?.difficulty || save.difficulty, vehicle: viewVehicle, style: viewStyle, parts: run?.parts || save.parts[save.vehicle], boost: !!state.boosting, pickups: run?.pickups || [], time: renderTime, dt: renderDt, displayDt: dt, gas: arenaSpectatingId ? Math.abs(state.vx) > 0.5 : !!input.gas,
+      renderer.render({ state, mode: mode === 'arena' ? 'playing' : mode, map: run?.map || save.map, difficulty: run?.difficulty || save.difficulty, vehicle: viewVehicle, style: viewStyle, parts: viewParts, boost: !!state.boosting, pickups: run?.pickups || [], time: renderTime, dt: renderDt, displayDt: dt, gas: arenaSpectatingId ? Math.abs(state.vx) > 0.5 : !!input.gas,
         opponents, coinMultiplier: run?.effects?.coinMultiplier,
         winter: !!run?.event && run.event.id !== 'daily',
         visible: mode !== 'home', // The garage carousel covers the entire race canvas.
@@ -1055,7 +1102,7 @@ window.hillRush = Object.freeze({
       coins: save.coins, best: save.bests[recordKey()] || 0, sound: save.sound,
       performance: renderer.getPerformanceStats(),
       arena: isArena() ? {
-        code: arena.room?.code, status: arena.room?.status, playerId: arena.id,
+        code: arena.room?.code, status: arena.room?.status, vehicleMode: arena.room?.vehicleMode, playerId: arena.id,
         spectatingId: arenaSpectatingId, viewPlayerId: arenaViewPlayer?.id || arena.id,
         viewX: raceState().x, cameraX: renderer.cameraX,
         vehicle: run.vehicle, upgrades: { ...run.upgrades }, parts: { ...run.parts },
@@ -1072,9 +1119,10 @@ window.hillRush = Object.freeze({
         map: run.map, event: run.event?.id || null, score: run.event ? eventScore(run, { distance: run.elapsed == null ? s.distance : run.distance }) : 0,
         gameMode: run.gameMode || 'arena', stuntScore: run.stuntScore || 0, recoveries: run.recoveries || 0,
         elapsed: run.elapsed ?? s.time, challengeReward: run.challengeReward || 0,
+        test500: run.test500 ? { ...run.test500 } : null,
         speed: s.speed, speedKmh: Math.abs(s.vx) * 3.6, peakSpeed: run.peakSpeed,
         x: s.x, y: s.y, vx: s.vx, vy: s.vy, angle: s.angle, angularVelocity: s.angularVelocity,
-        onGround: s.onGround, crashed: s.crashed, reason: run.reason,
+        onGround: s.onGround, crashed: s.crashed, reason: run.reason, stuckTime: s.stuckTime, bodyContact: s.bodyContact,
         airtime: s.airtime, airHeight: s.airHeight, groundedWheels: s.groundedWheels,
         landingId: s.landingId, landingImpact: s.landingImpact, landingQuality: s.landingQuality,
         landingAirTime: s.landingAirTime, landingAngle: s.landingAngle,

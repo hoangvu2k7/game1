@@ -1,9 +1,10 @@
-import { terrainHeight } from './physics.js';
-import { maps, arenaVehicles, MAX_UPGRADE_LEVEL } from './catalog.js';
+import { START_X, STREET_STRAIGHT, terrainHeight } from './physics.js';
+import { maps, vehicles, arenaVehicles, garageAppearance, partSlots, MAX_UPGRADE_LEVEL } from './catalog.js';
 import { lobbyVehicleArt } from './lobby-art.js';
 
 const mapNames = Object.fromEntries(maps.map(map => [map.id, map.name]));
-const vehicleNames = Object.fromEntries(arenaVehicles.map(vehicle => [vehicle.id, vehicle.name]));
+const vehicleNames = Object.fromEntries(vehicles.map(vehicle => [vehicle.id, vehicle.name]));
+const partName = (slot, id) => partSlots.find(item => item.id === slot).items.find(item => item.id === id)?.name;
 const playerColors = ['#ec7249', '#65b9d2', '#b6d65c', '#c58dc9'];
 const statusNames = { waiting: 'Chờ xuất phát', racing: 'Đang đua', finished: 'Về đích', crashed: 'Lật xe', fuel: 'Hết xăng', timeout: 'Hết giờ', disconnected: 'Mất kết nối', left: 'Đã rời phòng', dnf: 'Dừng cuộc đua' };
 const distanceText = value => `${Math.max(0, Math.floor(Number(value) || 0))} m`;
@@ -16,7 +17,7 @@ const node = (tag, className, text) => {
 };
 
 /** Lobby and race UI. Player-provided names and server text always use textContent. */
-export function createArenaUI({ onCreate, onJoin, onConfigure, onVehicle, onReady, onStart, onRematch, onLeave, onClose, onSpectate } = {}) {
+export function createArenaUI({ getGarage, onCreate, onJoin, onConfigure, onVehicle, onReady, onStart, onRematch, onLeave, onClose, onSpectate } = {}) {
   const vehiclePicker = () => `<div class="arena-vehicle-options" role="group" aria-label="Chọn xe đấu trường">${arenaVehicles.map(vehicle => `<button class="arena-vehicle-option" type="button" data-arena-vehicle="${vehicle.id}" aria-pressed="${vehicle.id === 'jeep'}"><strong>${vehicle.name}</strong><span>MAX ${MAX_UPGRADE_LEVEL}/${MAX_UPGRADE_LEVEL}</span></button>`).join('')}</div>`;
   const overlay = node('div', 'arena-overlay hidden');
   overlay.id = 'arenaModal';
@@ -32,24 +33,46 @@ export function createArenaUI({ onCreate, onJoin, onConfigure, onVehicle, onRead
       <p id="arenaConnection" class="arena-connection" role="status">Tạo phòng rồi gửi mã cho bạn bè để đua cùng nhau.</p>
       <p id="arenaError" class="arena-error hidden" role="alert"></p>
       <div id="arenaEntry" class="arena-entry">
-        <div class="arena-intro"><span class="arena-kicker">2–4 TAY ĐUA</span><h3>HẸN NHAU<br>Ở VẠCH ĐÍCH.</h3><p>Chọn 1 trong 4 mẫu xe miễn phí, đủ 10 hạng nâng cấp tối đa ${MAX_UPGRADE_LEVEL}/${MAX_UPGRADE_LEVEL} và có sẵn Nitro. Chủ phòng chọn cự ly cho từng trận.</p><div class="arena-rules"><span><b>50–10.000 m</b>TÙY CHỈNH VẠCH ĐÍCH</span><span><b>5 giây</b>ĐẾM NGƯỢC</span></div><div class="arena-vehicle-picker"><span class="arena-eyebrow">CHỌN XE CỦA BẠN · TẤT CẢ MAX</span>${vehiclePicker()}</div></div>
+        <div class="arena-intro">
+          <span class="arena-eyebrow">CHẾ ĐỘ XE KHI TẠO PHÒNG</span>
+          <div class="arena-mode-options" role="group" aria-label="Chế độ xe khi tạo phòng">
+            <button type="button" data-vehicle-mode="max" aria-pressed="true">Xe MAX</button>
+            <button type="button" data-vehicle-mode="garage" aria-pressed="false">Xe gara</button>
+          </div>
+          <p id="arenaModeHint"></p>
+          <div id="arenaEntryVehicles">
+            <div id="arenaVehiclePicker" class="arena-vehicle-picker">
+              ${vehiclePicker()}
+              <div class="arena-garage hidden">
+                <div class="arena-garage-art" aria-hidden="true"></div>
+                <div class="arena-garage-info">
+                  <label class="arena-field" for="arenaGarageCar"><span id="arenaGarageCount">XE CỦA TÔI</span>
+                    <select id="arenaGarageCar" aria-label="Xe của tôi" aria-describedby="arenaGarageStats"></select>
+                  </label>
+                  <div id="arenaGarageStats" aria-live="polite"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
         <div class="arena-entry-fields">
           <label class="arena-field" for="arenaName">TÊN TAY ĐUA<input id="arenaName" name="arena-name" autocomplete="nickname" maxlength="20" placeholder="Nhập tên của bạn" value="Tay đua" /></label>
           <div class="arena-create-fields"><label class="arena-field" for="arenaMap">ĐỊA HÌNH<select id="arenaMap">${maps.map(map => `<option value="${map.id}">${map.name}</option>`).join('')}</select></label><label class="arena-field" for="arenaDifficulty">ĐỘ KHÓ<select id="arenaDifficulty"><option value="hard">Thử thách</option><option value="extreme">Cực hạn</option></select></label><label class="arena-field" for="arenaDistance">VẠCH ĐÍCH (M)<input id="arenaDistance" name="arena-distance" type="number" inputmode="numeric" min="50" max="10000" step="1" value="300" required /></label></div>
           <button id="arenaCreateBtn" class="arena-button arena-primary" type="button">TẠO PHÒNG MỚI <span aria-hidden="true">↗</span></button>
           <div class="arena-divider"><span>HOẶC THAM GIA CÙNG BẠN</span></div>
           <div class="arena-join-fields"><label class="arena-field" for="arenaCode">MÃ PHÒNG<input id="arenaCode" name="arena-code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="VD: ABC234" /></label><button id="arenaJoinBtn" class="arena-button" type="button">VÀO PHÒNG</button></div>
+          <p class="arena-join-hint">Vào bằng mã sẽ theo chế độ của chủ phòng. Bạn có thể đổi xe trong phòng chờ.</p>
         </div>
       </div>
       <div id="arenaRoom" class="arena-room hidden">
         <div class="arena-room-info"><div><span class="arena-eyebrow">MỜI BẠN BÈ BẰNG MÃ PHÒNG</span><strong id="arenaRoomCode" class="arena-room-code"></strong></div><button id="arenaCopyBtn" class="arena-button arena-copy" type="button">SAO CHÉP MÃ</button><span id="arenaTrack" class="arena-track"></span></div>
         <div id="arenaDistanceSettings" class="arena-distance-settings hidden"><label class="arena-field" for="arenaRoomDistance">VẠCH ĐÍCH TRẬN NÀY (M)<input id="arenaRoomDistance" name="arena-room-distance" type="number" inputmode="numeric" min="50" max="10000" step="1" value="300" aria-describedby="arenaDistanceHint" required /></label><button id="arenaApplyDistanceBtn" class="arena-button" type="button">ÁP DỤNG</button><p id="arenaDistanceHint" class="arena-distance-hint" role="status"></p></div>
-        <div id="arenaRoomVehicles" class="arena-vehicle-picker"><span class="arena-eyebrow">CHỌN XE CỦA BẠN · 10 HẠNG NÂNG CẤP MAX ${MAX_UPGRADE_LEVEL}/${MAX_UPGRADE_LEVEL}</span>${vehiclePicker()}<p class="arena-vehicle-hint">Đổi xe rồi bấm SẴN SÀNG để xác nhận.</p></div>
+        <div id="arenaRoomVehicles"><p class="arena-vehicle-hint"></p></div>
         <p id="arenaRoomHint" class="arena-room-hint" role="status"></p>
         <ol id="arenaPlayerList" class="arena-player-list" aria-label="Danh sách tay đua"></ol>
         <div class="arena-room-actions"><button id="arenaLeaveBtn" class="arena-button arena-leave" type="button">RỜI PHÒNG</button><button id="arenaReadyBtn" class="arena-button" type="button">SẴN SÀNG</button><button id="arenaStartBtn" class="arena-button arena-primary" type="button">BẮT ĐẦU ĐUA</button><button id="arenaRematchBtn" class="arena-button arena-primary hidden" type="button">ĐUA LẠI</button></div>
       </div>
-      <p class="arena-footnote">Mỗi trận tối đa 90 giây · Đếm ngược 5 giây trước khi xuất phát · Giữ Nitro cùng ga để bứt tốc.</p>
+      <p class="arena-footnote">2–4 tay đua · 50–10.000 m · Đếm ngược 5 giây · Tối đa 90 giây · Xăng không giới hạn</p>
     </section>`;
   document.body.append(overlay);
   const get = id => overlay.querySelector(`#${id}`);
@@ -75,6 +98,10 @@ export function createArenaUI({ onCreate, onJoin, onConfigure, onVehicle, onRead
   let room = null;
   let playerId = null;
   let selectedVehicle = 'jeep';
+  let vehicleMode = 'max';
+  let garageCars = new Map();
+  let selectedGarageCar;
+  let customDistance = false;
   let priorFocus = null;
   let copiedTimer = null;
   let hudKey = '';
@@ -92,18 +119,69 @@ export function createArenaUI({ onCreate, onJoin, onConfigure, onVehicle, onRead
   let inertShell = false;
 
   const setVisible = (element, visible) => element.classList.toggle('hidden', !visible);
-  const selectVehicle = vehicle => {
-    selectedVehicle = vehicle in vehicleNames ? vehicle : 'jeep';
-    for (const button of overlay.querySelectorAll('[data-arena-vehicle]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.arenaVehicle === selectedVehicle));
-      button.disabled = Boolean(room && room.status !== 'lobby');
+  const picker = get('arenaVehiclePicker');
+  const garageSelect = get('arenaGarageCar');
+  const garagePanel = picker.querySelector('.arena-garage');
+  const maxButtons = picker.querySelectorAll('[data-arena-vehicle]');
+  const modeButtons = overlay.querySelectorAll('[data-vehicle-mode]');
+  function refreshGarage() {
+    const garage = getGarage();
+    garageCars = new Map(garage.cars.map(build => [build.vehicle, build]));
+    selectedGarageCar = garage.selected;
+    garageSelect.replaceChildren(...garage.cars.map(build => new Option(vehicleNames[build.vehicle], build.vehicle)));
+    get('arenaGarageCount').textContent = `XE CỦA TÔI · ${garageCars.size} XE`;
+  }
+  function renderPicker() {
+    const holder = get(room ? 'arenaRoomVehicles' : 'arenaEntryVehicles');
+    if (picker.parentElement !== holder) holder.prepend(picker);
+    const garage = (room?.vehicleMode || vehicleMode) === 'garage';
+    setVisible(picker.querySelector('.arena-vehicle-options'), !garage);
+    setVisible(garagePanel, garage);
+    for (const button of modeButtons) button.setAttribute('aria-pressed', String(button.dataset.vehicleMode === vehicleMode));
+    get('arenaModeHint').textContent = garage
+      ? 'Mỗi tay đua chọn xe đã mở khóa và dùng bản độ của mình. Nitro chỉ có trên xe đã lắp.'
+      : 'Chọn 1 trong 4 xe miễn phí. Tất cả nâng cấp đều đạt cấp tối đa và có sẵn Nitro Kit.';
+    if (garage) {
+      const build = room?.loadouts?.[playerId] || garageCars.get(selectedGarageCar);
+      if (!build) return;
+      garageSelect.value = build.vehicle;
+      const art = garagePanel.querySelector('.arena-garage-art');
+      const key = JSON.stringify([build.vehicle, build.style, build.parts.tires]);
+      if (art.dataset.preview !== key) {
+        art.replaceChildren(lobbyVehicleArt(build.vehicle, garageAppearance(build), build.parts, 432));
+        art.dataset.preview = key;
+      }
+      const boost = build.parts.boost === 'none' ? 'Chưa lắp Nitro' : partName('boost', build.parts.boost);
+      get('arenaGarageStats').replaceChildren(
+        node('strong', '', `Động cơ ${build.upgrades.engine}/${MAX_UPGRADE_LEVEL} · Turbo ${build.upgrades.turbo}/${MAX_UPGRADE_LEVEL}`),
+        node('span', '', `${partName('engine', build.parts.engine)} · ${partName('tires', build.parts.tires)}`),
+        node('span', '', boost));
+    } else {
+      for (const button of maxButtons) {
+        button.setAttribute('aria-pressed', String(button.dataset.arenaVehicle === selectedVehicle));
+        if (!button.querySelector('.lobby-vehicle-art')) button.prepend(lobbyVehicleArt(button.dataset.arenaVehicle, {}, {}, 216));
+      }
     }
-  };
-  for (const button of overlay.querySelectorAll('[data-arena-vehicle]')) button.addEventListener('click', () => {
+  }
+  for (const button of modeButtons) button.addEventListener('click', () => {
+    if (room) return;
+    vehicleMode = button.dataset.vehicleMode;
+    renderPicker();
+  });
+  garageSelect.addEventListener('change', () => {
+    const garage = garageCars.get(garageSelect.value);
+    if (!garage || room && room.status !== 'lobby') return;
+    if (room) {
+      // Keep the confirmed selection visible until the room accepts the change.
+      garageSelect.value = selectedGarageCar;
+      onVehicle?.({ garage });
+    } else { selectedGarageCar = garage.vehicle; renderPicker(); }
+  });
+  for (const button of maxButtons) button.addEventListener('click', () => {
     const vehicle = button.dataset.arenaVehicle;
     if (vehicle === selectedVehicle || room && room.status !== 'lobby') return;
-    if (room) onVehicle?.(vehicle);
-    else selectVehicle(vehicle);
+    if (room) onVehicle?.({ vehicle });
+    else { selectedVehicle = vehicle; renderPicker(); }
   });
   const setMapExpanded = expanded => {
     mapExpanded = expanded;
@@ -129,16 +207,16 @@ export function createArenaUI({ onCreate, onJoin, onConfigure, onVehicle, onRead
     inertShell = false;
     if (priorFocus?.isConnected) priorFocus.focus({ preventScroll: true });
   };
-  let previewsReady = false;
+  function useMapDistance() {
+    if (!customDistance) get('arenaDistance').value = get('arenaMap').value === 'street' ? STREET_STRAIGHT : 300;
+  }
   const open = (options = {}) => {
-    if (!previewsReady) {
-      for (const button of overlay.querySelectorAll('[data-arena-vehicle]')) {
-        button.prepend(lobbyVehicleArt(button.dataset.arenaVehicle, {}, {}, 216));
-      }
-      previewsReady = true;
+    if (!room && !opened) {
+      refreshGarage();
+      renderPicker();
     }
     if (options.name != null) get('arenaName').value = options.name;
-    if (options.map in mapNames) get('arenaMap').value = options.map;
+    if (options.map in mapNames) { get('arenaMap').value = options.map; useMapDistance(); }
     if (options.difficulty) get('arenaDifficulty').value = options.difficulty === 'extreme' ? 'extreme' : 'hard';
     if (options.code != null) get('arenaCode').value = String(options.code).toUpperCase();
     if (!opened) priorFocus = document.activeElement;
@@ -147,7 +225,7 @@ export function createArenaUI({ onCreate, onJoin, onConfigure, onVehicle, onRead
     document.body.classList.add('arena-open');
     const shell = document.querySelector('.app-shell');
     if (shell && !shell.hasAttribute('inert')) { shell.setAttribute('inert', ''); inertShell = true; }
-    get('arenaCloseBtn').focus({ preventScroll: true });
+    if (!overlay.contains(document.activeElement) || !document.activeElement.getClientRects().length) get('arenaCloseBtn').focus({ preventScroll: true });
   };
   const showError = message => {
     get('arenaError').textContent = String(message || '');
@@ -192,16 +270,19 @@ export function createArenaUI({ onCreate, onJoin, onConfigure, onVehicle, onRead
   get('arenaCreateBtn').addEventListener('click', () => {
     const distance = readDistance(get('arenaDistance'));
     if (distance === null) return;
-    showError(''); onCreate?.({ name: nameValue(), vehicle: selectedVehicle, map: get('arenaMap').value, difficulty: get('arenaDifficulty').value, distance });
+    const choice = vehicleMode === 'garage' ? { garage: garageCars.get(selectedGarageCar) } : { vehicle: selectedVehicle };
+    showError(''); onCreate?.({ name: nameValue(), vehicleMode, ...choice, map: get('arenaMap').value, difficulty: get('arenaDifficulty').value, distance });
   });
-  get('arenaDistance').addEventListener('input', () => get('arenaDistance').removeAttribute('aria-invalid'));
+  get('arenaMap').addEventListener('change', useMapDistance);
+  get('arenaDistance').addEventListener('input', () => { customDistance = true; get('arenaDistance').removeAttribute('aria-invalid'); });
   get('arenaRoomDistance').addEventListener('input', () => { get('arenaRoomDistance').removeAttribute('aria-invalid'); updateDistanceSettings(); });
   get('arenaRoomDistance').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); applyDistance(); } });
   get('arenaApplyDistanceBtn').addEventListener('click', applyDistance);
   const join = () => {
     const code = get('arenaCode').value.trim().toUpperCase();
     if (!/^[A-Z0-9]{6}$/.test(code)) { showError('Nhập mã phòng gồm 6 chữ hoặc số.'); get('arenaCode').focus(); return; }
-    showError(''); onJoin?.({ name: nameValue(), code, vehicle: selectedVehicle });
+    // Only the host chooses the rules. Joining works from either entry tab.
+    showError(''); onJoin?.({ name: nameValue(), code, vehicle: selectedVehicle, garage: garageCars.get(selectedGarageCar) });
   };
   get('arenaJoinBtn').addEventListener('click', join);
   get('arenaCode').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); join(); } });
@@ -232,19 +313,25 @@ export function createArenaUI({ onCreate, onJoin, onConfigure, onVehicle, onRead
     setVisible(get('arenaEntry'), !room);
     setVisible(get('arenaRoom'), Boolean(room));
     get('arenaTitle').textContent = room?.status === 'finished' ? 'KẾT QUẢ ĐẤU TRƯỜNG' : 'ĐẤU TRƯỜNG';
-    if (!room) { latestRace = null; selectVehicle(selectedVehicle); hud.classList.add('hidden'); return; }
+    if (!room) { latestRace = null; if (opened) renderPicker(); hud.classList.add('hidden'); return; }
     const players = room.players || [];
     const host = room.hostId === id;
     const self = players.find(player => player.id === id);
     const lobby = room.status === 'lobby';
     const finished = room.status === 'finished';
-    selectVehicle(self?.vehicle);
+    const garage = room.vehicleMode === 'garage';
+    if (lobby) {
+      if (garage) selectedGarageCar = self?.vehicle;
+      else selectedVehicle = self?.vehicle || 'jeep';
+      renderPicker();
+    }
     setVisible(get('arenaRoomVehicles'), lobby);
-    get('arenaRoomVehicles').querySelector('.arena-vehicle-hint').textContent = host ? `Mỗi xe có đủ 10 hạng nâng cấp ${MAX_UPGRADE_LEVEL}/${MAX_UPGRADE_LEVEL}, có sẵn Nitro và không giới hạn xăng.` : 'Đổi xe rồi bấm SẴN SÀNG để xác nhận.';
+    get('arenaRoomVehicles').querySelector('.arena-vehicle-hint').textContent = !host ? 'Đổi xe rồi bấm SẴN SÀNG để xác nhận.'
+      : garage ? 'Mỗi người dùng bản độ đã lưu trong gara của mình.' : 'Cả phòng dùng xe nâng cấp tối đa, có sẵn Nitro Kit.';
     setVisible(get('arenaDistanceSettings'), lobby && host);
     if (!preserveDistanceEdit) { get('arenaRoomDistance').value = room.distance || 300; get('arenaRoomDistance').removeAttribute('aria-invalid'); }
     get('arenaRoomCode').textContent = room.code;
-    get('arenaTrack').textContent = `${mapNames[room.map] || 'Đồi gãy'} · ${room.difficulty === 'extreme' ? 'Cực hạn' : 'Thử thách'} · ${room.distance || 300} m`;
+    get('arenaTrack').textContent = `${garage ? 'XE GARA' : 'XE MAX'} · ${mapNames[room.map] || 'Đồi gãy'} · ${room.difficulty === 'extreme' ? 'Cực hạn' : 'Thử thách'} · ${room.distance || 300} m`;
     const connected = players.filter(player => player.connected !== false);
     const ready = connected.filter(player => player.ready);
     get('arenaRoomHint').textContent = finished ? (host ? 'Trận đua đã kết thúc. Đua lại để trở về phòng chờ.' : 'Trận đua đã kết thúc. Chờ chủ phòng mở trận tiếp theo.') : lobby ? (connected.length < 2 ? 'Gửi mã phòng cho một người bạn. Cần ít nhất 2 người để xuất phát.' : `${ready.length}/${connected.length} tay đua sẵn sàng. ${host ? 'Bắt đầu khi cả phòng đã sẵn sàng.' : 'Chủ phòng sẽ bắt đầu khi cả phòng sẵn sàng.'}`) : room.status === 'countdown' ? 'Chuẩn bị xuất phát!' : 'Cuộc đua đang diễn ra.';
@@ -253,7 +340,8 @@ export function createArenaUI({ onCreate, onJoin, onConfigure, onVehicle, onRead
       const row = node('li', `arena-player${player.id === id ? ' is-you' : ''}`);
       const badge = node('span', 'arena-player-rank', finished ? String(player.rank || index + 1).padStart(2, '0') : String(index + 1).padStart(2, '0'));
       const identity = node('div', 'arena-player-identity');
-      identity.append(node('strong', '', `${player.name || 'Tay đua'}${player.id === id ? ' (bạn)' : ''}`), node('small', '', `${player.id === room.hostId ? 'CHỦ PHÒNG' : 'TAY ĐUA'} · ${vehicleNames[player.vehicle] || vehicleNames.jeep} · MAX ${MAX_UPGRADE_LEVEL}/${MAX_UPGRADE_LEVEL}`));
+      const tuning = garage ? `Động cơ ${room.loadouts[player.id].upgrades.engine}/${MAX_UPGRADE_LEVEL}` : `MAX ${MAX_UPGRADE_LEVEL}/${MAX_UPGRADE_LEVEL}`;
+      identity.append(node('strong', '', `${player.name || 'Tay đua'}${player.id === id ? ' (bạn)' : ''}`), node('small', '', `${player.id === room.hostId ? 'CHỦ PHÒNG' : 'TAY ĐUA'} · ${vehicleNames[player.vehicle] || vehicleNames.jeep} · ${tuning}`));
       const state = node('span', 'arena-player-status');
       if (finished) state.textContent = player.status === 'finished' && Number.isFinite(player.finishTime) ? `${player.finishTime.toFixed(2)} giây` : `${distanceText(player.distance)} · ${statusNames[player.status] || 'Dừng cuộc đua'}`;
       else { state.textContent = player.connected === false ? 'Đang kết nối lại…' : player.ready ? 'SẴN SÀNG' : 'ĐANG CHỜ'; state.classList.toggle('is-ready', player.connected !== false && player.ready); }
@@ -270,7 +358,7 @@ export function createArenaUI({ onCreate, onJoin, onConfigure, onVehicle, onRead
 
   function updateMap(race, players) {
     const target = race.distance || 300;
-    const start = players.find(player => Number.isFinite(player.state?.startX))?.state.startX ?? 6;
+    const start = players.find(player => Number.isFinite(player.state?.startX))?.state.startX ?? START_X;
     const nextMapKey = `${race.map}/${race.difficulty}/${target}/${start}`;
     if (nextMapKey === mapKey) return;
     mapKey = nextMapKey;
@@ -291,7 +379,8 @@ export function createArenaUI({ onCreate, onJoin, onConfigure, onVehicle, onRead
     const visible = race.status === 'racing' && self && !['racing', 'waiting'].includes(self.status) && Boolean(watched);
     setVisible(hud.querySelector('#arenaSpectator'), visible);
     if (!visible) return;
-    const reason = self.status === 'finished' ? 'BẠN ĐÃ VỀ ĐÍCH' : `BẠN ĐÃ DỪNG · ${(statusNames[self.status] || 'Dừng cuộc đua').toLocaleUpperCase('vi-VN')}`;
+    const status = self.status === 'crashed' && self.state?.crashReason === 'propulsion' ? 'Xe bị kẹt' : statusNames[self.status] || 'Dừng cuộc đua';
+    const reason = self.status === 'finished' ? 'BẠN ĐÃ VỀ ĐÍCH' : `BẠN ĐÃ DỪNG · ${status.toLocaleUpperCase('vi-VN')}`;
     hud.querySelector('#arenaSpectatorReason').textContent = reason;
     const label = hud.querySelector('#arenaSpectatorName');
     const name = watched.name || 'Tay đua';
@@ -358,7 +447,10 @@ export function createArenaUI({ onCreate, onJoin, onConfigure, onVehicle, onRead
 
   return {
     open, close, setRoom, updateRace, showError,
-    connection(text) { get('arenaConnection').textContent = String(text || ''); },
+    connection(text, connected) {
+      get('arenaConnection').textContent = String(text || '');
+      get('arenaConnection').classList.toggle('reconnecting', !connected);
+    },
     get isOpen() { return opened; },
     destroy() { close(); clearTimeout(copiedTimer); overlay.remove(); hud.remove(); },
   };

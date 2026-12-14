@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   normalizeSave, defaultUpgrades, defaultParts, defaultStyle,
   vehicles, maps, characters, gameModes, upgrades, partSlots, paints, rims, decals, bestKey, partKey, upgradePrice,
-  arenaVehicles, arenaLoadout, MAX_UPGRADE_LEVEL,
+  arenaVehicles, arenaLoadout, garageLoadout, garageAppearance, validateGarageLoadout, MAX_UPGRADE_LEVEL,
 } from '../catalog.js';
 
 test('a new save has independent defaults for every vehicle and repeated load', () => {
@@ -38,7 +38,7 @@ test('a new save has independent defaults for every vehicle and repeated load', 
   assert.ok(!first.ownedStyles.buggy.includes('paint:red'));
 });
 
-test('every arena model has all ten upgrades at maximum and independent free equipment', () => {
+test('every arena model has all twelve upgrades at maximum and independent free equipment', () => {
   const save = normalizeSave({ coins: 2345, upgrades: { jeep: { engine: 2 } } });
   const before = structuredClone(save);
   assert.deepEqual(arenaVehicles.map(vehicle => vehicle.id), ['jeep', 'buggy', 'rally', 'hotrod']);
@@ -46,7 +46,7 @@ test('every arena model has all ten upgrades at maximum and independent free equ
   const loadouts = arenaVehicles.map(vehicle => arenaLoadout(vehicle.id));
   for (const [index, loadout] of loadouts.entries()) {
     assert.equal(loadout.vehicle, arenaVehicles[index].id);
-    assert.equal(Object.keys(loadout.upgrades).length, 10);
+    assert.equal(Object.keys(loadout.upgrades).length, upgrades.length);
     assert.deepEqual(Object.keys(loadout.upgrades).sort(), upgrades.map(upgrade => upgrade.id).sort());
     assert.ok(Object.values(loadout.upgrades).every(level => level === MAX_UPGRADE_LEVEL));
     assert.deepEqual(loadout.parts, { ...defaultParts(), boost: 'nitro' });
@@ -62,6 +62,46 @@ test('every arena model has all ten upgrades at maximum and independent free equ
   assert.equal(arenaLoadout('unknown').vehicle, 'jeep');
   assert.equal(arenaLoadout().vehicle, 'jeep');
   assert.deepEqual(save, before, 'free arena cars must not unlock cars, charge coins or alter solo tuning');
+});
+
+test('garage mode exports only the chosen owned car and keeps solo progress isolated', () => {
+  const save = normalizeSave({ vehicle: 'truck', unlocked: ['truck', 'formula'], coins: 6723,
+    map: 'street', bests: { 'street:hard': 825, 'street:extreme:sprint': 500 },
+    upgrades: { formula: { engine: 3, turbo: 2, cooling: 4 } },
+    ownedParts: { formula: ['tires:road', 'boost:pulse'] }, parts: { formula: { tires: 'road', boost: 'pulse', engine: 'racing' } },
+    ownedStyles: { formula: ['decal:stripes', 'rims:sport', 'paint:yellow'] },
+    styles: { formula: { decal: 'stripes', rims: 'sport', paint: '#e4b33b' } },
+    unlockedCharacters: ['dj'], character: 'dj', unlockedCompanions: ['fox'], companion: 'fox' });
+  const before = structuredClone(save);
+  assert.equal(save.map, 'street');
+  assert.equal(save.bests['street:hard'], 825);
+  assert.equal(save.bests['street:extreme:sprint'], 500);
+  assert.equal(save.bests['street:hard:sprint'], 0);
+  assert.equal(garageLoadout(save).vehicle, 'truck');
+  assert.equal(garageLoadout(save, 'rally'), null, 'even a free MAX car must be unlocked for garage mode');
+  const build = garageLoadout(save, 'formula');
+  assert.deepEqual(build, { vehicle: 'formula', upgrades: { ...defaultUpgrades(), engine: 3, turbo: 2, cooling: 4 },
+    parts: { ...defaultParts(), tires: 'road', boost: 'pulse' },
+    style: { decal: 'stripes', rims: 'sport', paint: '#e4b33b', driver: 'dj', companion: 'fox' } });
+  assert.deepEqual(validateGarageLoadout({ ...build, coins: 1200, velocity: 50 }), build);
+  assert.equal(garageAppearance(build).driver.id, 'dj');
+  build.style.paint = '#ffffff'; build.parts.tires = 'mud'; build.upgrades.engine = 8;
+  assert.deepEqual(save, before);
+});
+
+test('garage loadout validation accepts every factory model and rejects invalid equipment', () => {
+  const save = normalizeSave({ unlocked: vehicles.map(v => v.id) });
+  for (const vehicle of save.unlocked) {
+    const build = garageLoadout(save, vehicle);
+    assert.deepEqual(validateGarageLoadout(JSON.parse(JSON.stringify(build))), build, vehicle);
+  }
+  const base = garageLoadout(save);
+  for (const invalid of [null, {}, [], { ...base, vehicle: 'unknown' }, { ...base, parts: null },
+    ...[9, -1, 2.25, '8', false, undefined].map(engine => ({ ...base, upgrades: { ...base.upgrades, engine } })),
+    { ...base, parts: { ...base.parts, tires: 'racing' } }, { ...base, parts: { ...base.parts, boost: 'fake' } },
+    { ...base, style: { ...base.style, paint: '#nope' } }, { ...base, style: { ...base.style, driver: 'unknown' } }]) {
+    assert.equal(validateGarageLoadout(invalid), null);
+  }
 });
 
 test('version-one save migration preserves money, owned cars and individual upgrades', () => {
@@ -251,4 +291,21 @@ test('new equipment retains independent ownership for every vehicle', () => {
   assert.equal(save.parts.jeep.protection, 'rollcage');
   assert.equal(save.parts.pickup.utility, 'none');
   assert.deepEqual(normalizeSave(JSON.parse(JSON.stringify(save))), save);
+});
+
+test('the content update adds ten vehicles, five drivers and their factory defaults', () => {
+  const newVehicleIds = ['rallyvan', 'snowcat', 'tractor', 'deserttruck', 'speedster', 'formula', 'dirtbike', 'ev', 'amphibian', 'firetruck'];
+  const newCharacterIds = ['aviator', 'snowboarder', 'miner', 'dj', 'phantom'];
+  assert.deepEqual(newVehicleIds.map(id => vehicles.some(vehicle => vehicle.id === id)), newVehicleIds.map(() => true));
+  assert.deepEqual(newCharacterIds.map(id => characters.some(character => character.id === id)), newCharacterIds.map(() => true));
+  assert.equal(newVehicleIds.length, 10);
+  assert.equal(newCharacterIds.length, 5);
+  for (const id of [...newVehicleIds, 'jeep']) {
+    assert.deepEqual(defaultStyle(id), { paint: defaultStyle(id).paint, rims: 'classic', decal: 'none' });
+  }
+  for (const id of newCharacterIds) {
+    const character = characters.find(item => item.id === id);
+    assert.ok(character.price > 0);
+    assert.match(character.color, /^#[a-f\d]{6}$/i);
+  }
 });

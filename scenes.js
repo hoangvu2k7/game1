@@ -48,7 +48,43 @@ function details(id, p, key) {
     <g transform="translate(${id==='alpine'?107:122} 233)"><path d="M0 0V-118" stroke="#3a4153" stroke-width="7"/><path d="M0 0V-118" stroke="#ffe0a1" stroke-width="3"/><path d="M3-114Q26-123 55-112L40-99 55-85Q24-98 3-88Z" fill="#e23b37" stroke="#713c35" stroke-width="2"/><path d="M4-108l26-2-7 6 7 5H4Z" fill="#fed84e"/></g>`;
 }
 
+// A level deck keeps the same horizon in the carousel, map cards and dock.
+export function streetLandscape() {
+  const key = 'city' + serial++;
+  return `<svg class="route-scene street-scene" aria-hidden="true" viewBox="0 0 600 300" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <linearGradient id="${key}" x2="0" y2="1"><stop stop-color="#524797"/><stop offset=".31" stop-color="#f27a87"/><stop offset=".58" stop-color="#ffbf76"/></linearGradient>
+      <pattern id="${key}glass" width="13" height="18" patternUnits="userSpaceOnUse">
+        <path fill="#6482ba" d="M1 0h8v4H1Z"/><path fill="#fdb689" d="M1 9h8v4H1Z"/>
+      </pattern>
+      <g id="${key}lamp"><path d="M0 0v-115q0-18 19-18h14" fill="none" stroke="#252642" stroke-width="5"/>
+        <path fill="#ffebaa" stroke="#282741" stroke-width="3" d="M19-136h31l8 9H18Z"/><path fill="#ffdd9340" d="M20-125h35l42 119H-17Z"/></g>
+    </defs>
+    <path fill="url(#${key})" d="M0 0H600V300H0Z"/>
+    <circle fill="#ffdb7940" cx="443" cy="86" r="79"/><circle fill="#ffed9b" cx="443" cy="86" r="53"/>
+    <path fill="#ffb09b" opacity=".65" d="M0 43h127l48 4H0ZM60 58h238l-75 5H77ZM329 78h195l-27 4H352ZM361 90h154l-51 5h-73Z"/>
+    <path fill="#b26989" d="M0 185V77h32V60h25v57h48V82h43v32h41V49h23V30h8v19h14v54h28V74h37v56h45v-26h68V87h27v39h64V66h64v72h33v47Z"/>
+    ${[[0,59,53],[56,106,40],[101,78,44],[162,121,34],[234,96,62],[305,128,24],[334,58,40],[376,115,37],[454,107,52],[510,41,46],[562,82,43]].map(([x,y,w],i)=>`<g transform="translate(${x} ${y})">
+      <path stroke="#35335d" stroke-width="4" d="M14 0V-23"/><rect x="7" y="-8" width="${w-13}" height="10" fill="#35335d"/>
+      <rect width="${w}" height="162" fill="${i%2?'#35335d':'#49437b'}"/><rect x="4" y="6" width="${w-9}" height="144" fill="url(#${key}glass)" opacity=".78"/>
+      <path stroke="#ffae78" stroke-width="3" d="M${w-2} 0v138"/></g>`).join('')}
+    <path fill="#232b51" d="M0 170h86v-31h39v32h106v-26h75v15h118v-29h45v43h67v-21h64v78H0Z"/>
+    <path stroke="#60cddd" stroke-width="4" d="M0 179h102m283-9h86m27 11h102"/>
+    <use href="#${key}lamp" transform="translate(44 218) scale(1.25)"/><use href="#${key}lamp" transform="translate(563 218) scale(-1.13 1.13)"/>
+    <path stroke="#141f38" stroke-width="9" d="M0 197h600M0 218h600"/><path stroke="#869abb" stroke-width="4" d="M0 193h600"/>
+    <path stroke="#303958" stroke-width="5" d="M6 207h593"/><path stroke="#697495" stroke-dasharray="8 30" stroke-width="21" d="M0 210h600"/>
+    <path fill="#384361" d="M0 219h600v81H0Z"/><path stroke="#fff2cd" stroke-width="4" d="M0 220h600"/>
+    <path stroke="#ffe2ac" stroke-width="6" stroke-dasharray="45 30" d="M-17 236h640"/>
+    <path stroke="#ffa549" stroke-width="4" d="M0 253h600M0 261h600"/><path fill="#242944" d="M0 269h600v31H0Z"/>
+    <path d="M54 218V148H140V218" fill="none" stroke="#202842" stroke-width="6"/>
+    <rect x="34" y="111" width="130" height="55" rx="6" fill="#12233d"/><rect x="38" y="115" width="122" height="47" rx="4" fill="#116c70" stroke="#97f3de" stroke-width="2"/>
+    <text fill="#fff9d1" x="48" y="147" style="text-transform:none" font-family="Arial,sans-serif" font-weight="900" font-size="22">500 m</text>
+    <path fill="none" d="M124 139h24m-10-10 10 10-10 10" stroke="#ffdd60" stroke-width="5"/>
+  </svg>`;
+}
+
 export function landscape(id) {
+  if (id === 'street') return streetLandscape();
   const p = palettes[id] || palettes.meadow, k = serial++;
   const night = id === 'moon' || id === 'volcano';
   const track = 'M-15 213Q50 228 145 247L475 191Q535 176 620 179';

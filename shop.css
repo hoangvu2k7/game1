@@ -60,7 +60,10 @@
 .garage-panel .card-icon .icon{width:clamp(30px,calc(var(--u)*6),90px);height:100%;max-height:calc(var(--u)*9);stroke-width:1.4;filter:drop-shadow(2px 3px 0 #10232d)}
 .garage-panel .upgrade-card .card-kicker{font-size:clamp(9px,calc(var(--u)*1.05),16px);line-height:1.1;letter-spacing:0;color:#99d7f1;margin:0}
 .garage-panel .upgrade-card h3{font-size:clamp(11px,calc(var(--u)*1.4),21px);line-height:1.1;margin:0;color:#f4f8fa}
-.garage-panel .upgrade-card p{display:none}
+.garage-panel .upgrade-preview{flex:none;width:100%;padding:.45em 0;line-height:1.25;background:#162a3799;border-radius:3px;color:#d6e6ef;font-size:clamp(9px,calc(var(--u)*1.05),16px);font-variant-numeric:tabular-nums}
+.garage-panel .upgrade-preview>span{display:block;font-size:.88em;color:#b4cddd;margin-bottom:.24em}
+.garage-panel .upgrade-preview>div{white-space:nowrap}
+.garage-panel .upgrade-preview strong{color:#c1ed82}
 .garage-panel .upgrade-levels{flex:0 0 auto;display:flex;gap:3px;width:100%;margin:0}
 .garage-panel .upgrade-levels>span{flex:1;height:clamp(4px,calc(var(--u)*.6),9px);background:#142630;border:1px solid #698798;border-radius:0}
 .garage-panel .upgrade-levels>span.filled{background:#a1d54c;border-color:#d2f49a}
@@ -120,7 +123,7 @@
   .garage-panel .selected-badge,.garage-panel .owned-badge{font-size:5px;padding:2px;top:2px;left:2px}
   .garage-panel .upgrade-card{gap:4px;padding:6px}
   .garage-panel .upgrade-card h3{font-size:11px}
-  .garage-panel .upgrade-card p{display:none}
+  .garage-panel .upgrade-preview{padding:.32em 0;font-size:clamp(8px,1.47vw,11px)}
   .garage-panel .upgrade-card .card-kicker{font-size:9px}
   .garage-panel .card-action{font-size:8px;min-height:25px;padding:3px}
   .garage-panel .shop-pager{height:24px;gap:13px}
@@ -171,6 +174,7 @@
   .garage-panel .card-icon .icon{width:30px;max-height:30px}
   .garage-panel .upgrade-card .card-kicker{font-size:8px}
   .garage-panel .upgrade-card h3{font-size:10px;line-height:1.05}
+  .garage-panel .upgrade-preview{padding:.22em 0;line-height:1.15}
   .garage-panel .upgrade-levels{gap:2px}
   .garage-panel .upgrade-levels>span{height:3px;border-width:0}
   .garage-panel .card-action{min-height:23px;font-size:7px;padding:3px 2px;border-bottom-width:2px}

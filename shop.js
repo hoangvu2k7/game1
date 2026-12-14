@@ -1,4 +1,5 @@
-import { vehicles, characters, upgrades, partSlots, upgradePrice, partKey } from './catalog.js';
+import { vehicles, characters, upgrades, partSlots, upgradePrice, partKey, MAX_UPGRADE_LEVEL } from './catalog.js';
+import { loadoutEffects } from './gameplay.js';
 import { GamePhysics } from './physics.js';
 import { lobbyVehicleArt } from './lobby-art.js';
 
@@ -6,6 +7,37 @@ const $ = id => document.getElementById(id);
 const numberFormat = new Intl.NumberFormat('vi-VN');
 const format = n => numberFormat.format(Math.round(n));
 const icon = name => `<svg class="icon" aria-hidden="true"><use href="#icon-${name}"/></svg>`;
+
+const metricFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
+const effects = car => loadoutEffects(car.config.parts, car.config.upgrades);
+const upgradeMetrics = {
+  engine: ['Lực kéo mỗi kg', 'N/kg', car => car.engineForce / car.mass],
+  suspension: ['Độ cứng phuộc', 'kN/m', car => car.spring / 1000],
+  tires: ['Độ bám đường', '×', car => car.grip],
+  fuel: ['Tiêu hao so với gốc', '%', car => Math.round(effects(car).fuelDrain * 100)],
+  gearbox: ['Tốc độ thiết kế', 'km/h', car => Math.round(car.maxSpeed * 3.6)],
+  turbo: ['Lực kéo khi đạp ga', 'kN', car => car.engineForce / 1000],
+  brakes: ['Hệ số phanh', '×', car => car.brakeForce],
+  lightweight: ['Khối lượng', 'kg', car => Math.round(car.mass)],
+  handling: ['Gia tốc góc', '°/s²', car => Math.round(car.airControl * 180 / Math.PI)],
+  cooling: ['Tốc độ hồi Nitro', '%/s', car => effects(car).nitroRecovery],
+  pickup: ['Tầm nhặt xu', 'm', car => effects(car).coinRadius],
+  siphon: ['Tầm lấy xăng', 'm', car => effects(car).fuelRadius],
+};
+
+function upgradePreview(id, current, trial) {
+  const [label, unit, measure] = upgradeMetrics[id];
+  const { parts, upgrades } = current.config;
+  const value = metricFormat.format(measure(current));
+  const title = id === 'cooling' && parts.boost === 'none' ? 'Hồi khi lắp Nitro' : label;
+  let comparison = '';
+  if (upgrades[id] < MAX_UPGRADE_LEVEL) {
+    // Reapply every level to keep each card independent of the previous trial.
+    trial.configure({ upgrades: { ...upgrades, [id]: upgrades[id] + 1 } });
+    comparison = `${value} → `;
+  }
+  return `<div class="upgrade-preview"><span>${title}</span><div>${comparison}<strong>${comparison ? metricFormat.format(measure(trial)) : value} ${unit}</strong></div></div>`;
+}
 
 /** All shop changes pass through one transaction path; ownership persists per vehicle. */
 export function createShop(save, { onChange, onNotice, onSound, onCustomize } = {}) {
@@ -74,9 +106,8 @@ export function createShop(save, { onChange, onNotice, onSound, onCustomize } = 
     const labels = { tires: 'Lốp', suspension: 'Phuộc', engine: 'Động cơ', gearbox: 'Hộp số', boost: 'Nitro', tank: 'Bình xăng', utility: 'Tiện ích', protection: 'Bảo vệ' };
     filters.innerHTML = partSlots.map(slot => `<button type="button" data-part-filter="${slot.id}" class="${partSlot === slot.id ? 'active' : ''}" aria-pressed="${partSlot === slot.id}" title="${slot.name}">${icon(slot.icon)}<span>${labels[slot.id]}</span></button>`).join('');
   }
-  function renderPreview() {
+  function renderPreview(p) {
     const v = vehicle(), u = save.upgrades[v.id], parts = save.parts[v.id], style = vehicleStyle(v.id);
-    const p = new GamePhysics({ map: save.map, difficulty: save.difficulty, vehicle: v.id, upgrades: u, parts });
     $('garageVehicleName').textContent = v.name;
     $('garageVehicleArt').replaceChildren(lobbyVehicleArt(v.id, style, parts));
     const levels = Object.values(u).reduce((a, b) => a + b, 0);
@@ -85,8 +116,8 @@ export function createShop(save, { onChange, onNotice, onSound, onCustomize } = 
     $('buildValue').textContent = `BUILD ${v.number}`;
     const stats = [
       ['Tốc độ thiết kế', `${Math.round(p.maxSpeed * 3.6)} km/h`, Math.min(100, p.maxSpeed / 60 * 100)],
-      ['Lực kéo / trọng lượng', `${(p.engineForce / p.mass).toFixed(1)} N/kg`, Math.min(100, p.engineForce / p.mass * 5)],
-      ['Độ bám tại đường đua', `${p.grip.toFixed(2)} ×`, Math.min(100, p.grip / 4 * 100)],
+      ['Lực kéo mỗi kg', `${metricFormat.format(p.engineForce / p.mass)} N/kg`, Math.min(100, p.engineForce / p.mass * 5)],
+      ['Độ bám tại đường đua', `${metricFormat.format(p.grip)} ×`, Math.min(100, p.grip / 4 * 100)],
       ['Khối lượng', `${Math.round(p.mass)} kg`, Math.min(100, p.mass / 500 * 100)],
     ];
     $('buildStats').innerHTML = stats.map(([label, value, width]) => `<div class="stat-row"><div><span>${label}</span><strong>${value}</strong></div><span class="stat-bar"><i style="width:${width}%"></i></span></div>`).join('');
@@ -94,6 +125,7 @@ export function createShop(save, { onChange, onNotice, onSound, onCustomize } = 
   }
   function render() {
     const v = vehicle(), u = save.upgrades[v.id];
+    const current = new GamePhysics({ map: save.map, difficulty: save.difficulty, vehicle: v.id, upgrades: u, parts: save.parts[v.id] });
     $('modalCoins').textContent = format(save.coins);
     if (tab === 'vehicles') {
       $('vehicleGrid').innerHTML = pageItems(vehicles, 'vehicles').map(item => {
@@ -111,9 +143,15 @@ export function createShop(save, { onChange, onNotice, onSound, onCustomize } = 
       $('vehicleCatalogCount').textContent = `${vehicles.length} CÁ TÍNH. VÔ SỐ CHUYẾN ĐI.`;
       renderPager('vehicles', vehicles.length);
     } else if (tab === 'upgrades') {
+      const trial = new GamePhysics(current.config);
       $('upgradeGrid').innerHTML = pageItems(upgrades, 'upgrades').map(up => {
         const level = u[up.id];
-        return `<article class="upgrade-card"><div class="card-icon">${icon(up.icon)}</div><span class="card-kicker">CẤP ${level} / 8</span><h3>${up.name}</h3><p>${up.description}</p><div class="upgrade-levels" aria-label="Cấp ${level} trên 8">${Array.from({ length: 8 }, (_, i) => `<span class="${i < level ? 'filled' : ''}"></span>`).join('')}</div><button class="card-action" data-upgrade="${up.id}" ${level >= 8 ? 'disabled' : ''}>${level >= 8 ? 'ĐÃ TỐI ĐA' : `${icon('coin')} ${format(upgradePrice(up, level))} XU · NÂNG`}</button></article>`;
+        const maxed = level >= MAX_UPGRADE_LEVEL;
+        return `<article class="upgrade-card" title="${up.description}">
+          <div class="card-icon">${icon(up.icon)}</div><span class="card-kicker">CẤP ${level} / ${MAX_UPGRADE_LEVEL}</span>
+          <h3>${up.name}</h3>${upgradePreview(up.id, current, trial)}
+          <div class="upgrade-levels" aria-label="Cấp ${level} trên ${MAX_UPGRADE_LEVEL}">${Array.from({ length: MAX_UPGRADE_LEVEL }, (_, i) => `<span class="${i < level ? 'filled' : ''}"></span>`).join('')}</div>
+          <button class="card-action" data-upgrade="${up.id}" ${maxed ? 'disabled' : ''}>${maxed ? 'ĐÃ TỐI ĐA' : `${icon('coin')} ${format(upgradePrice(up, level))} XU · NÂNG`}</button></article>`;
       }).join('');
       renderPager('upgrades', upgrades.length);
     } else {
@@ -125,7 +163,7 @@ export function createShop(save, { onChange, onNotice, onSound, onCustomize } = 
       renderPager('parts', slot.items.length);
       renderPartFilters();
     }
-    renderPreview(); setTab(tab);
+    renderPreview(current); setTab(tab);
   }
   $('garageModal').addEventListener('click', event => {
     const button = event.target.closest('button'); if (!button || button.disabled) return;

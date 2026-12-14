@@ -41,7 +41,7 @@ export function lobbyVehicleArt(vehicleId = 'jeep', style = {}, parts = {}, size
     decal: ['none', 'stripes', 'flames', 'number'].includes(style.decal) ? style.decal : 'none',
     ...(style.driver ? { driver: driverAppearance(style.driver) } : {}),
   };
-  const tires = ['allterrain', 'road', 'mud', 'paddle', 'studded', 'rock'].includes(parts.tires) ? parts.tires : 'allterrain';
+  const tires = ['allterrain', 'road', 'mud', 'paddle', 'studded', 'rock', 'lunar', 'trail'].includes(parts.tires) ? parts.tires : 'allterrain';
   if (typeof document === 'undefined') return vehicleSVG(vehicle, appearance);
   const economy = ['lite', 'low'].includes(document.body.dataset.graphics);
   const width = previewWidth(size, economy);

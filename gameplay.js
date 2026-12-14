@@ -1,6 +1,6 @@
-import { gameModes } from './catalog.js';
+import { gameModes, MAX_UPGRADE_LEVEL } from './catalog.js';
 import { eventScore } from './events.js';
-import { terrainHeight } from './physics.js';
+import { terrainHeight, nitroKit } from './physics.js';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
@@ -45,20 +45,27 @@ export function populatePickups(run, carX) {
 
 // The HUD and the simulation share the same ordered list, even in reverse.
 export function nextFuelDistance(run, x) {
-  const next = run.pickups.find(item => item.type === 'fuel' && !item.collected && item.x >= x - 1.5);
+  const next = run.pickups.find(item => item.type === 'fuel' && !item.collected && item.x >= x - (run.effects?.fuelRadius ?? 1.65));
   return Math.max(0, Math.round((next?.x ?? run.nextFuel) - x));
 }
 
 /** Equipment effects shared by the race and garage descriptions. */
 export function loadoutEffects(parts = {}, upgrades = {}) {
-  const cooling = clamp(Number(upgrades.cooling) || 0, 0, 8);
-  const motor = { electric: 0.8, racing: 1.2, hybrid: 0.88 }[parts.engine] || 1;
+  const level = key => clamp(Number(upgrades[key]) || 0, 0, MAX_UPGRADE_LEVEL);
+  const cooling = level('cooling');
+  const motor = { electric: 0.8, racing: 1.2, hybrid: 0.88, sprint: 1.3 }[parts.engine] || 1;
   const tank = { endurance: 0.7, economy: 0.82 }[parts.tank] || 1;
+  const coinRadius = { magnet: 4.8, collector: 2.7, radar: 3 }[parts.utility] || 1.45;
+  const kit = nitroKit(parts.boost);
   return {
-    fuelDrain: motor * tank / (1 + clamp(Number(upgrades.fuel) || 0, 0, 8) * 0.16),
-    nitroDrain: 26 / (1 + cooling * 0.075),
+    fuelDrain: motor * tank / (1 + level('fuel') * 0.16),
+    reserveFuel: parts.tank === 'reserve' ? 35 : 0,
+    hasNitro: !!kit,
+    nitroDrain: (kit || nitroKit('nitro')).drain / (1 + cooling * 0.075),
     nitroRecovery: 8 + cooling * 0.8,
-    coinRadius: parts.utility === 'magnet' ? 4.8 : parts.utility === 'collector' ? 2.7 : 1.45,
+    coinRadius: coinRadius + level('pickup') * 0.2,
+    fuelRadius: 1.65 + level('siphon') * 0.25,
+    gemRadius: parts.utility === 'radar' ? 5 : 1.65,
     coinMultiplier: parts.utility === 'collector' ? 1.5 : 1,
     recoveries: parts.protection === 'rollcage' ? 1 : 0,
   };

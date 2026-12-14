@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import http from 'node:http';
-import { arenaVehicles, arenaLoadout } from '../catalog.js';
+import { arenaVehicles, arenaLoadout, garageLoadout, normalizeSave } from '../catalog.js';
 import { GamePhysics } from '../physics.js';
 import { loadoutEffects } from '../gameplay.js';
 const require = createRequire(import.meta.url);
@@ -80,11 +80,14 @@ test('every arena model uses its fixed maximum loadout and Nitro cooling on the 
   for (const vehicle of arenaVehicles) clients.push({ ...await connect(`ws://127.0.0.1:${port}/arena`), vehicle: vehicle.id });
   const host = clients[0];
   // A local save or injected payload cannot replace the arena's equipment.
-  const tampered = { upgrades: { engine: 0, suspension: 0, tires: 0, cooling: 0 }, parts: { engine: 'racing', boost: 'none' } };
+  const tampered = { garage: garageLoadout(normalizeSave({ vehicle: 'truck', unlocked: ['truck'] })),
+    upgrades: { engine: 0, suspension: 0, tires: 0, cooling: 0 }, parts: { engine: 'racing', boost: 'none' } };
   send(host.socket, 'create', { vehicle: host.vehicle, map: 'coast', distance: 10000, ...tampered });
   const { room } = await nextMessage(host.socket, message => message.type === 'room' && message.room?.code);
+  assert.equal(room.vehicleMode, 'max');
+  assert.equal(room.loadouts, undefined);
   for (const client of clients.slice(1)) {
-    send(client.socket, 'join', { code: room.code, vehicle: client.vehicle, ...tampered });
+    send(client.socket, 'join', { code: room.code, vehicleMode: 'garage', vehicle: client.vehicle, ...tampered });
     await nextMessage(client.socket, message => message.type === 'room' && message.room?.players.some(player => player.id === client.welcome.id));
     send(client.socket, 'ready', { ready: true });
   }
@@ -121,6 +124,44 @@ test('every arena model uses its fixed maximum loadout and Nitro cooling on the 
     const expectedRecovery = loadoutEffects(arenaLoadout(player.vehicle).parts, arenaLoadout(player.vehicle).upgrades).nitroRecovery;
     assert.ok(Math.abs(player.nitro - Math.min(100, before.nitro + afterInputTime * expectedRecovery)) < 0.2, 'maximum cooling controls Nitro recovery');
   }
+});
+
+test('a Dune Buggy wedged on its roof on the coast crashes while the rival keeps racing', async t => {
+  const reset = GamePhysics.prototype.reset;
+  t.mock.method(GamePhysics.prototype, 'reset', function (options) {
+    const state = reset.call(this, options);
+    if (this.config.vehicle === 'buggy') {
+      // Let real contacts settle the car near -132° and run through most of
+      // its recovery window before handing the simulation back to the server.
+      Object.assign(state, { y: 1.5, angle: -128 * Math.PI / 180 });
+      for (let i = 0; i < 4.75 * 60; i++) this.update(1 / 60);
+    }
+    return state;
+  });
+  const app = await createGameServer({ arena: { countdownMs: 30 } });
+  t.after(() => app.close());
+  const port = await listen(app.server);
+  const url = `ws://127.0.0.1:${port}/arena`;
+  const host = await connect(url), rival = await connect(url);
+  send(host.socket, 'create', { vehicle: 'buggy', map: 'coast' });
+  const { room } = await nextMessage(host.socket, message => message.type === 'room' && message.room?.code);
+  send(rival.socket, 'join', { code: room.code });
+  await nextMessage(host.socket, message => message.type === 'room' && message.room?.players.length === 2);
+  send(rival.socket, 'ready', { ready: true });
+  await nextMessage(host.socket, message => message.type === 'room' && message.room?.players.every(player => player.ready));
+  send(host.socket, 'start');
+  const buggy = message => message.players.find(player => player.id === host.welcome.id);
+  const start = await nextMessage(host.socket, message => message.type === 'snapshot' && message.status === 'countdown');
+  const tilt = Math.abs(buggy(start).state.angle) * 180 / Math.PI;
+  assert.ok(tilt > 120 && tilt < 135, 'the buggy rests just outside the old rollover threshold');
+  assert.equal(buggy(start).state.crashed, false, 'the initial impact must remain recoverable');
+  const snapshot = await nextMessage(rival.socket, message => message.type === 'snapshot' && buggy(message).status === 'crashed');
+  const { stuckTime } = buggy(snapshot).state;
+  assert.ok(stuckTime >= 5 && stuckTime < 5.15, 'the server must allow five seconds for recovery, plus at most one server tick');
+  assert.equal(buggy(snapshot).state.crashReason, 'rollover');
+  assert.equal(buggy(snapshot).finishTime, null);
+  assert.equal(snapshot.status, 'racing');
+  assert.equal(snapshot.players.find(player => player.id === rival.welcome.id).status, 'racing');
 });
 
 test('arena validates model choices, resets readiness on change and preserves choices across resume and rematch', async t => {
@@ -180,6 +221,91 @@ test('arena validates model choices, resets readiness on change and preserves ch
   assert.equal(rematch.room.players.find(player => player.id === host.welcome.id).vehicle, 'rally');
   assert.equal(rematch.room.players.find(player => player.id === rivalId).vehicle, 'hotrod');
   assert.equal(rematch.room.players.find(player => player.id === rivalId).ready, false);
+});
+
+test('garage rules follow the host, use each real build on street, and survive reconnect and rematch', async t => {
+  const app = await createGameServer({ arena: { countdownMs: 170, duration: .75, inputTimeoutMs: 2000 } });
+  t.after(() => app.close());
+  const port = await listen(app.server);
+  const url = `ws://127.0.0.1:${port}/arena`;
+  const host = await connect(url);
+  let guest = await connect(url);
+  const hostId = host.welcome.id, guestId = guest.welcome.id;
+  const formula = garageLoadout(normalizeSave({ vehicle: 'formula', unlocked: ['formula'],
+    upgrades: { formula: { engine: 5, cooling: 3, turbo: 4 } },
+    ownedParts: { formula: ['engine:racing', 'tires:road', 'boost:pulse', 'protection:rollcage'] },
+    parts: { formula: { engine: 'racing', tires: 'road', boost: 'pulse', protection: 'rollcage' } },
+    ownedStyles: { formula: ['paint:yellow', 'rims:sport'] }, styles: { formula: { paint: '#e4b33b', rims: 'sport' } } }));
+  const truck = garageLoadout(normalizeSave({ vehicle: 'truck', unlocked: ['truck'], upgrades: { truck: { engine: 2 } } }));
+  const jeep = garageLoadout(normalizeSave());
+  const error = client => nextMessage(client.socket, message => message.type === 'error');
+  const update = (client, predicate) => nextMessage(client.socket, message => message.type === 'room' && predicate(message.room));
+  send(host.socket, 'create', { vehicleMode: 'other' });
+  assert.equal((await error(host)).code, 'BAD_MODE');
+  send(host.socket, 'create', { vehicleMode: 'garage', garage: { ...formula, upgrades: { ...formula.upgrades, engine: 9 } } });
+  assert.equal((await error(host)).code, 'BAD_LOADOUT');
+  send(host.socket, 'create', { vehicleMode: 'garage', garage: formula, map: 'street', distance: 500, difficulty: 'extreme' });
+  const { room } = await update(host, room => room?.code);
+  assert.equal(room.vehicleMode, 'garage');
+  assert.equal(room.map, 'street');
+  assert.deepEqual(room.loadouts[hostId], formula);
+  send(guest.socket, 'join', { code: room.code, vehicleMode: 'max', vehicle: 'jeep' });
+  assert.equal((await error(guest)).code, 'BAD_LOADOUT');
+  send(guest.socket, 'join', { code: room.code, vehicle: 'rally', garage: jeep });
+  const joined = await update(host, room => room.players.length === 2);
+  assert.equal(joined.room.players[1].vehicle, 'jeep');
+  send(guest.socket, 'ready', { ready: true });
+  await update(host, room => room.players.length === 2 && room.players.every(p => p.ready));
+  send(guest.socket, 'vehicle', { garage: { ...truck, parts: { ...truck.parts, boost: 'unknown' } } });
+  assert.equal((await error(guest)).code, 'BAD_LOADOUT');
+  send(guest.socket, 'vehicle', { garage: truck });
+  const changed = await update(host, room => room.players[1]?.vehicle === 'truck');
+  assert.equal(changed.room.players[1].ready, false);
+  assert.deepEqual(changed.room.loadouts[guestId], truck);
+  const token = guest.welcome.token;
+  await new Promise(resolve => { guest.socket.once('close', resolve); guest.socket.close(); });
+  await update(host, room => room.players[1]?.connected === false);
+  guest = await connect(url);
+  send(guest.socket, 'resume', { token });
+  const resumed = await update(guest, room => room.players[1]?.connected);
+  assert.deepEqual(resumed.room.loadouts, { [hostId]: formula, [guestId]: truck });
+  await update(host, room => room.players[1]?.connected && room.players[1]?.vehicle === 'truck');
+  send(guest.socket, 'ready', { ready: true });
+  await update(host, room => room.players[1]?.ready);
+  send(host.socket, 'start');
+  const countdown = await nextMessage(host.socket, message => message.type === 'snapshot' && message.status === 'countdown');
+  assert.equal(countdown.distance, 500);
+  assert.equal(countdown.loadouts, undefined, 'do not resend all builds in each position update');
+  const controls = { gas: 1, brake: 0, boost: 1 };
+  send(host.socket, 'input', controls);
+  send(guest.socket, 'input', controls);
+  send(host.socket, 'vehicle', { garage: jeep });
+  assert.equal((await error(host)).code, 'NOT_LOBBY');
+  const race = await nextMessage(host.socket, message => message.type === 'snapshot' && message.status === 'racing' && message.players[0].state.time >= .25);
+  for (const [index, build] of [formula, truck].entries()) {
+    const racer = race.players[index];
+    const expected = new GamePhysics({ map: 'street', difficulty: 'extreme', ...build });
+    for (let i = 0; i < Math.round(racer.state.time * 240); i++) expected.update(1 / 240, controls);
+    assert.equal(racer.vehicle, build.vehicle);
+    assert.equal(racer.fuel, 100);
+    assert.equal(racer.state.x, expected.state.x);
+    assert.equal(racer.state.vx, expected.state.vx);
+    assert.equal(racer.state.wheelRadius, expected.state.wheelRadius);
+    assert.equal(racer.state.boosting, index === 0);
+  }
+  const effects = loadoutEffects(formula.parts, formula.upgrades);
+  assert.ok(Math.abs(race.players[0].nitro - (100 - race.players[0].state.time * effects.nitroDrain)) < .15);
+  assert.equal(race.players[0].recoveries, 1);
+  assert.equal(race.players[1].nitro, 0);
+  assert.equal(race.players[1].recoveries, 0);
+  await update(host, room => room.status === 'finished');
+  send(host.socket, 'rematch');
+  const next = await update(host, room => room.status === 'lobby');
+  assert.equal(next.room.players[1].ready, false);
+  assert.equal(next.room.players[1].vehicle, 'truck');
+  assert.equal(next.room.players[1].connected, true);
+  assert.deepEqual(next.room.loadouts, resumed.room.loadouts);
+  assert.equal(next.room.vehicleMode, 'garage');
 });
 
 test('only the host can configure a valid distance, and every race starts with five seconds to prepare', async t => {

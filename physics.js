@@ -4,11 +4,13 @@
  */
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-// Leave time to slide, rock or recover before ending an upside-down run.
-const ROLLOVER_COS_LIMIT = -Math.cos(Math.PI / 4);
-const ROLLOVER_STUCK_SPEED = 0.1;
-const ROLLOVER_STUCK_ANGULAR_SPEED = 0.05;
-const ROLLOVER_STUCK_DURATION = 1.5;
+// A car can balance on a bumper or slanted roof as well as directly on its roof.
+export const STUCK_SECONDS = 5;
+export const START_X = 6;
+export const STREET_STRAIGHT = 500;
+// Move the entire hill profile, including its gradual difficulty ramp, beyond
+// the test straight. World coordinates start before the player's odometer.
+const STREET_OFFSET = START_X + STREET_STRAIGHT - 12;
 const smooth = (value) => {
   const t = clamp(value, 0, 1);
   return t * t * (3 - 2 * t);
@@ -23,11 +25,13 @@ const TERRAIN_WAVES = {
   forest: [[2.6, 0.1, 0.2], [1.05, 0.245, 0.5], [0.5, 0.46, 0], [0.18, 0.86, 0.2]],
   canyon: [[4.6, 0.061, 0], [1.2, 0.156, 0.8], [0.55, 0.35, 0.2], [0.22, 0.69, 0]],
   coast: [[1.9, 0.072, 0], [0.66, 0.173, 0.3], [0.22, 0.36, 0], [0.09, 0.64, 0]],
+  street: [[2.2, 0.052, 0], [0.84, 0.116, 0], [0.22, 0.197, 0]],
 };
 
 // Height, slope and curvature share one sample in the collision solver. The
 // previous finite difference slope evaluated the entire terrain twice per query.
 function terrainSample(x, map, difficulty, out) {
+  if (map === 'street') x -= STREET_OFFSET;
   const p = x - 12;
   if (p <= 0) {
     out.height = out.slope = out.curvature = 0;
@@ -54,7 +58,7 @@ function terrainSample(x, map, difficulty, out) {
     const value = a * Math.sin(phase);
     h += value; d += a * frequency * Math.cos(phase); dd -= value * frequency * frequency;
   }
-  if (extreme) {
+  if (extreme && map !== 'street') {
     const value = 0.2 * Math.sin(p * 0.98);
     h += value; d += 0.196 * Math.cos(p * 0.98); dd -= value * 0.98 * 0.98;
   }
@@ -72,9 +76,10 @@ const slopeSample = { height: 0, slope: 0, curvature: 0 };
 const HULL_GRID = 8;
 const HULL_CLEARANCE = 5 / (2 * HULL_GRID) + 0.008;
 
-/** Choppy, continuous terrain. The first twelve metres remain level for takeoff. */
+/** The rendered road and the contact solver share the same start and profile. */
 export function terrainHeight(x, map = 'meadow', difficulty = 'hard') {
   const stage = mapName(map);
+  if (stage === 'street') x -= STREET_OFFSET;
   const p = x - 12;
   const fade = smooth(p / 18);
   if (!fade) return 0;
@@ -88,7 +93,7 @@ export function terrainHeight(x, map = 'meadow', difficulty = 'hard') {
     const wave = waves[i];
     height += wave[0] * Math.sin(p * wave[1] + wave[2]);
   }
-  const chop = extreme ? 0.2 * Math.sin(p * 0.98) : 0;
+  const chop = extreme && stage !== 'street' ? 0.2 * Math.sin(p * 0.98) : 0;
   return fade * multiplier * (height + chop);
 }
 
@@ -110,6 +115,16 @@ export const VEHICLE_TUNING = Object.freeze({
   pickup: { mass: 305, wheelbase: 3.25, radius: 0.59, drop: 0.73, inertia: 2.85, engine: 8.2, speed: 31, grip: 1.7, air: 1.18 },
   supercar: { mass: 210, wheelbase: 2.95, radius: 0.42, drop: 0.48, inertia: 2.65, engine: 8.8, speed: 43, grip: 1.48, air: 1.13 },
   safari: { mass: 325, wheelbase: 3.3, radius: 0.62, drop: 0.77, inertia: 3.25, engine: 8.1, speed: 25, grip: 1.95, air: 1.08 },
+  rallyvan: { mass: 278, wheelbase: 3.16, radius: 0.5, drop: 0.61, inertia: 2.94, engine: 7.4, speed: 27, grip: 1.62, air: 1.15 },
+  snowcat: { mass: 376, wheelbase: 2.97, radius: 0.68, drop: 0.85, inertia: 3.08, engine: 8.8, speed: 22, grip: 2.08, air: 1.03 },
+  tractor: { mass: 360, wheelbase: 2.77, radius: 0.76, drop: 0.81, inertia: 2.57, engine: 9.7, speed: 18, grip: 2, air: 1.02 },
+  deserttruck: { mass: 354, wheelbase: 3.43, radius: 0.68, drop: 0.84, inertia: 3.47, engine: 8.9, speed: 33, grip: 1.83, air: 1.25 },
+  speedster: { mass: 187, wheelbase: 2.91, radius: 0.48, drop: 0.56, inertia: 2.23, engine: 8.25, speed: 34, grip: 1.44, air: 1.53 },
+  formula: { mass: 192, wheelbase: 3.32, radius: 0.45, drop: 0.46, inertia: 3.15, engine: 9.2, speed: 45, grip: 1.58, air: 1.04 },
+  dirtbike: { mass: 115, wheelbase: 2.35, radius: 0.49, drop: 0.6, inertia: 1.62, engine: 7.6, speed: 29, grip: 1.53, air: 2.22 },
+  ev: { mass: 221, wheelbase: 2.35, radius: 0.47, drop: 0.55, inertia: 1.97, engine: 8.6, speed: 28.5, grip: 1.59, air: 1.48 },
+  amphibian: { mass: 295, wheelbase: 2.96, radius: 0.65, drop: 0.86, inertia: 2.76, engine: 8.3, speed: 28, grip: 1.86, air: 1.46 },
+  firetruck: { mass: 440, wheelbase: 3.5, radius: 0.63, drop: 0.73, inertia: 3.95, engine: 8.5, speed: 24.5, grip: 1.9, air: 0.89 },
 });
 
 // Collision outlines follow the rendered bumpers, underbody and roof, in metres
@@ -127,22 +142,35 @@ export const VEHICLE_HULLS = Object.freeze({
   pickup: [[-2.25, -0.42], [-2.25, 0.65], [-0.7, 0.65], [-0.61, 1.55], [0.6, 1.55], [1.02, 0.65], [2.25, 0.48], [2.25, -0.42]],
   supercar: [[-2.2, -0.38], [-2.2, 0.62], [-1.15, 0.6], [-0.62, 1.18], [0.51, 1.18], [1.08, 0.55], [2.2, 0.3], [2.2, -0.38]],
   safari: [[-2.2, -0.46], [-2.2, 0.65], [-1.72, 0.9], [-1.5, 1.85], [0.69, 1.85], [1.02, 0.73], [2.2, 0.6], [2.2, -0.46]],
+  rallyvan: [[-2.25, -.42], [-2.18, 1.34], [-1.78, 1.87], [1.32, 1.87], [1.85, 1.48], [2.17, .66], [2.26, -.42]],
+  snowcat: [[-2.14, -.4], [-2.12, .91], [-1.17, .91], [-.91, 1.83], [.52, 1.83], [.96, .76], [1.74, .55], [2.27, .56], [2.42, -.6], [2.07, -.6]],
+  tractor: [[-1.99, -.4], [-2.08, .47], [-1.29, .55], [-1.16, 1.78], [.33, 1.78], [1.08, 1.59], [1.15, .72], [1.92, .68], [2.07, -.42]],
+  deserttruck: [[-2.3, -.44], [-2.28, 1.06], [-1.86, 1.54], [-.3, 1.76], [1.38, 1.76], [1.98, 1.42], [2.27, .48], [2.34, -.44]],
+  speedster: [[-2.15, -.39], [-2.11, .38], [-1.08, .77], [-.7, 1.4], [.07, 1.4], [.39, 1.09], [1.76, .58], [2.16, .32], [2.17, -.39]],
+  formula: [[-2.33, -.32], [-2.3, .89], [-1.64, .89], [-.88, 1.13], [.24, 1.13], [.73, .54], [2.39, -.1], [2.39, -.33]],
+  dirtbike: [[-1.65, .23], [-1.63, .53], [-.69, .65], [-.5, 1.56], [.14, 1.56], [.86, 1.03], [1.61, .41], [.48, -.4], [-.54, -.4]],
+  ev: [[-1.73, -.39], [-1.69, .83], [-1.24, 1.44], [-.86, 1.57], [.52, 1.57], [1.15, .71], [1.68, .56], [1.79, -.39]],
+  amphibian: [[-2.17, -.1], [-2.28, .49], [-1.3, .6], [-.98, 1.38], [.17, 1.38], [.75, 1.02], [1.11, .61], [2.36, .67], [1.61, -.19], [1.13, -.43], [-1.44, -.43]],
+  firetruck: [[-2.34, -.43], [-2.32, 1.42], [-2.19, 1.89], [1.67, 1.89], [2.15, 1.56], [2.32, .64], [2.38, -.43]],
 });
 
 export const DEFAULT_PARTS = Object.freeze({ tires: 'allterrain', suspension: 'stock', engine: 'stock', gearbox: 'balanced', boost: 'none', tank: 'stock', utility: 'none', protection: 'none' });
 const tyreParts = {
-  road: { grip: 0.91, speed: 1.07, radius: 0.97, matches: ['coast'] },
+  road: { grip: 0.91, speed: 1.07, radius: 0.97, matches: ['coast', 'street'] },
   allterrain: { grip: 1, speed: 1, radius: 1, matches: ['meadow'] },
   mud: { grip: 1.15, speed: 0.94, radius: 1.06, matches: ['meadow', 'volcano', 'forest'] },
   paddle: { grip: 0.95, speed: 0.96, radius: 1.04, matches: ['desert'] },
   studded: { grip: 1.03, speed: 0.96, radius: 1, matches: ['alpine', 'moon'] },
   rock: { grip: 1.17, speed: 0.91, radius: 1.05, matches: ['canyon', 'volcano'] },
+  lunar: { grip: 1.16, speed: 0.95, radius: 1.07, matches: ['moon'] },
+  trail: { grip: 1.02, speed: 1.03, radius: 1.02, matches: ['meadow', 'forest'] },
 };
 const suspensionParts = {
   stock: { spring: 1, damping: 1, travel: 1, air: 1 },
   rally: { spring: 1.15, damping: 1.28, travel: 1.08, air: 1.1 },
   longtravel: { spring: 0.91, damping: 1.15, travel: 1.3, air: 1.08 },
   stiff: { spring: 1.38, damping: 1.1, travel: 0.87, air: 0.96 },
+  acro: { spring: 1.04, damping: 1.2, travel: 1.15, air: 1.25 },
 };
 const engineParts = {
   stock: { torque: 1, speed: 1, mass: 1 },
@@ -150,12 +178,20 @@ const engineParts = {
   racing: { torque: 1.15, speed: 1.18, mass: 0.99 },
   electric: { torque: 1.22, speed: 1.05, mass: 1.09 },
   hybrid: { torque: 1.16, speed: 1.1, mass: 1.06 },
+  sprint: { torque: 1.32, speed: 1.1, mass: 1.02 },
 };
 const gearParts = {
   balanced: { torque: 1, speed: 1 },
   short: { torque: 1.27, speed: 0.8 },
   long: { torque: 0.88, speed: 1.22 },
+  close: { torque: 1.13, speed: 1.06 },
 };
+const boostParts = {
+  nitro: { multiplier: 1.7, drain: 26 },
+  burst: { multiplier: 2.05, drain: 40 },
+  pulse: { multiplier: 1.5, drain: 17 },
+};
+export const nitroKit = id => Object.hasOwn(boostParts, id) ? boostParts[id] : null;
 
 /**
  * new GamePhysics({ map, difficulty, vehicle, upgrades, parts });
@@ -221,12 +257,13 @@ export class GamePhysics {
     this.engineForce = v.mass * (v.engine + engine * 0.55) * motor.torque * gears.torque * (1 + level('gearbox') * 0.035) * (1 + level('turbo') * 0.045);
     this.maxSpeed = (v.speed + engine * 1.1 + level('gearbox') * 0.45 + level('turbo') * 0.6) * motor.speed * gears.speed * tyre.speed;
     const matched = tyre.matches.includes(this.config.map);
-    const terrainGrip = ({ alpine: 0.8, desert: 0.9, volcano: 0.87, forest: 0.84, canyon: 0.93, coast: 1.06 })[this.config.map] || 1;
+    const terrainGrip = ({ alpine: 0.8, desert: 0.9, volcano: 0.87, forest: 0.84, canyon: 0.93, coast: 1.06, street: 1.1 })[this.config.map] || 1;
     this.grip = (v.grip + tires * 0.13) * tyre.grip * terrainGrip * (matched ? parts.tires === 'allterrain' ? 1.04 : 1.25 : 1);
     this.airControl = (v.air + suspension * 0.035 + level('handling') * 0.09) * shocks.air;
     this.brakeForce = 1.8 + level('brakes') * 0.15;
     this.brakeAirControl = 1 + level('brakes') * 0.025;
-    this.boostMultiplier = parts.boost === 'nitro' ? 1.7 + level('turbo') * 0.045 : 1;
+    const kit = nitroKit(parts.boost);
+    this.boostMultiplier = kit ? kit.multiplier + level('turbo') * 0.045 : 1;
     if (this.state) {
       this.state.wheelbase = this.wheelbase;
       this.state.wheelRadius = this.wheelRadius;
@@ -238,7 +275,7 @@ export class GamePhysics {
 
   reset(options = {}) {
     this.configure(options);
-    const x = Number.isFinite(options.x) ? options.x : 6;
+    const x = Number.isFinite(options.x) ? options.x : START_X;
     const slope = this.slope(x);
     const angle = Math.atan(slope);
     const restCompression = this.mass * this.gravity / (this.spring * 2);
@@ -253,6 +290,8 @@ export class GamePhysics {
       onGround: true,
       crashed: false,
       crashReason: '',
+      stuckTime: 0,
+      bodyContact: false,
       airtime: 0,
       totalAirtime: 0,
       time: 0,
@@ -280,7 +319,8 @@ export class GamePhysics {
     this._wheelSpeeds = [0, 0];
     this._wheelLoads = [0.5 * this.mass * this.gravity, 0.5 * this.mass * this.gravity];
     this._flightTime = 0;
-    this._rolloverTime = 0;
+    this._lastBodyContact = -Infinity;
+    this._stuckKind = '';
     this._accumulator = 0;
     this._contacts = [{}, {}];
     this._surface = { height: 0, slope: 0, curvature: 0 };
@@ -472,7 +512,7 @@ export class GamePhysics {
     const s = this.state;
     const gas = s.crashed ? 0 : clamp(Number(input.gas) || 0, 0, 1);
     const brake = s.crashed ? 0 : clamp(Number(input.brake) || 0, 0, 1);
-    const boost = !s.crashed && this.config.parts.boost === 'nitro' ? clamp(Number(input.boost) || 0, 0, 1) : 0;
+    const boost = !s.crashed && this.boostMultiplier > 1 ? clamp(Number(input.boost) || 0, 0, 1) : 0;
     s.boosting = boost > 0 && gas > 0;
     const speedLimit = this.maxSpeed * (1 + boost * 0.2);
     let fx = -s.vx * this.mass * (0.018 + Math.abs(s.vx) * 0.0014);
@@ -549,6 +589,11 @@ export class GamePhysics {
     }
     // Throttle raises the nose; braking tips it down during a jump.
     if (airborne && !s.crashed) torque += (gas - brake * this.brakeAirControl) * this.inertia * this.airControl;
+    if (this.config.parts.protection === 'gyro' && !gas && !brake && !s.crashed && this._flightTime > 0.1 && !s.bodyContact) {
+      const error = Math.atan(this.slope(s.x)) - s.angle;
+      const pitch = Math.atan2(Math.sin(error), Math.cos(error));
+      torque += this.inertia * clamp(7 * pitch - 4 * s.angularVelocity, -3, 3);
+    }
     s.vx = clamp(s.vx + fx / this.mass * dt, -12, speedLimit * 1.3);
     s.vy = clamp(s.vy + fy / this.mass * dt, -32, 24);
     s.angularVelocity = clamp(s.angularVelocity + torque / this.inertia * dt, -4.5, 4.5);
@@ -564,8 +609,6 @@ export class GamePhysics {
     s.groundedWheels = grounded;
     s.time += dt;
     s.distance = Math.max(s.distance, s.x - s.startX);
-    s.airtime = airborne ? s.airtime + dt : 0;
-    if (airborne) s.totalAirtime += dt;
     s.impact = Math.max(s.impact * Math.exp(-dt * 8), impact);
 
     const uncorrectedY = s.y;
@@ -573,20 +616,51 @@ export class GamePhysics {
     // Without a correction, the second pass would sample exactly the same
     // hull and wheels. Keep the full position solve for every actual impact.
     if (s.y !== uncorrectedY) touchingBody = this._solveSolidContacts(true) || touchingBody;
-    if (!s.crashed) {
-      const stuckUpsideDown = s.time > 0.3 && touchingBody
-        && Math.cos(s.angle) <= ROLLOVER_COS_LIMIT
-        && s.speed <= ROLLOVER_STUCK_SPEED
-        && Math.abs(s.angularVelocity) <= ROLLOVER_STUCK_ANGULAR_SPEED;
-      this._rolloverTime = stuckUpsideDown ? this._rolloverTime + dt : 0;
-      if (this._rolloverTime >= ROLLOVER_STUCK_DURATION) {
-        s.crashed = true;
-        s.crashReason = 'rollover';
-      }
-    }
+    // Roof/bumper contact is not a jump even if neither tyre can steer.
+    // Bridge brief losses of contact caused by the solver's tiny bounces.
+    if (touchingBody) this._lastBodyContact = s.time;
+    s.bodyContact = s.time - this._lastBodyContact <= 0.08;
+    if (s.bodyContact) this._flightTime = 0;
+    s.airtime = this._flightTime;
+    if (s.airtime > 0) s.totalAirtime += dt;
+    if (!s.crashed) this._checkStuck(dt, touchingBody, input);
     if (s.y < -100) {
       s.crashed = true;
       s.crashReason = 'fall';
+    }
+  }
+
+  _checkStuck(dt, touchingBody, input = {}) {
+    const s = this.state;
+    // A rollover is a body-contact wedge. It can use the roll cage rescue.
+    const rollover = s.bodyContact && s.groundedWheels !== 2
+      && !(s.onGround && Math.cos(s.angle) > 0.5);
+    // A car can also be pinned at a corner while both tyres remain on the road.
+    // Only count this when the player is actively trying to drive or reverse.
+    // Releasing the controls immediately gives the player a safe way to wait.
+    const gas = clamp(Number(input.gas) || 0, 0, 1);
+    const brake = clamp(Number(input.brake) || 0, 0, 1);
+    const boost = clamp(Number(input.boost) || 0, 0, 1);
+    const commanded = gas > 0.05 || brake > 0.05 || boost > 0.05 && gas > 0.05;
+    const propulsion = commanded && (s.groundedWheels > 0 || s.bodyContact);
+    const kind = rollover ? 'rollover' : propulsion ? 'propulsion' : '';
+    if (!kind) {
+      s.stuckTime = 0;
+      this._stuckKind = '';
+      return;
+    }
+    // Measure sustained displacement, not velocity spikes from individual
+    // contact impulses. Spinning the wheels in place does not restart the clock.
+    if (!s.stuckTime || kind !== this._stuckKind || Math.abs(s.angle - this._stuckAngle) > 0.18
+      || Math.hypot(s.x - this._stuckX, s.y - this._stuckY) > 0.28) {
+      this._stuckX = s.x; this._stuckY = s.y; this._stuckAngle = s.angle;
+      this._stuckKind = kind;
+      s.stuckTime = 0;
+    }
+    s.stuckTime += dt;
+    if (s.stuckTime >= STUCK_SECONDS && (kind === 'rollover' ? (touchingBody || s.bodyContact) : propulsion)) {
+      s.crashed = true;
+      s.crashReason = kind;
     }
   }
 
@@ -612,7 +686,7 @@ export class GamePhysics {
       visible.contactX = x - nx * this.wheelRadius; visible.contactY = y - ny * this.wheelRadius;
       visible.mountX = wheel.mountX; visible.mountY = wheel.mountY;
     }
-    s.airHeight = s.onGround ? 0 : Math.max(0, clearance);
+    s.airHeight = s.onGround || s.bodyContact ? 0 : Math.max(0, clearance);
   }
 }
 
