@@ -5,7 +5,7 @@ import { GameAudio, engineFrequency, trackGear } from './audio.js';
 import { stockPerformance } from './track-cars.js';
 import { vehicles, maps, characters, gameModes, bestKey, normalizeSave, arenaLoadout, garageLoadout, garageAppearance } from './catalog.js';
 import { loadoutEffects, advanceNitro, challengeProgress, recoverRollover, populatePickups, nextFuelDistance } from './gameplay.js';
-import { createShop } from './shop.js';
+import { createShop, vehiclePrice } from './shop.js';
 import { initPlatform, requestLandscape } from './app-platform.js';
 import { ArenaClient, interpolateState, selectArenaSpectator } from './arena-client.js';
 import { createArenaUI } from './arena-ui.js';
@@ -285,6 +285,7 @@ function updateWallet() {
     $(id).style.fontSize = length > 9 ? `${9 / length}em` : '';
   }
   $('modalCoins').textContent = format(save.coins);
+  $('modalGems').textContent = format(save.events.gems);
 }
 
 function updateProfile() {
@@ -375,14 +376,14 @@ function renderLobby() {
     const car = items[(index + offset + items.length) % items.length];
     return `<button type="button" class="feature small-car${car.name.length > 14 ? ' long-name' : ''}" data-carousel-offset="${offset}" aria-label="Xem ${car.name}">
       <strong>${car.name}</strong><span class="small-car-art" data-car="${car.id}"></span>
-      <span class="car-price">${save.unlocked.includes(car.id) ? 'Đã mở khóa' : badge('coin') + format(car.price)}</span>
+      <span class="car-price">${save.unlocked.includes(car.id) ? 'Đã mở khóa' : vehiclePrice(car, true)}</span>
     </button>`;
   };
   const [left, right] = stage ? eventsUI.sides() : [sideCar(-1), sideCar(1)];
   const spec = item.stock ? `<span class="stock-spec"><small>${item.spec}</small>${stockPerformance(item.stock)}</span>` : '';
   const art = online ? `${landscape('meadow')}<span class="featured-car rival" data-car="rally"></span><span class="featured-car buggy" data-car="buggy"></span><span class="featured-car player" data-car="jeep"></span><b class="arena-headline">2–4 người</b>`
     : stage ? `${landscape(item.id)}<span class="stage-car" data-car="${save.vehicle}" data-size="720"></span>`
-      : `${spec}<span class="car-spot" data-car="${item.id}" data-size="900"></span><span class="car-price">${locked ? badge('lock') + badge('coin') + format(item.price) + ' xu' : selected ? 'Đang chọn' : 'Chọn xe này'}</span>`;
+      : `${spec}<span class="car-spot" data-car="${item.id}" data-size="900"></span><span class="car-price">${locked ? badge('lock') + vehiclePrice(item) : selected ? 'Đang chọn' : 'Chọn xe này'}</span>`;
   const arrow = offset => `<button type="button" class="browse-arrow" data-carousel-step="${offset}" aria-label="${stage ? 'Địa hình' : 'Xe'} ${offset < 0 ? 'trước' : 'tiếp theo'}">${icon('chevron')}</button>`;
   $('carouselContent').innerHTML = `${left}${arrow(-1)}<button type="button" class="main-showcase${selected ? ' chosen' : ''}" data-carousel-offset="0" aria-label="${locked ? 'Mở khóa' : 'Chọn'} ${item.name}">${art}</button>${arrow(1)}${right}`;
   for (const slot of $('carouselContent').querySelectorAll('[data-car]')) {

@@ -176,16 +176,28 @@ test('the camera keeps a tuned track car visible at high speed even on a small s
   }
 });
 
-test('track car paint swatches use six different silhouettes with customizable paint and decals', () => {
+test('track car paint swatches use distinct silhouettes with customizable paint and decals', () => {
   const swatches = new Set();
-  for (const { id, stock } of vehicles.filter(car => car.stock)) {
+  const trackVehicles = vehicles.filter(car => car.stock);
+  for (const { id, stock } of trackVehicles) {
     assert.ok(vehicleSVG(id).includes(stock.paint));
     const svg = vehicleSVG(id, { paint: '#010203', decal: 'number' });
     assert.ok(svg.includes('#010203') && svg.includes('>07</text>'));
     assert.ok(!svg.includes('NaN') && !svg.includes('undefined'));
     swatches.add(svg);
   }
-  assert.equal(swatches.size, 6);
+  assert.equal(swatches.size, trackVehicles.length);
+});
+
+test('Formula Rossa keeps its yellow sidewalls separate from matching sport rims', t => {
+  const { context } = canvasRenderer(t);
+  const cache = new Map();
+  const wheel = { rim: 'sport', paint: '#ed302b', track: true, cache };
+  drawWheelArt(context, 20, wheel);
+  drawWheelArt(context, 20, { ...wheel, formula: true });
+  assert.equal(cache.size, 2);
+  assert.match(vehicleSVG('scuderia'), /#ffda44/);
+  assert.doesNotMatch(vehicleSVG('formula'), /#ffda44/);
 });
 
 test('spectator labels keep the local identity on its own car', () => {

@@ -99,14 +99,14 @@ test('garage mode exports only the chosen owned car and keeps solo progress isol
   assert.deepEqual(save, before);
 });
 
-test('the six track cars unlock in the garage only and keep their factory styles on reload', () => {
-  const ids = ['tecnica', 'sto', 'revuelto', 'urus', 'aventador', 'countach'];
+test('track cars unlock in the garage only and keep their factory styles on reload', () => {
+  const ids = ['tecnica', 'sto', 'revuelto', 'urus', 'aventador', 'countach', 'scuderia'];
   const old = normalizeSave({ coins: 8440, vehicle: 'formula', unlocked: ['formula'] });
   const cars = vehicles.filter(car => car.stock);
   assert.deepEqual(cars.map(car => car.id), ids);
-  assert.deepEqual(cars.map(car => car.name), ['Huracán Tecnica', 'Huracán STO', 'Revuelto', 'Urus SE', 'Aventador Ultimae', 'Countach LPI 800-4']);
-  assert.deepEqual(cars.map(car => car.number), ['23', '24', '25', '26', '27', '28']);
-  assert.equal(new Set(cars.map(({id}) => defaultStyle(id).paint)).size, 6);
+  assert.deepEqual(cars.map(car => car.name), ['Huracán Tecnica', 'Huracán STO', 'Revuelto', 'Urus SE', 'Aventador Ultimae', 'Countach LPI 800-4', 'Formula Rossa']);
+  assert.deepEqual(cars.map(car => car.number), ['23', '24', '25', '26', '27', '28', '29']);
+  assert.equal(new Set(cars.map(({id}) => defaultStyle(id).paint)).size, ids.length);
   for (const {id, price, stock} of cars) {
     assert.ok(price > 0);
     assert.equal(garageLoadout(old, id), null);

@@ -65,14 +65,15 @@ function trackRim(c, paint, low) {
   }
 }
 
-function paintWheel(c, rim, paint, quality, tires) {
+function paintWheel(c, rim, paint, quality, tires, formula) {
   const detailed = quality === 'high';
   const low = quality === 'low';
   c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
   disc(c,0,0,1, low ? '#263336' : radial(c,[[0,'#68736c'],[.38,'#3b4947'],[.79,'#243338'],[1,'#111e25']]));
   c.clip();
   // Shoulder lugs stay strictly inside the physical tyre circle.
-  const lugs = low ? 10 : tires === 'road' ? 24 : tires === 'rock' ? 16 : 20;
+  const slick = formula && (tires === 'allterrain' || tires === 'road');
+  const lugs = slick ? 0 : low ? 10 : tires === 'road' ? 24 : tires === 'rock' ? 16 : 20;
   for (let i = 0; i < lugs; i++) {
     c.save(); c.rotate(i / lugs * TAU);
     c.beginPath();
@@ -89,6 +90,16 @@ function paintWheel(c, rim, paint, quality, tires) {
     c.restore();
   }
   disc(c,0,0,.856,null,'#65716a',.025);
+  if (formula) {
+    // Broad sidewalls with a broken yellow band that spins with the hub.
+    disc(c, 0, 0, slick ? 1 : .86, low ? '#1e2229' : radial(c, [[0,'#151721'],[.71,'#32343d'],[.89,'#25272c'],[1,'#0d1116']]));
+    for (const start of [.14, Math.PI + .14]) {
+      c.beginPath(); c.arc(0, 0, slick ? .836 : .814, start, start + 2.84);
+      c.strokeStyle = '#ffda44'; c.lineWidth = .062; c.stroke();
+    }
+    const scale = rim === 'track' ? .79 : .89;
+    c.scale(scale, scale);
+  }
   if (rim === 'track') { trackRim(c, paint, low); c.restore(); return; }
   disc(c,0,0,.815,null,'#172b31',.055);
   disc(c,0,0,.655,null,'#6a766d',.023);
@@ -162,25 +173,25 @@ function paintWheel(c, rim, paint, quality, tires) {
 
 /** Wheel sprites retain their exact collision radius while rotating/squashing. */
 export function drawWheelArt(c, radius, { rim = 'classic', paint = '#ec7249', quality = 'high', tires = 'allterrain',
-  track = false, cache = wheelSprites, diameter = 2 * radius } = {}) {
+  track = false, formula = false, cache = wheelSprites, diameter = 2 * radius } = {}) {
   if (track && rim === 'sport') rim = 'track';
   // Keep small moving wheels close to display size while retaining fine garage lettering.
   const limit = quality === 'high' ? 192 : quality === 'medium' ? 128 : 80;
   const size = Math.min(limit, Math.max(48, Math.ceil((diameter * 1.4 - 1e-6) / 16) * 16));
-  const key = `${rim}:${paint}:${quality}:${tires}:${size}`;
+  const key = `${rim}:${paint}:${quality}:${tires}:${size}:${formula}`;
   let sprite = cache.get(key);
   if (!sprite && typeof document !== 'undefined') {
     sprite = document.createElement('canvas');
     sprite.width = sprite.height = size;
     const brush = sprite.getContext('2d');
     brush.translate(size/2,size/2); brush.scale(size/2,size/2);
-    paintWheel(brush,rim,paint,quality,tires);
+    paintWheel(brush,rim,paint,quality,tires,formula);
     if (cache.size >= MAX_SPRITES) cache.delete(cache.keys().next().value);
   }
   if (sprite) {
     cache.delete(key); cache.set(key, sprite);
     c.drawImage(sprite,-radius,-radius,radius*2,radius*2);
   } else {
-    c.save(); c.scale(radius,radius); paintWheel(c,rim,paint,quality,tires); c.restore();
+    c.save(); c.scale(radius,radius); paintWheel(c,rim,paint,quality,tires,formula); c.restore();
   }
 }

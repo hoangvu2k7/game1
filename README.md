@@ -2,7 +2,7 @@
 
 Game đua xe địa hình 2D dành cho màn hình ngang, với gara độ xe riêng.
 
-Trong gara, chọn Tự do, Nước rút 500 m hoặc Biểu diễn. Vuốt hoặc chạm nút mũi tên để xem xe và địa hình. Thanh bên dưới có các mục chọn xe, phụ tùng và nâng cấp. Cửa hàng có 28 xe, 11 nhân vật, 12 hạng nâng cấp và 8 nhóm phụ tùng. Mỗi xe lưu bản độ riêng.
+Trong gara, chọn Tự do, Nước rút 500 m hoặc Biểu diễn. Vuốt hoặc chạm nút mũi tên để xem xe và địa hình. Thanh bên dưới có các mục chọn xe, phụ tùng và nâng cấp. Cửa hàng có 29 xe, 11 nhân vật, 12 hạng nâng cấp và 8 nhóm phụ tùng. Mỗi xe lưu bản độ riêng.
 
 ## Chạy game
 
@@ -38,6 +38,12 @@ Chọn **Địa hình → Đường thẳng** để chạy trên mặt đường
 Chọn **Địa hình → Đường phố** và **Tự do**. Đoạn đường nhựa đầu tiên dài 500 m, bằng phẳng ở cả hai mức khó, có biển báo mỗi 100 m. Đồng hồ bắt đầu khi bạn nhấn ga lần đầu. Khi xe qua mốc 500 m, bảng thử xe giữ lại thời gian và tốc độ tại mốc để bạn so sánh các bản độ. Bạn có thể tiếp tục chạy qua các cầu vượt hoặc bấm **R** để thử lại.
 
 Chọn **Nước rút** để kết thúc lượt đua ngay tại vạch đích 500 m. Nếu đua cùng bạn bè, chọn **Đường phố** khi tạo phòng để game gợi ý cự ly 500 m. Bạn vẫn có thể nhập cự ly khác.
+
+## Formula Rossa
+
+Xe số 29 chuyên đua đường nhựa. Bản gốc tăng từ 0 lên 100 km/h trong 2,2 giây và đạt 400 km/h trên **Đường thẳng** khi giữ ga, nhanh nhất gara. Xe dùng được trong chế độ chơi đơn và phòng **Xe gara**.
+
+Vào **Chọn xe → Tất cả xe → trang 8** để mua với giá **10.000.000 xu vàng và 20.000 ngọc**. Nếu thiếu một trong hai, game giữ nguyên cả hai số dư. Để tặng xe miễn phí, chọn **Tạo mã → Xe → Formula Rossa** trong trang quản trị. Người chơi nhập mã trong gara và chọn **Dùng xe này**.
 
 ## Sáu mẫu Lamborghini trong gara
 
@@ -106,7 +112,7 @@ GitHub Pages phục vụ bản web tĩnh ở đường dẫn `/game1/`. Workflow
 
 ## Nội dung
 
-- 28 xe có khung, bánh, lực kéo và tốc độ riêng, gồm sáu mẫu Lamborghini thiên về tăng tốc và giữ tốc độ cao trên đường nhựa.
+- 29 xe có khung, bánh, lực kéo và tốc độ riêng, gồm Formula Rossa và sáu mẫu Lamborghini chuyên chạy đường nhựa.
 - 10 bản đồ gồm Đồi gãy, Cồn cát, Mặt trăng, Đèo băng, Núi lửa, Rừng sương, Hẻm núi đỏ, Bờ biển, Đường phố và Đường thẳng. Mỗi bản đồ có hai mức Thử thách và Cực hạn.
 - Chơi một mình có 3 chế độ. Tự do để chinh phục kỷ lục đường dài. Nước rút yêu cầu cán đích 500 m trong 90 giây. Biểu diễn yêu cầu ghi 500 điểm trong 90 giây từ những cú bay và lần tiếp đất an toàn trên địa hình có dốc.
 - 11 nhân vật phong cách khác nhau; 5 nhân vật mới gồm Phi công, Tay trượt tuyết, Thợ mỏ, DJ tai mèo và Bóng đêm. Mở khóa một lần và dùng trên mọi xe. Ngoại hình nhân vật không làm thay đổi chỉ số.
@@ -156,7 +162,7 @@ Xem [ANDROID.md](ANDROID.md) để mở dự án Android Studio và xuất APK. 
 - arena-client.js, arena-ui.js, arena.css: kết nối đấu trường, phòng chờ và bảng xếp hạng.
 - server.cjs, arena-server.cjs, render.yaml: máy chủ web, mô phỏng đấu trường qua WebSocket và cấu hình Render Free.
 - catalog.js, shop.js: danh mục, dữ liệu lưu và giao dịch.
-- `track-cars.js` chứa thông số gốc, giá và màu sơn của sáu mẫu Lamborghini.
+- `track-cars.js` chứa thông số gốc, giá và màu sơn của Formula Rossa và sáu mẫu Lamborghini.
 - physics.js: đường đua, giảm xóc và chuyển động.
 - renderer.js, vehicle-art.js: phong cảnh, xe, sơn/mâm/tem.
 - app-platform.js, sw.js, manifest.webmanifest: hướng màn hình, PWA, offline.

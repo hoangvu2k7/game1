@@ -25,9 +25,9 @@ export const vehicles = [
   { id: 'amphibian', name: 'Tide Runner', number: '21', price: 10400, description: 'Thân xe dáng thuyền với mũi vát cao, dễ vượt gờ đá và lòng chảo.', spec: 'GẦM CAO · VƯỢT GỜ', speed: 67, grip: 88, stability: 83 },
   { id: 'firetruck', name: 'Rescue 22', number: '22', price: 11800, description: 'Xe cứu hỏa có trục dài và lực kéo lớn. Giữ thăng bằng tốt khi xuống dốc.', spec: 'CỨU HỎA · ĐẦM CHẮC', speed: 54, grip: 89, stability: 98 },
   ...Object.entries(trackCars).map(([id, car]) => ({
-    id, name: car.name, number: car.number, price: car.price, description: car.description,
-    spec: 'LAMBORGHINI · ' + car.motor + ' · ' + car.hp + ' HP · ' + car.drive,
-    speed: 100, grip: car.drive === 'AWD' ? 92 : 84, stability: id === 'urus' ? 91 : 98,
+    id, name: car.name, number: car.number, price: car.price, gemPrice: car.gemPrice ?? 0, description: car.description,
+    spec: car.spec ?? ('LAMBORGHINI · ' + car.motor + ' · ' + car.hp + ' HP · ' + car.drive),
+    speed: 100, grip: id === 'scuderia' ? 98 : car.drive === 'AWD' ? 92 : 84, stability: id === 'urus' ? 91 : 98,
     stock: car,
   })),
 ];

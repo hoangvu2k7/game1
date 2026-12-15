@@ -7,7 +7,7 @@
 .garage-panel .modal-heading .eyebrow{display:none}
 .garage-panel .modal-heading-actions{display:flex;align-items:center;gap:var(--shop-gap)}
 .garage-panel .modal-heading .wallet{font-size:clamp(12px,calc(var(--u)*1.5),22px);color:#ffe26c}
-.garage-panel .modal-heading .wallet .icon{color:#ffdc43;width:22px;height:22px}
+.garage-panel #modalGems{color:#86ebff}
 .garage-panel .close-button{width:clamp(27px,calc(var(--u)*3),40px);height:clamp(27px,calc(var(--u)*3),40px);background:#1e2a34;border:1px solid #8ca5b4;border-radius:3px;color:#f5f7f8}
 .garage-panel .garage-layout{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,26fr) minmax(0,74fr);gap:var(--shop-gap);margin:var(--shop-gap) 0 0}
 .garage-panel .garage-preview{display:flex;flex-direction:column;min-width:0;min-height:0;padding:clamp(8px,calc(var(--u)*1),15px);overflow:hidden;border:1px solid #8aa4b34d;border-radius:3px;background:radial-gradient(ellipse at 50% 30%,#53829a66,transparent 75%),#18252f}
@@ -99,7 +99,6 @@
   .garage-panel{--shop-gap:5px;padding:7px;width:96vw}
   .garage-panel .modal-heading{padding-bottom:4px}
   .garage-panel .modal-heading h2{font-size:17px}
-  .garage-panel .modal-heading .wallet .icon{width:17px;height:17px}
   .garage-panel .garage-layout{grid-template-columns:minmax(0,24fr) minmax(0,76fr)}
   .garage-panel .garage-preview{padding:6px}
   .garage-panel .garage-preview>.eyebrow{font-size:6px}
@@ -148,7 +147,6 @@
   .garage-panel .modal-heading{padding-bottom:3px}
   .garage-panel .modal-heading h2{font-size:15px}
   .garage-panel .modal-heading .wallet{font-size:11px}
-  .garage-panel .modal-heading .wallet .icon{width:14px;height:14px}
   .garage-panel .close-button{width:23px;height:23px;min-height:0;min-width:0}
   .garage-panel .garage-layout{margin-top:4px;gap:5px;grid-template-columns:minmax(0,22fr) minmax(0,78fr)}
   .garage-panel .garage-preview{padding:5px}
@@ -194,6 +192,32 @@
   .garage-panel .part-stats{font-size:6px;line-height:1.15}
   .garage-panel>.modal-note{font-size:6px;line-height:1.05;margin-top:4px}
   .garage-panel>.modal-note .icon{width:8px;height:8px}
+}
+
+/* Give a lone car on the last page room for its full specs and price. */
+.garage-panel .vehicle-card:only-child {
+  grid-area:1 / 1 / -1 / -1; display:grid; grid-template-columns:53% minmax(0,1fr);
+  grid-template-rows:1fr auto auto 1fr; gap:clamp(5px,1.3vmin,16px) clamp(8px,2vmin,28px);
+  padding:clamp(7px,1.8vmin,24px); align-items:center;
+}
+.garage-panel .vehicle-card:only-child .card-art {
+  grid-row:1/-1; overflow:hidden; border-radius:4px; position:relative;
+  background:linear-gradient(155deg,transparent 46%,#ffffff0d 46% 47%,transparent 47%),
+    linear-gradient(180deg,#243948,#647c89 62%,#394e5b 63%,#202e39);
+}
+.garage-panel .vehicle-card:only-child .card-art .lobby-vehicle-art { height:auto; max-height:100%; transform:translateY(-15%); filter:drop-shadow(0 4px 3px #08101899) }
+.garage-panel .vehicle-card:only-child .card-kicker { display:block; grid-area:1/2; align-self:end; color:#b5d9ee; font-size:clamp(8px,1.45vmin,16px) }
+.garage-panel .vehicle-card:only-child h3 { display:block; grid-area:2/2; font-size:clamp(15px,3.6vmin,40px); text-align:left }
+.garage-panel .vehicle-card:only-child .track-spec {font-size:.58em}
+.garage-panel .vehicle-card:only-child>p { display:block; grid-area:3/2; color:#d7e6ee; margin:0; font-size:clamp(10px,1.8vmin,18px); line-height:1.4 }
+.garage-panel .vehicle-card:only-child .card-action { grid-area:4/2; align-self:start; min-height:clamp(25px,5vmin,56px); font-size:clamp(8px,1.65vmin,17px) }
+@media(max-height:480px) {
+  .garage-panel .vehicle-card:only-child>p {display:none}
+  .garage-panel .vehicle-card:only-child {grid-template-rows:1fr auto 0 1fr; row-gap:3px}
+}
+@media(max-width:680px) {
+  .garage-panel .modal-heading .wallet-label {display:none}
+  .garage-panel .vehicle-card:only-child {grid-template-columns:46% minmax(0,1fr)}
 }
 
 /* Expanded equipment catalog. */

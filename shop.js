@@ -3,11 +3,18 @@ import { loadoutEffects } from './gameplay.js';
 import { GamePhysics } from './physics.js';
 import { lobbyVehicleArt } from './lobby-art.js';
 import { stockPerformance } from './track-cars.js';
+import { badge } from './scenes.js';
 
 const $ = id => document.getElementById(id);
 const numberFormat = new Intl.NumberFormat('vi-VN');
 const format = n => numberFormat.format(Math.round(n));
 const icon = name => `<svg class="icon" aria-hidden="true"><use href="#icon-${name}"/></svg>`;
+
+export function vehiclePrice(item, compact = false) {
+  const coins = badge('coin') + format(item.price) + (compact ? '' : ' xu');
+  if (!item.gemPrice) return coins;
+  return `${coins} + ${badge('gem')}${format(item.gemPrice)}${compact ? '' : ' ngọc'}`;
+}
 
 const metricFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
 const effects = car => loadoutEffects(car.config.parts, car.config.upgrades);
@@ -69,9 +76,14 @@ export function createShop(save, { onChange, onNotice, onSound, onCustomize } = 
     if (!$('garageModal').classList.contains('hidden')) render();
     onChange?.(); onNotice?.(message); onSound?.();
   }
-  function spend(price, action, message) {
-    if (save.coins < price) { onNotice?.(`Cần thêm ${format(price - save.coins)} xu. Chinh phục đường đua để kiếm thêm nhé!`); return false; }
-    save.coins -= price; action(); commit(message); return true;
+  function spend(price, action, message, gemPrice = 0) {
+    const missing = [];
+    if (save.coins < price) missing.push(`${format(price - save.coins)} xu vàng`);
+    if (save.events.gems < gemPrice) missing.push(`${format(gemPrice - save.events.gems)} ngọc`);
+    if (missing.length) { onNotice?.(`Cần thêm ${missing.join(' và ')}.`); return false; }
+    save.coins -= price;
+    save.events.gems -= gemPrice;
+    action(); commit(message); return true;
   }
   function selectVehicle(id) {
     const selected = vehicles.find(item => item.id === id);
@@ -82,7 +94,7 @@ export function createShop(save, { onChange, onNotice, onSound, onCustomize } = 
       if (!owned) save.unlocked.push(id);
       save.vehicle = id;
       pages.vehicles = Math.floor(vehicles.indexOf(selected) / pageSize);
-    }, `${selected.name} đã sẵn sàng. Chọn Phụ tùng để chế bản độ của bạn.`);
+    }, `${selected.name} đã sẵn sàng. Chọn Phụ tùng để chế bản độ của bạn.`, owned ? 0 : selected.gemPrice);
   }
   function pageItems(items, group) {
     pages[group] = Math.max(0, Math.min(pages[group], Math.ceil(items.length / pageSize) - 1));
@@ -136,6 +148,7 @@ export function createShop(save, { onChange, onNotice, onSound, onCustomize } = 
     const v = vehicle(), u = save.upgrades[v.id];
     const current = new GamePhysics({ map: save.map, difficulty: save.difficulty, vehicle: v.id, upgrades: u, parts: save.parts[v.id] });
     $('modalCoins').textContent = format(save.coins);
+    $('modalGems').textContent = format(save.events.gems);
     if (tab === 'vehicles') {
       $('vehicleGrid').innerHTML = pageItems(vehicles, 'vehicles').map(item => {
         const owned = save.unlocked.includes(item.id), selected = v.id === item.id;
@@ -144,11 +157,11 @@ export function createShop(save, { onChange, onNotice, onSound, onCustomize } = 
           ${selected ? '<span class="selected-badge">ĐANG LẮP ĐỒ</span>' : owned ? '<span class="owned-badge">ĐÃ SỞ HỮU</span>' : ''}
           <div class="card-art" data-car="${item.id}"></div><span class="card-kicker">${item.number} / ${item.spec}</span>
           <h3>${item.name}${performance}</h3><p>${item.description}</p><div class="vehicle-stats"><span>Tốc độ <b>${item.speed}</b></span><span>Bám đường <b>${item.grip}</b></span></div>
-          <button class="card-action" data-vehicle="${item.id}" ${selected ? 'disabled' : ''}>${selected ? 'ĐANG CHỌN' : owned ? 'CHỌN XE' : `${icon('coin')} ${format(item.price)} XU · MỞ KHÓA`}</button></article>`;
+          <button class="card-action" data-vehicle="${item.id}" ${selected ? 'disabled' : ''}>${selected ? 'ĐANG CHỌN' : owned ? 'CHỌN XE' : `${vehiclePrice(item)} · MỞ KHÓA`}</button></article>`;
       }).join('');
       for (const slot of $('vehicleGrid').querySelectorAll('[data-car]')) {
         const id = slot.dataset.car;
-        slot.append(lobbyVehicleArt(id, vehicleStyle(id), save.parts[id], 432));
+        slot.append(lobbyVehicleArt(id, vehicleStyle(id), save.parts[id], slot.parentElement.matches(':only-child') ? 900 : 432));
       }
       $('vehicleCatalogCount').textContent = `${vehicles.length} CÁ TÍNH. VÔ SỐ CHUYẾN ĐI.`;
       renderPager('vehicles', vehicles.length);

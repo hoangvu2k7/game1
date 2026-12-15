@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { createGameServer } from '../server.cjs';
 import { createGiftApi } from '../gift-server.mjs';
-import { normalizeCode, MAX_USES } from '../gifts.js';
+import { normalizeCode, MAX_USES, prepareGift } from '../gifts.js';
+import { normalizeSave } from '../catalog.js';
 
 const id = () => randomBytes(16).toString('hex');
 const rewards = [{ kind: 'coins', amount: 4200 }, { kind: 'vehicle', id: 'buggy' }, { kind: 'gems', amount: 10 }];
@@ -119,6 +120,22 @@ test('static admin manages gifts in a separate session with logout and expiry', 
   const next = await login();
   clock.time += 4 * 3600 * 1000;
   assert.equal((await send(codes, null, { origin, authorization: 'Bearer ' + next.data.token })).status, 401);
+});
+
+test('a Formula Rossa gift code grants the car and its tuning without charging either currency', async t => {
+  const { login, send } = await setup(t);
+  const admin = await login();
+  const rewards = [{ kind: 'vehicle', id: 'scuderia' }, { kind: 'upgrade', vehicle: 'scuderia', id: 'gearbox', level: 2 }];
+  const created = await admin(codes, { rewards });
+  assert.equal(created.status, 201);
+  const { code } = created.data;
+  const result = await send(redeem, claim(code));
+  assert.equal(result.status, 200);
+  const save = normalizeSave({ coins: 42, events: { gems: 3 } });
+  const { next } = prepareGift(save, code, result.data.rewards);
+  assert.deepEqual(next.unlocked, ['jeep', 'scuderia']);
+  assert.equal(next.upgrades.scuderia.gearbox, 2);
+  assert.deepEqual([next.vehicle, next.coins, next.events.gems], ['jeep', 42, 3]);
 });
 
 test('creation rejects invalid limits, dates and inventory, and fetches rewards only from its own record', async t => {

@@ -98,11 +98,13 @@
 .small-car-art { display:block; width:100%; height:100%; transform:translateY(-4%) }
 .car-price { font-size:calc(2.85 * var(--s)); font-family:var(--comic); text-transform:uppercase; top:87%; left:50%; transform:translateX(-50%); color:#fff4d4; white-space:nowrap }
 .small-car .car-price { font-size:.85em; top:96% }
+.small-car .car-price:has(.sticker + .sticker) { font-size:.73em }
 .small-car.long-name>strong { font-size:.81em }
 .main-showcase .stock-spec { position:absolute; top:2%; left:0; width:100%; display:grid; gap:.24em; font:800 calc(2.2 * var(--s))/1.15 Arial,sans-serif; letter-spacing:.02em; color:#e2fca6; text-shadow:0 1px 3px #101726; text-transform:none; z-index:1 }
 .stock-spec small { color:#d3e9f9; font-size:.82em; letter-spacing:.06em }
 .stock-spec + .car-spot { transform:translateY(-9%) scale(1.04) }
 .stock-spec + .car-spot[data-car="urus"] { transform:translateY(-6%) scale(.97) }
+.stock-spec + .car-spot[data-car="scuderia"] { transform:translateY(-13%) scale(1.04) }
 #vehicleCatalogBtn { font-size:max(9px,calc(1.84 * var(--s))); padding:0 .9em; position:static }
 .choosing-car .lobby-tools { top:62.3% }
 .main-showcase .car-price { z-index:3; background:#102032ea; border-radius:calc(.5 * var(--s)); padding:.18em .44em }

@@ -98,7 +98,8 @@ export function createWorkshop(save, { onApply, onSound }) {
     for (const canvas of grid.querySelectorAll('canvas')) {
       const id = canvas.closest('button').dataset.fit, ctx = canvas.getContext('2d');
       ctx.translate(72, 72);
-      if (kind === 'rims') drawWheelArt(ctx, 66, { rim: id, track: !!trackCars[save.vehicle], paint: paints.find(item => item.id === draft.paint).color, tires: save.parts[save.vehicle].tires });
+      if (kind === 'rims') drawWheelArt(ctx, 66, { rim: id, track: !!trackCars[save.vehicle], formula: save.vehicle === 'scuderia',
+        paint: paints.find(item => item.id === draft.paint).color, tires: save.parts[save.vehicle].tires });
       else { ctx.scale(1.05, 1.05); drawCompanion(ctx, id); }
     }
     preview();

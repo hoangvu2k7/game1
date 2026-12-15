@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GamePhysics, terrainHeight, terrainSlope, VEHICLE_TUNING, VEHICLE_HULLS, DEFAULT_PARTS, STREET_STRAIGHT } from '../physics.js';
-import { maps, vehicles, defaultParts, arenaLoadout } from '../catalog.js';
+import { maps, vehicles, defaultParts, arenaLoadout, upgrades, MAX_UPGRADE_LEVEL } from '../catalog.js';
 
 /** Simulate wall-clock time with the same public API used by the game. */
 function simulate(game, seconds, input = {}, fps = 120) {
@@ -110,8 +110,8 @@ test('every stock vehicle can complete the street sprint at full throttle withou
   }
 });
 
-test('the six stock track cars reach their advertised acceleration and top speeds on the straight', () => {
-  const references = { tecnica:[3.2,325,7], sto:[3,310,7], revuelto:[2.5,350,8], urus:[3.4,312,8], aventador:[2.8,355,7], countach:[2.8,355,7] };
+test('stock track cars reach their advertised acceleration and top speeds on the straight', () => {
+  const references = { tecnica:[3.2,325,7], sto:[3,310,7], revuelto:[2.5,350,8], urus:[3.4,312,8], aventador:[2.8,355,7], countach:[2.8,355,7], scuderia:[2.2,400,8] };
   for (const [vehicle, [seconds, kmh, gears]] of Object.entries(references)) {
     const { stock } = vehicles.find(car => car.id === vehicle);
     assert.deepEqual([stock.zeroTo100, stock.topKmh, stock.gears], [seconds, kmh, gears]);
@@ -129,6 +129,22 @@ test('the six stock track cars reach their advertised acceleration and top speed
       while (s.vx > .9 && s.time < 32) car.update(1 / 60, { brake: 1 });
       assert.ok(s.vx <= .9 && s.distance - beforeBrake < 260, vehicle + ' must brake from top speed');
       assert.equal(s.crashed, false);
+    }
+  }
+});
+
+test('Formula Rossa leads the garage at 400 km/h stock and stays fastest with equal upgrades', () => {
+  const maxLevels = Object.fromEntries(upgrades.map(({ id }) => [id, MAX_UPGRADE_LEVEL]));
+  for (const levels of [{}, maxLevels]) {
+    const run = vehicle => {
+      const car = new GamePhysics({ map: 'straight', vehicle, upgrades: levels });
+      return simulate(car, 25, { gas: 1 }, 60).vx * 3.6;
+    };
+    const rossa = run('scuderia');
+    if (levels === maxLevels) assert.ok(rossa > 400);
+    else assert.equal(Math.round(rossa), 400);
+    for (const { id } of vehicles) {
+      if (id !== 'scuderia') assert.ok(rossa > run(id), id);
     }
   }
 });

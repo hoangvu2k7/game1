@@ -143,6 +143,7 @@ export const VEHICLE_TUNING = Object.freeze({
   urus: trackTuning('urus', { mass: 292, wheelbase: 3.08, radius: .505, drop: .58, inertia: 3.4, grip: 1.91, air: 1.1 }),
   aventador: trackTuning('aventador', { mass: 218, wheelbase: 2.99, radius: .435, drop: .445, inertia: 2.95, grip: 1.82, air: 1.05 }),
   countach: trackTuning('countach', { mass: 212, wheelbase: 2.96, radius: .43, drop: .43, inertia: 2.86, grip: 1.88, air: 1.12 }),
+  scuderia: trackTuning('scuderia', { mass: 188, wheelbase: 3.32, radius: .45, drop: .46, inertia: 3.15, grip: 2.3, air: 1.04 }),
 });
 
 // Collision outlines follow the rendered bumpers, underbody and roof, in metres
@@ -176,6 +177,7 @@ export const VEHICLE_HULLS = Object.freeze({
   urus: [[-2.28,-.44],[-2.34,.76],[-1.22,1.37],[.31,1.37],[1.14,.74],[2.24,.5],[2.36,-.44]],
   aventador: [[-2.28,-.46],[-2.33,.51],[-1.25,.73],[-.7,1.08],[.2,1.08],[1.16,.5],[2.29,.13],[2.37,-.49]],
   countach: [[-2.26,-.46],[-2.32,.53],[-1.16,.7],[-.68,1.04],[.05,1.04],[1.18,.5],[2.32,.11],[2.34,-.48]],
+  scuderia: [[-2.33, -.49], [-2.3, .89], [-1.64, .89], [-.88, 1.13], [.24, 1.13], [.73, .54], [2.39, -.1], [2.39, -.49]],
 });
 
 export const DEFAULT_PARTS = Object.freeze({ tires: 'allterrain', suspension: 'stock', engine: 'stock', gearbox: 'balanced', boost: 'none', tank: 'stock', utility: 'none', protection: 'none' });

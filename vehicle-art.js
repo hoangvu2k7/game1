@@ -741,6 +741,70 @@ function formula(c, paint, quality, cabin) {
   }
 }
 
+function scuderia(c, paint, quality, cabin) {
+  const carbon = '#131821', white = '#fbfaf6';
+  // Two rear wing planes on a narrow pylon, above the exposed rear axle.
+  line(c, [[-1.64,.28],[-2.07,.05],[-2.02,-.76]], carbon, .096);
+  line(c, [[-2.08,-.05],[-2.04,-.7]], '#56606a', .022);
+  shape(c, [[-2.33,-.91],[-1.63,-.84],[-1.69,-.57],[-2.26,-.47]], paint, carbon, .044);
+  shape(c, [[-2.29,-.87],[-1.65,-.81],[-1.68,-.73],[-2.15,-.76]], white);
+  line(c, [[-2.3,-.78],[-2.07,-.71],[-1.71,-.69]], carbon, .024);
+  shape(c, [[-2.34,-.9],[-2.22,-.84],[-2.08,-.51],[-2.29,-.45]], paint, carbon, .029);
+
+  // Engine cover, airbox and seat behind the driver.
+  shape(c, [[-2.2,.12],[-1.88,-.2],[-1.54,-.39],[-.92,-.98],[-.78,-1.09],[-.52,-1.09],[-.37,-.56],[.48,-.48],[.68,.37],[-1.87,.4]], carbon, carbon, .042);
+  shape(c, [[-1.97,-.08],[-1.5,-.39],[-.85,-1.02],[-.91,-.54],[-1.13,.04]], '#39424e');
+  shape(c, [[-1.2,-.71],[-.84,-1.04],[-.52,-1.08],[-.38,-.51],[-.15,-.27],[-.85,.2],[-1.16,-.13]], paint);
+  shape(c, [[-1.3,-.62],[-.9,-.98],[-1.08,-.64],[-.87,.11],[-1.04,.14]], white);
+  shape(c, [[-.83,-1.05],[-.54,-1.06],[-.5,-.88],[-.76,-.79]], white);
+  line(c, [[-.53,-1.03],[-.49,-.9]], carbon, .083);
+  shape(c, [[-.77,-.7],[-.61,-.73],[-.6,-.61],[-.65,-.54],[-.75,-.6]], '#ffcb32', carbon, .015);
+  c = cabin(-.16, -.015, '#d02d2a', .75);
+
+  // Carbon halo and the low monocoque, tapering into a long pointed nose.
+  const halo = [[-.48,-.66],[-.34,-.87],[.26,-.92],[.4,-.86],[.61,-.38]];
+  line(c, halo, carbon, .073);
+  line(c, halo, '#555d67', .018);
+  shape(c, [[-1.46,.17],[-.75,-.39],[.12,-.37],[.43,-.5],[.71,-.47],[2.22,.09],[2.27,.24],[1.78,.22],[.66,.08],[.51,.41],[-1.39,.4]], paint, carbon, .038);
+  shape(c, [[.3,-.41],[.6,-.45],[2.16,.09],[.73,-.3]], '#fff2dc58');
+  shape(c, [[.5,.03],[.65,-.12],[1.86,.13],[1.84,.23],[.7,.13]], carbon);
+  // The white 1 on the nose stays clear of the player's sidepod decals.
+  shape(c, [[.74,-.31],[.86,-.364],[.96,-.335],[.86,-.12],[.76,-.15],[.83,-.282],[.75,-.255]], white, '#15182254', .009);
+  shape(c, [[-1.64,.18],[-1.31,.05],[-.81,-.29],[.18,-.35],[.47,-.24],[.43,.21],[.03,.32],[-.75,.28]], paint, '#521d284f', .026);
+  shape(c, [[-1.43,.13],[-1.04,-.09],[-.93,-.24],[-.77,.09],[-.54,.19],[-.1,.23],[.41,.16],[.38,.27],[-.62,.33]], white);
+  shape(c, [[.08,-.31],[.45,-.21],[.4,-.06],[.26,-.09]], carbon);
+  for (let i = 0; i < 3; i++) {
+    const x = -.71 + i * .119;
+    shape(c, [[x,-.15],[x+.09,-.19],[x+.15,-.015],[x+.056,.029]], white);
+  }
+  shape(c, [[-2.26,.23],[-1.23,.18],[-.55,.29],[.39,.24],[.58,.09],[.72,.1],[.78,.4],[1.24,.43],[1.26,.5],[-1.74,.5],[-2.29,.37]], carbon);
+  line(c, [[-1.2,.42],[.38,.41],[.67,.29]], '#53606d', .033);
+
+  // Wishbones and the layered front wing extend beyond the moving wheels.
+  line(c, [[.78,.1],[1.61,.34],[.69,.34]], carbon, .069);
+  shape(c, [[1.94,.37],[2.06,.03],[2.23,.12],[2.36,.38],[2.39,.48],[1.97,.48]], white, carbon, .034);
+  shape(c, [[2.03,.32],[2.37,.17],[2.4,.43],[2.01,.46]], paint, carbon, .031);
+  line(c, [[2.07,.48],[2.4,.46]], carbon, .047);
+  if (quality !== 'low') {
+    line(c, [[-2.24,-.84],[-2.12,-.812]], '#fffdf9a3', .019);
+    line(c, [[-1.9,-.09],[-1.56,-.32],[-1.35,-.35]], '#606672', .026);
+    line(c, [[-1.28,-.61],[-1.05,-.08],[-.86,-.28]], '#ffffff80', .019);
+    line(c, [[-.88,-.97],[-.76,-.79],[-.7,-.79]], '#fee4dd8c', .023);
+    shape(c, [[-.72,.09],[-.26,.085],[.33,-.024],[.15,.086],[-.35,.165]], '#fff7ed1a');
+    shape(c, [[.11,-.29],[.39,-.215],[.24,-.193]], '#666d79');
+    line(c, [[.45,-.21],[.4,.16],[.09,.2]], '#30122280', .015);
+    line(c, [[.54,-.45],[.7,-.412],[1.65,-.07]], '#fff6e495', .017);
+    line(c, [[.98,-.25],[1.09,-.21]], '#ffdb4b', .052);
+    line(c, [[.27,-.32],[.25,-.55],[.32,-.57]], carbon, .036);
+    box(c, .17, -.61, .25, .109, .036, carbon);
+    box(c, .175, -.6, .22, .062, .027, paint);
+    line(c, [[-.83,-.27],[-.05,-.32],[.21,-.3]], '#fffaf68c', .023);
+    line(c, [[2.1,.4],[2.23,.37],[2.33,.29]], carbon, .024);
+    for (let i = 0; i < 4; i++) line(c, [[-2.06+i*.08,-.54],[-2.1+i*.08,-.62]], carbon, .018);
+    line(c, [[.83,.098],[1.55,.3]], '#788491', .014);
+  }
+}
+
 function dirtbike(c, paint, quality, cabin) {
   // Tubular frame and exposed chain case run between the moving forks.
   line(c, [[-1.21, .45], [-.43, -.36], [.63, -.62], [.28, .26], [-.27, .26], [-.43, -.36]], INK, .105);
@@ -1057,7 +1121,7 @@ function drawTrackBody(c, id, color, quality, cabin) {
 
 const artists = {
   buggy, truck, rally, monster, crawler, rover, hotrod, atv, pickup, supercar, safari,
-  rallyvan, snowcat, tractor, deserttruck, speedster, formula, dirtbike, ev, amphibian, firetruck,
+  rallyvan, snowcat, tractor, deserttruck, speedster, formula, scuderia, dirtbike, ev, amphibian, firetruck,
 };
 
 // Each artist switches brushes at the seat. The race stores two static layers
