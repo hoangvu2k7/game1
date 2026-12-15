@@ -14,6 +14,7 @@ import { createWorkshop } from './customize.js';
 import { characterSVG } from './driver-art.js';
 import { enterEvent, eventScore, bankProgress, syncEvents } from './events.js';
 import { createEventsUI } from './event-ui.js';
+import { createGiftUI, syncGiftSave } from './gift-ui.js';
 
 const elements = Object.create(null);
 const $ = id => elements[id] || (elements[id] = document.getElementById(id));
@@ -26,7 +27,12 @@ function loadSave() {
   catch { return normalizeSave(); }
 }
 const save = loadSave();
-const persist = () => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch { /* A private browser can still play without persistent storage. */ } };
+const persist = () => {
+  try {
+    syncGiftSave(save, STORAGE_KEY);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(save));
+  } catch { /* A private browser can still play without persistent storage. */ }
+};
 const audio = new GameAudio();
 audio.enabled = save.sound;
 const physicsOptions = () => ({ map: save.map, difficulty: save.difficulty, vehicle: save.vehicle, upgrades: save.upgrades[save.vehicle], parts: save.parts[save.vehicle] });
@@ -46,8 +52,8 @@ let lobbyView = 'maps';
 const stages = [...maps, { id: 'arena', name: 'Đấu trường', description: 'Đua cùng 2–4 tay lái, không giới hạn thời gian.' }];
 let vehicleIndex = vehicles.findIndex(v => v.id === save.vehicle);
 let mapIndex = maps.findIndex(m => m.id === save.map);
-const modalIds = { garage: 'garageModal', maps: 'mapsModal', settings: 'settingsModal', records: 'recordsModal', workshop: 'workshopModal', tasks: 'tasksModal', winter: 'winterModal' };
-const modalCloseIds = { garage: 'closeGarageBtn', maps: 'closeMapsBtn', settings: 'closeSettingsBtn', records: 'closeRecordsBtn', workshop: 'closeFitBtn', tasks: 'closeTasksBtn', winter: 'closeWinterBtn' };
+const modalIds = { garage: 'garageModal', maps: 'mapsModal', settings: 'settingsModal', records: 'recordsModal', workshop: 'workshopModal', tasks: 'tasksModal', winter: 'winterModal', redeem: 'redeemModal' };
+const modalCloseIds = { garage: 'closeGarageBtn', maps: 'closeMapsBtn', settings: 'closeSettingsBtn', records: 'closeRecordsBtn', workshop: 'closeFitBtn', tasks: 'closeTasksBtn', winter: 'closeWinterBtn', redeem: 'closeRedeemBtn' };
 let toastTimeout;
 let lastTime = 0;
 let accumulator = 0;
@@ -114,6 +120,25 @@ const eventsUI = createEventsUI(save, {
   carArt: size => lobbyVehicleArt(save.vehicle, vehicleStyle(save.vehicle), save.parts[save.vehicle], size),
   onRefresh: renderLobby,
   visible: () => mode !== 'home' || arenaUI.isOpen ? null : modal === 'tasks' || modal === 'winter' ? modal : !modal && lobbyView === 'maps' ? 'lobby' : null,
+});
+const giftUI = createGiftUI(save, STORAGE_KEY, {
+  onReceive: () => { updateProfile(); audio.coin(); },
+  carArt: id => lobbyVehicleArt(id, vehicleStyle(id), save.parts[id], 480),
+  onSelectCar: id => {
+    if (modal !== 'redeem' || !save.unlocked.includes(id)) return;
+    closeModal(false);
+    lobbyView = 'vehicles';
+    shop.selectVehicle(id);
+    physics.reset(physicsOptions()); renderer.reset(); updateDock();
+  },
+});
+window.addEventListener('storage', event => {
+  if (event.key === STORAGE_KEY && syncGiftSave(save, STORAGE_KEY)) {
+    vehicleIndex = vehicles.findIndex(v => v.id === save.vehicle);
+    mapIndex = maps.findIndex(m => m.id === save.map);
+    updateProfile();
+    if (modal === 'garage') shop.render();
+  }
 });
 const arena = new ArenaClient(handleArenaEvent);
 const canDriveArena = () => isArena() && arena.connected && !arenaUI.isOpen && !document.hidden
@@ -255,6 +280,10 @@ function updateWallet() {
   setHUDText('walletGems', format(save.events.gems));
   setHUDText('walletPaint', format(save.events.paint));
   $('walletCoins').textContent = format(save.coins);
+  for (const id of ['walletCoins', 'walletGems', 'walletPaint']) {
+    const length = $(id).textContent.length;
+    $(id).style.fontSize = length > 9 ? `${9 / length}em` : '';
+  }
   $('modalCoins').textContent = format(save.coins);
 }
 
@@ -929,12 +958,14 @@ function openModal(type, option) {
   document.body.classList.add('modal-open');
   document.querySelectorAll('[data-view]').forEach(btn => btn.classList.toggle('active', btn.dataset.view === type));
   updateMode(); audio.click();
-  $(modalCloseIds[type]).focus({ preventScroll: true });
+  if (type === 'redeem') giftUI.open();
+  else $(modalCloseIds[type]).focus({ preventScroll: true });
 }
 
 function closeModal(shouldResume = true) {
   if (!modal) return;
   const returning = modal;
+  if (returning === 'redeem') giftUI.close();
   if (returning === 'workshop') workshop.close();
   Object.values(modalIds).forEach(id => show($(id), false));
   document.body.classList.remove('modal-open'); modal = null;
@@ -943,7 +974,7 @@ function closeModal(shouldResume = true) {
   if (modalChanged) home();
   else if (shouldResume && modalResume && mode === 'paused') resume();
   else updateMode();
-  if (shouldResume && mode === 'home' && (returning === 'tasks' || returning === 'winter')) renderLobby();
+  if (shouldResume && mode === 'home' && ['tasks', 'winter', 'redeem'].includes(returning)) renderLobby();
   previousFocus?.focus({ preventScroll: true });
   modalResume = false; modalChanged = false;
 }
@@ -985,6 +1016,7 @@ for (const [id, action] of [
   ['vehicleCatalogBtn', () => openGarageTab('vehicles')], ['styleBtn', () => openModal('workshop', 'paint')],
   ['charactersBtn', () => openModal('workshop', 'character')], ['closeFitBtn', () => closeModal()],
   ['tasksBtn', () => openModal('tasks')], ['walletBtn', () => openModal('tasks')],
+  ['redeemBtn', () => openModal('redeem')], ['closeRedeemBtn', () => closeModal()], ['giftDoneBtn', () => closeModal()],
   ['nitroBtn', () => { shop.setTab('parts', 'boost'); openModal('garage'); }],
   ['closeTasksBtn', () => closeModal()], ['closeWinterBtn', () => closeModal()],
 ]) $(id).addEventListener('click', action);
@@ -1075,7 +1107,7 @@ document.addEventListener('keydown', event => {
     if (modal === 'winter' && ['ArrowLeft', 'ArrowRight'].includes(event.code)) { event.preventDefault(); eventsUI.move(event.code === 'ArrowRight' ? 1 : -1); }
     if (event.code === 'Escape') { event.preventDefault(); closeModal(); }
     if (event.code === 'Tab') {
-      const focusables = [...$(modalIds[modal]).querySelectorAll('button:not(:disabled), a[href], select, input')].filter(element => element.getClientRects().length);
+      const focusables = [...$(modalIds[modal]).querySelectorAll('button:not(:disabled), a[href], select, input:not(:disabled), [tabindex="0"]')].filter(element => element.getClientRects().length);
       const first = focusables[0], last = focusables[focusables.length - 1];
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }

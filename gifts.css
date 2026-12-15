@@ -1,0 +1,80 @@
+/* Gift shortcut and garage reward panel. */
+.lobby-footer #redeemBtn {
+  position:absolute; left:0; padding:.38em .85em .38em .56em; gap:.48em;
+  font:900 clamp(11px,calc(2.5 * var(--s)),22px)/1 var(--comic); text-transform:uppercase;
+  color:#fff3bd; text-shadow:0 2px #362129; border:2px solid #161a21; border-radius:.46em;
+  background:linear-gradient(#64513f,#3a2e2c); box-shadow:inset 0 0 0 1.5px #f7be55,0 2px #0b0e19;
+}
+#redeemBtn .sticker { width:1.66em; height:1.66em; transform:rotate(-10deg); filter:drop-shadow(0 2px 0 #1d1321) }
+#redeemBtn:hover { filter:brightness(1.2) }
+#redeemBtn:active { transform:translateY(2px) }
+.lobby-footer #redeemBtn { bottom:2px; min-height:min(34px,calc(8 * var(--s))) }
+#walletBtn { width:18% }
+#redeemBtn:focus-visible { outline-offset:0 }
+.modal-open #redeemModal { inset:0; padding:3vh 4vw; z-index:45; background:#06131e46 }
+.redeem-panel {
+  display:grid; position:relative; grid-template-columns:33% 1fr; align-items:stretch;
+  width:min(92vw,calc(129 * var(--s)),830px); max-height:94dvh; overflow:auto; overscroll-behavior:contain;
+  color:#f7fbff; background:linear-gradient(155deg,#405668,#243546 70%); border:3px solid #0d1724;
+  border-radius:16px; box-shadow:inset 0 0 0 2px #7994a3,0 6px #080e18,0 18px 42px #020d1c80;
+  font-size:clamp(12px,calc(2.6 * var(--s)),18px);
+}
+.gift-art {
+  position:relative; overflow:hidden; margin:2px; border-radius:12px 0 0 12px; isolation:isolate;
+  background:radial-gradient(ellipse at 52% 47%,#469cb5,#236281 56%,#16384f);
+  box-shadow:inset -3px 0 #0e263a77;
+}
+.gift-art::before {
+  content:''; position:absolute; inset:0; z-index:-1;
+  background:repeating-conic-gradient(from 6deg at 50% 50%,#befeff1c 0 14deg,transparent 15deg 30deg);
+}
+.gift-art::after { content:''; position:absolute; left:17%; right:17%; bottom:21%; height:5%; z-index:-1; border-radius:50%; background:#031b3380; filter:blur(4px) }
+.gift-art svg { position:absolute; width:22%; height:auto; aspect-ratio:1; filter:drop-shadow(0 .24em 0 #0b203f75) }
+.gift-star { left:10%; top:17%; transform:rotate(-25deg) }
+.gift-gem { top:24%; right:7%; transform:rotate(15deg) }
+.gift-art .gift-box { width:62%; top:51%; left:50%; transform:translate(-50%,-50%) rotate(-10deg) }
+.gift-art:has(#giftCar:not(:empty)) .gift-box { display:none }
+#giftCar { position:absolute; inset:19% 0 17%; display:grid; place-items:center }
+#giftCar>* { width:100%; max-height:100%; object-fit:contain }
+#useGiftCar { position:absolute; width:88%; left:6%; bottom:6%; padding:.55em .15em; font-size:1em; border-width:2px; border-radius:.35em }
+.gift-art:has(#useGiftCar:not([hidden]))::after { bottom:27% }
+.gift-body { min-width:0; padding:1.75em 2em 1.2em }
+.gift-body h2 {
+  margin:0 1em .42em 0; font:900 1.9em/1.15 var(--comic); text-transform:uppercase;
+  -webkit-text-stroke:.105em #101826; paint-order:stroke fill; text-shadow:0 .09em #0b1322;
+}
+#redeemForm label { display:block; line-height:1.45; color:#d5e7f2; font-weight:600 }
+#giftCode {
+  display:block; width:100%; text-align:center; letter-spacing:.045em; text-transform:uppercase;
+  margin:.85em 0 .8em; border:2px solid #0c1b2a; border-radius:.35em; padding:.78em .3em;
+  background:#f1f7f4; color:#17283a; box-shadow:inset 0 3px #c4d5d8; font:800 max(16px,1.24em)/1.1 Consolas,monospace;
+}
+#giftCode::placeholder { color:#677e91 }
+#giftCode:focus-visible { outline:3px solid #ffd654; outline-offset:2px }
+.gift-body .game-btn { width:100%; font-size:1.32em; padding:.55em; border-width:2px; border-radius:.27em }
+#redeemStatus { color:#c0d4df; font-size:.9em; text-align:center; margin:1.05em 0 0; line-height:1.4 }
+#redeemStatus.gift-error { color:#ffcf99; font-weight:700 }
+#closeRedeemBtn { position:absolute; inset:.6em .6em auto auto; width:2.5em; height:2.5em; font-size:inherit }
+#giftContents { display:grid; gap:.35em; list-style:none; margin:.9em 0 1.1em; padding:0; max-height:34dvh; overflow:auto; scrollbar-width:thin }
+#giftContents li { display:flex; align-items:center; gap:.66em; padding:.5em .7em; line-height:1.25; font-weight:750; background:#10233499; border-radius:.4em }
+#giftContents .sticker { width:1.75em; height:1.75em }
+.gift-actions { display:flex; gap:.6em }
+@media(max-height:480px) {
+  .gift-body { padding:1.15em 1.4em .9em }
+  #redeemStatus { margin-top:.85em }
+  .lobby-footer #redeemBtn { font-size:max(9px,calc(2.7 * var(--s))); padding:.3em .64em }
+}
+@media(max-width:620px) {
+  .lobby-footer #redeemBtn { font-size:9px }
+  .lobby-footer { gap:1.2em }
+  .gift-body { padding:1.1em }
+  .gift-body h2 { font-size:1.55em; margin-right:1.5em }
+  .gift-body .game-btn { font-size:1.1em }
+}
+@media(max-height:270px) {
+  #redeemModal .gift-art { display:none }
+  .redeem-panel { grid-template-columns:1fr; width:min(90vw,500px) }
+  #redeemForm label { display:none }
+  #redeemForm:not([hidden]) { display:grid; grid-template-columns:1fr auto; gap:1em }
+  #giftCode { margin:0; min-width:0 }
+}

@@ -3,6 +3,8 @@
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
 export const TICKET_LIMIT = 5;
+// Keep gift tickets separate so a full refill bar never discards a gift.
+export const availableTickets = events => events.winter.tickets + events.bonusTickets;
 const REFILL = 4 * HOUR;
 export const winterStages = [
   { id: 'gifts', name: 'Săn quà tuyết', map: 'alpine', opens: 8, target: 60, timeLimit: 90, unit: 'điểm', description: 'Nhặt 6 hộp quà trong 90 giây. Mỗi hộp được 10 điểm.' },
@@ -42,11 +44,12 @@ export function normalizeEvents(raw = {}, now = Date.now()) {
   const daily = raw?.daily?.day === today.day ? raw.daily : {};
   const winter = raw?.winter?.season === today.season ? raw.winter : {};
   const events = {
-    gems: count(raw?.gems), paint: count(raw?.paint),
+    gems: count(raw?.gems, 999_999_999_999), paint: count(raw?.paint, 999_999_999_999),
+    bonusTickets: count(raw?.bonusTickets, 999_999_999_999),
     daily: { day: today.day, best: count(daily.best), coins: count(daily.coins), distance: count(daily.distance),
       daily: daily.daily === 1 ? 1 : 0, claimed: dailyTasks.filter(t => Array.isArray(daily.claimed) && daily.claimed.includes(t.id)).map(t => t.id) },
     winter: { season: today.season, tickets: Number.isFinite(winter.tickets) ? count(winter.tickets, TICKET_LIMIT) : TICKET_LIMIT,
-      refillAt: count(winter.refillAt, now + REFILL), score: count(winter.score),
+      refillAt: count(winter.refillAt, now + REFILL), score: count(winter.score, 999_999_999_999),
       best: Object.fromEntries(winterStages.map(s => [s.id, count(winter.best?.[s.id], s.target)])),
       claimed: chests.filter(c => Array.isArray(winter.claimed) && winter.claimed.includes(c.target)).map(c => c.target) },
   };
@@ -76,8 +79,9 @@ export function enterEvent(save, id, now = Date.now()) {
   if (id === 'daily') return dailyRace(today);
   const winter = save.events.winter;
   const index = winterStages.findIndex(stage => stage.id === id);
-  if (index < 0 || !today.active || now < today.unlocks[index] || !winter.tickets) return null;
-  winter.tickets--;
+  if (index < 0 || !today.active || now < today.unlocks[index] || !availableTickets(save.events)) return null;
+  if (winter.tickets) winter.tickets--;
+  else save.events.bonusTickets--;
   refillTickets(winter, now);
   return { ...winterStages[index], period: today.season };
 }

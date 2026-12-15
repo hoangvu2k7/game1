@@ -244,7 +244,9 @@ export function normalizeSave(raw, now = Date.now()) {
     return Math.max(0, Math.min(max, Math.floor(Number(value) || 0)));
   };
   const save = {
-    version: 3, coins: raw.coins === undefined ? 1000 : count(raw.coins, 99999999),
+    version: 3, coins: raw.coins === undefined ? 1000 : count(raw.coins, 999_999_999_999),
+    redeemedCodes: Array.isArray(raw.redeemedCodes) ? [...new Set(raw.redeemedCodes.filter(code =>
+      typeof code === 'string' && /^HR(-[A-Z2-9]{4}){3}$/.test(code)))] : [],
     events: normalizeEvents(raw.events, now),
     companion: 'none',
     unlockedCompanions: companions.filter(pet => !pet.price || (Array.isArray(raw.unlockedCompanions) && raw.unlockedCompanions.includes(pet.id))).map(pet => pet.id),

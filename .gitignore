@@ -2,6 +2,7 @@ node_modules/
 .github-upload/
 dist/
 screenshots/
+.gift-data/
 android/app/build/
 android/app/src/main/assets/public/
 .DS_Store

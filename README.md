@@ -6,7 +6,30 @@ Trong gara, chọn Tự do, Nước rút 500 m hoặc Biểu diễn. Vuốt ho�
 
 ## Chạy game
 
-Cần Node.js 22 trở lên. Chạy `npm ci` để cài thư viện WebSocket, sau đó `npm start`, mở http://localhost:3000. Trên điện thoại, xoay ngang; chế độ dọc hiện hướng dẫn. Khi chơi một mình, xoay dọc sẽ tạm dừng cuộc đua.
+Dùng Node.js 22 từ bản 22.13 hoặc Node.js 24 trở lên để có SQLite tích hợp. Chạy `npm ci` để cài thư viện WebSocket, sau đó `npm start` và mở http://localhost:3000. Trên điện thoại, xoay ngang để chơi. Khi chơi một mình, xoay dọc sẽ tạm dừng cuộc đua.
+
+## Tạo và nhận mã quà tặng
+
+1. Mở [trang quản trị](https://hoangvu2k7.github.io/admingame1/) và đăng nhập bằng mật khẩu `GIFT_ADMIN_PASSWORD` đã đặt trên Render. Đường dẫn `/admin` trên máy chủ game cũng chuyển tới trang này. Nếu tải lại trang, hãy đăng nhập lại.
+2. Nhập số **xu vàng**, **ngọc**, **sơn** hoặc mở **Quà sự kiện** để thêm vé và điểm Giáng sinh. Vàng được cộng vào ví xu sẵn có.
+3. Chọn xe, nhân vật, thú cưng hoặc đồ cho từng xe. Có thể lọc theo tên và chọn cả nhóm kết quả. Với phụ tùng, nâng cấp, màu sơn, mâm và tem, chọn **Xe áp dụng**. Bấm **Tặng kèm xe** nếu muốn người nhận mở luôn xe đó. Đồ cấp cho xe còn khóa được lưu sẵn. Mức nâng cấp là cấp đích, tối đa 8. Xe có cấp cao hơn giữ nguyên. Quà không đổi xe, nhân vật hay trang bị đang dùng.
+4. Kiểm tra **Gói quà**. Đặt **Tổng lượt nhận** từ 1 đến 100.000 và chọn hạn dùng theo giờ trên máy quản trị nếu cần. Mặc định mã có 1 lượt và không hết hạn. Bấm **Tạo mã quà tặng → Sao chép mã**. Gửi cho người chơi mã cùng địa chỉ game sử dụng máy chủ đó. Địa chỉ `localhost` chỉ dùng trên máy đang chạy game.
+5. Người chơi mở [gara](https://game1-sc1g.onrender.com/), bấm **Nhập mã** ở góc dưới bên trái, dán mã rồi bấm **Nhận quà**. Có thể bỏ dấu gạch nối hoặc nhập chữ thường. Bấm **Dùng xe này** để chọn ngay xe trong hình hoặc vào **Chọn xe → Tất cả xe** để xem các xe khác. Món đã sở hữu không được đổi ra xu. Vé tặng nằm ngoài giới hạn 5 vé tự hồi và dùng sau vé thường. Điểm Giáng sinh tính theo mùa của game.
+6. Vào **Mã đã tạo** để xem lượt nhận, sao chép lại hoặc thu hồi mã. Bấm **Làm mới** để cập nhật. Thu hồi chỉ chặn lượt nhận mới. Nếu kết nối bị ngắt lúc tạo, kiểm tra danh sách này trước khi tạo lại. Nếu kết nối bị ngắt lúc nhận, nhập lại chính mã đó trên trình duyệt cũ để hoàn tất.
+
+**Giới hạn theo hồ sơ.** Game chưa có tài khoản. Lượt nhận được kiểm tra trên máy chủ theo mã và hồ sơ ngẫu nhiên lưu trong trình duyệt. Mỗi hồ sơ nhận mỗi mã một lần. Đổi trình duyệt, địa chỉ game hoặc xóa dữ liệu có thể tạo hồ sơ mới. Tổng lượt vẫn áp dụng trên toàn máy chủ. Nếu tặng riêng, hãy tạo mã 1 lượt cho từng người. Tiến trình và quà đã nhận nằm trong `localStorage` của từng bản game. Không xóa dữ liệu trang khi đang chờ nhận quà.
+
+### Thử trên máy cá nhân
+
+Đặt repo [admingame1](https://github.com/hoangvu2k7/admingame1) cạnh thư mục game. Khởi động lại `npm start` rồi mở [quản trị cục bộ](http://localhost:3000/admin) và [game cục bộ](http://localhost:3000/). Máy chủ đọc giao diện từ `../admingame1/docs` và tạo mật khẩu trong `.gift-data/admin-password.txt` nếu chưa đặt `GIFT_ADMIN_PASSWORD`. Giữ riêng tệp này. Nếu thiếu repo giao diện, liên kết quản trị sẽ mở trang online.
+
+### Lưu mã khi chạy online
+
+- Máy chủ mặc định ghi mã và lịch sử vào `.gift-data/codes.sqlite`. Có thể đặt `GIFT_DATA_DIR` trỏ đến thư mục lưu bền vững. Khi sao lưu tệp SQLite, dừng máy chủ trước. Giữ thư mục này ngoài Git và ngoài gói web.
+- Khi chạy với `NODE_ENV=production`, đặt `GIFT_ADMIN_PASSWORD` trên máy chủ. Thiếu biến này thì trang quản trị không cho đăng nhập. Dùng HTTPS khi mở game qua Internet. Phiên quản trị kết thúc sau 4 giờ, khi đăng xuất hoặc khi khởi động lại máy chủ.
+- Trên máy chủ dùng đĩa tạm như Render Free, hãy đặt **cả hai** biến `GIFT_TURSO_URL` và `GIFT_TURSO_TOKEN` trước khi phát mã. Dùng địa chỉ cơ sở dữ liệu Turso hỗ trợ HTTP pipeline, cùng token có quyền tạo bảng và đọc ghi. Dịch vụ tự tạo bảng `gift_codes` và `gift_claims`. Khi cấu hình Turso, máy chủ chỉ dùng cơ sở dữ liệu đó. Đổi nơi lưu không tự chuyển mã cũ. Đĩa tạm có thể mất cả mã và lượt nhận khi dịch vụ ngủ, khởi động hoặc triển khai lại.
+- Trên Render, API quản trị mặc định cho phép origin `https://hoangvu2k7.github.io`. Đặt `GIFT_ADMIN_ORIGIN` nếu dùng tên miền HTTPS khác, bỏ phần đường dẫn. Máy chủ vẫn yêu cầu đăng nhập. Trang quản trị trên Pages chỉ giữ phiên trong bộ nhớ của tab.
+- Bản game chạy trên Node tự dùng API cùng máy chủ. Với bản web tĩnh hoặc Android, đặt `GIFT_SERVER_URL` bằng địa chỉ HTTPS gốc của máy chủ Node trước khi đóng gói. Chỉ địa chỉ này được công khai. Không đưa mật khẩu, token hoặc tệp cơ sở dữ liệu vào bản game.
 
 ## Chạy thử trên đường nhựa
 
@@ -54,7 +77,7 @@ Cần mở game qua cùng địa chỉ máy chủ Node, ví dụ URL Render bên
 
 ## Chạy trên Render miễn phí
 
-Repo có sẵn `render.yaml` để tạo một **Web Service** Node trên gói **Free**. Cấu hình này phục vụ cả web và WebSocket qua cùng URL HTTPS, không cần dịch vụ trả phí hay cơ sở dữ liệu. Chưa có thao tác triển khai nào được thực hiện từ mã nguồn này.
+Repo có sẵn `render.yaml` để tạo một **Web Service** Node trên gói **Free**. Dịch vụ này chạy game, đấu trường và API quà tặng. Blueprint tạo biến `GIFT_ADMIN_PASSWORD` cho dịch vụ mới. Với dịch vụ đã có, kiểm tra biến này trong **Environment** trên Render trước khi đăng nhập. Xem mục lưu mã khi chạy online trước khi phát mã.
 
 1. Đẩy mã nguồn và `package-lock.json` lên repo GitHub của bạn.
 2. Trong Render, chọn **New → Blueprint**, kết nối repo, chọn nhánh chứa mã và áp dụng `render.yaml`. Kiểm tra dịch vụ sử dụng gói **Free** trước khi tạo.
@@ -70,7 +93,7 @@ Render Free thường ngủ sau khoảng 15 phút không có lưu lượng; lầ
 
 Trong **Settings → Pages → Build and deployment → Source**, chọn **GitHub Actions**. Workflow `.github/workflows/deploy-pages.yml` tự kiểm tra JavaScript, chạy kiểm thử, tạo `dist/` và phát hành game sau mỗi lần cập nhật nhánh `main`. Có thể chạy lại từ **Actions → Build and deploy Hill Rush → Run workflow**.
 
-GitHub Pages phục vụ bản web tĩnh, không chạy `server.cjs`, nên chỉ chơi một mình. Để đấu trường hoạt động, dùng URL Render thay cho GitHub Pages. Game tĩnh hoạt động ở đường dẫn `/game1/`; xu và tiến trình lưu riêng trên trình duyệt của mỗi người chơi.
+GitHub Pages phục vụ bản web tĩnh ở đường dẫn `/game1/`. Workflow mặc định kết nối với `https://game1-sc1g.onrender.com` để nhận mã. Muốn đổi máy chủ, đặt biến **Settings → Secrets and variables → Actions → Variables → GIFT_SERVER_URL** trong repo, cập nhật URL tương ứng trong repo quản trị rồi chạy lại workflow. Để đấu trường hoạt động, mở bản game trên máy chủ Node.
 
 ## Điều khiển
 
@@ -117,7 +140,7 @@ Tiến trình cũ tự chuyển: giữ xu, xe, cấp nâng; kỷ lục cũ giữ
 
 ## Kiểm tra và đóng gói
 
-- `npm test`: kiểm thử vật lý, độ khó, phụ tùng, chuyển đổi dữ liệu và giao thức đấu trường.
+- `npm test` kiểm thử vật lý, độ khó, phụ tùng, dữ liệu lưu, mã quà tặng, đóng gói và đấu trường.
 - `npm run check`: kiểm tra cú pháp JavaScript.
 - `npm run build`: tạo bộ web tĩnh trong dist/.
 - `npm run build:android`: tạo bộ web và chép vào tài nguyên Android.
@@ -127,6 +150,9 @@ Xem [ANDROID.md](ANDROID.md) để mở dự án Android Studio và xuất APK. 
 ## Cấu trúc
 
 - main.js: cuộc đua, điều khiển và điều hướng.
+- `gifts.js`, `gift-ui.js` và `gifts.css` quản lý danh mục quà, màn hình nhập mã và ghi quà vào gara.
+- Giao diện tạo và quản lý mã nằm trong [repo quản trị](https://github.com/hoangvu2k7/admingame1). Đồng bộ danh mục sau khi thay đổi vật phẩm bằng script `scripts/sync-game.mjs` của repo đó.
+- `gift-server.mjs` và `gift-store.mjs` kiểm tra quyền quản trị, phát mã và lưu lượt nhận trên máy chủ.
 - arena-client.js, arena-ui.js, arena.css: kết nối đấu trường, phòng chờ và bảng xếp hạng.
 - server.cjs, arena-server.cjs, render.yaml: máy chủ web, mô phỏng đấu trường qua WebSocket và cấu hình Render Free.
 - catalog.js, shop.js: danh mục, dữ liệu lưu và giao dịch.

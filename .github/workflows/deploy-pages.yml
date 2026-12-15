@@ -37,6 +37,8 @@ jobs:
         run: npm test
 
       - name: Build static game
+        env:
+          GIFT_SERVER_URL: ${{ vars.GIFT_SERVER_URL || 'https://game1-sc1g.onrender.com' }}
         run: npm run build
 
       - name: Configure GitHub Pages

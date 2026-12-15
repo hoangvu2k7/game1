@@ -32,9 +32,13 @@ test('the offline cache and both packaged games include every local game depende
   for (const name of [...inputs, 'icons', 'package.json', 'scripts/build-web.cjs']) {
     cpSync(join(root, name), join(temp, name), { recursive: true });
   }
-  execFileSync(process.execPath, ['scripts/build-web.cjs', '--android'], { cwd: temp });
+  execFileSync(process.execPath, ['scripts/build-web.cjs', '--android'], { cwd: temp, env: { ...process.env, GIFT_SERVER_URL: '' } });
 
   const urls = await precache(readFileSync(join(temp, 'dist/sw.js'), 'utf8'));
+  for (const name of ['admin.html', 'admin.css', 'admin.js', 'gift-server.mjs', 'gift-store.mjs', '.gift-data']) {
+    assert.equal(urls.has(scope + name), false);
+    for (const bundle of ['dist', 'android/app/src/main/assets/public']) assert.ok(!readdirSync(join(temp, bundle)).includes(name));
+  }
   assert.ok(urls.has(scope) && urls.has(scope + 'index.html'));
   for (const url of [...urls, scope + 'sw.js']) {
     assert.ok(url.startsWith(scope), url + ' must work from a subdirectory');
@@ -54,4 +58,22 @@ test('the offline cache and both packaged games include every local game depende
       if (!path.startsWith('data:')) assert.ok(urls.has(new URL(path, url).href), name + ' needs ' + path + ' offline');
     }
   }
+
+  const origin = 'https://gifts.example.test';
+  const build = value => execFileSync(process.execPath, ['scripts/build-web.cjs', '--android'], {
+    cwd: temp, env: { ...process.env, GIFT_SERVER_URL: value, GIFT_ADMIN_PASSWORD: 'private-test-value' }, stdio: 'pipe',
+  });
+  build(origin + '/');
+  const worker = readFileSync(join(temp, 'dist/sw.js'), 'utf8');
+  assert.notEqual(worker, readFileSync(join(root, 'sw.js'), 'utf8'));
+  assert.deepEqual(await precache(worker), urls);
+  for (const bundle of ['dist', 'android/app/src/main/assets/public']) {
+    const html = readFileSync(join(temp, bundle, 'index.html'), 'utf8');
+    assert.ok(html.includes(`name="gift-server" content="${origin}"`));
+    assert.ok(!html.includes('private-test-value'));
+  }
+  build('https://new.example.test');
+  assert.notEqual(readFileSync(join(temp, 'dist/sw.js'), 'utf8'), worker);
+  assert.throws(() => build('http://example.test'), /GIFT_SERVER_URL/);
+  assert.throws(() => build('https://example.test/?param=1'), /GIFT_SERVER_URL/);
 });

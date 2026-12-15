@@ -1,4 +1,4 @@
-import { chests, dailyTasks, dailyRace, syncEvents, claimPrize, exchangeGems, winterStages, TICKET_LIMIT } from './events.js';
+import { chests, dailyTasks, dailyRace, syncEvents, claimPrize, exchangeGems, winterStages, TICKET_LIMIT, availableTickets } from './events.js';
 import { maps } from './catalog.js';
 import { badge, landscape, winterLandscape, enableSwipe } from './scenes.js';
 
@@ -46,14 +46,15 @@ export function createEventsUI(save, { onSave, onStart, onSound, onRefresh, carA
         const claimed = daily.claimed.includes(task.id), done = ready(daily, task);
         return `<div class="task-row"><div><strong>${task.name}</strong>${progress(Math.min(daily[task.id], task.target), task.target)}</div><span class="prizes">${price(task)}</span><button type="button" class="game-btn ${done ? 'green' : ''}" data-claim="${task.id}" ${done ? '' : 'disabled'}>${claimed ? 'Đã nhận' : 'Nhận'}</button></div>`;
       }).join('');
-    $('taskExchange').innerHTML = `<span class="prizes">${badge('gem')}${gems} ${badge('paint')}${paint} ${today.active ? badge('ticket') + winter.tickets : ''}</span>
+    $('taskExchange').innerHTML = `<span class="prizes">${badge('gem')}${gems} ${badge('paint')}${paint} ${today.active ? badge('ticket') + availableTickets(save.events) : ''}</span>
       <button type="button" data-exchange="paint" ${gems < 2 ? 'disabled' : ''}>2 ${badge('gem')} → 10 ${badge('paint')}</button>
       ${today.active ? `<button type="button" data-exchange="ticket" ${gems < 3 || winter.tickets >= TICKET_LIMIT ? 'disabled' : ''}>3 ${badge('gem')} → 1 ${badge('ticket')}</button>` : ''}`;
     $('taskNotice').textContent = message || 'Chơi đơn để làm nhiệm vụ. Nhiệm vụ mới vào nửa đêm.';
   }
   function showWinter(message = '') {
     const now = Date.now(), today = syncEvents(save, now), { winter } = save.events;
-    const { tickets, refillAt, score, best, claimed } = winter;
+    const { refillAt, score, best, claimed } = winter;
+    const tickets = availableTickets(save.events);
     const enabled = today.active && today.unlocks[index] <= now;
     $('eventBalance').innerHTML = `<span>${badge('token')}${score}</span><span>${badge('ticket')}${tickets}<small id="ticketClock">${refillAt ? '+2 sau ' + timeLeft(refillAt-now) : 'Đủ vé'}</small></span>`;
     $('winterTime').textContent = today.active ? 'Còn ' + days(today.end-now) : 'Mở sau ' + days(today.start-now);

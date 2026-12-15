@@ -1,6 +1,6 @@
 # Đóng gói Hill Rush thành APK
 
-Game sử dụng cùng mã nguồn web cho bản trình duyệt và Android. Ứng dụng Android chạy offline bằng WebView, khóa màn hình ngang hai chiều, ẩn thanh hệ thống và lưu tiến trình trên máy. Không yêu cầu tài khoản hoặc quyền mạng.
+Game sử dụng cùng mã nguồn web cho bản trình duyệt và Android. Ứng dụng chạy bằng WebView, khóa ngang hai chiều và lưu tiến trình trên máy. Chơi một mình vẫn hoạt động ngoại tuyến. Quyền `INTERNET` cho phép xác nhận mã quà tặng khi cấu hình máy chủ HTTPS.
 
 ## Chuẩn bị
 
@@ -19,6 +19,15 @@ npm run build:android
 ```
 
 Lệnh tạo `dist/` và sao chép các file game được cho phép vào `android/app/src/main/assets/public/`. Không đưa ảnh chụp kiểm thử hay mã máy chủ vào ứng dụng. Chạy lại lệnh sau mỗi lần sửa game.
+
+Để bật **Nhập mã** trong APK, đặt `GIFT_SERVER_URL` trước khi đóng gói. Thay địa chỉ minh họa bằng địa chỉ gốc của máy chủ đang chạy `server.cjs`. Trong PowerShell, chạy hai lệnh sau.
+
+```powershell
+$env:GIFT_SERVER_URL = 'https://ten-game.onrender.com'
+npm.cmd run build:android
+```
+
+Tạo mã trên [trang quản trị](https://hoangvu2k7.github.io/admingame1/) dùng máy chủ `https://game1-sc1g.onrender.com`. APK chỉ cần địa chỉ máy chủ. Giữ mật khẩu quản trị và thông tin cơ sở dữ liệu trên máy chủ. Nếu bỏ trống địa chỉ, tính năng nhận mã trong APK sẽ báo chưa kết nối.
 
 ## Biên dịch APK để cài thử
 
