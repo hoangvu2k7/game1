@@ -9,6 +9,7 @@ export const AUDIO_MIX = Object.freeze({
   engineCutoff: 420,
   engineCutoffThrottle: 780,
   engineCutoffSpeed: 10,
+  backfire: 0.72,
   coin: 0.012,
   coinOvertone: 0.007,
   coinInterval: 0.09,
@@ -55,6 +56,8 @@ export class GameAudio {
     this._lastMap = '';
     this._coinBuffer = null;
     this._coinSources = new Set();
+    this._backfireBuffer = null;
+    this._backfireSource = null;
     this._suspending = null;
   }
 
@@ -148,7 +151,7 @@ export class GameAudio {
   update({speed = 0, gas = false, onGround = true, paused = false, load = 1, airHeight = 0, map = 'meadow', maxSpeed, gearCount} = {}) {
     if (!this.context || !this.engine) return;
     if (!this.enabled || paused) {
-      if (this._continuousActive) this.stop();
+      if (this._continuousActive || this._backfireSource) this.stop();
       return;
     }
     const now = this.context.currentTime;
@@ -233,6 +236,40 @@ export class GameAudio {
     });
   }
 
+  backfire(strength = 1) {
+    const ctx = this.context;
+    if (!this.enabled || ctx?.state !== 'running' || !(strength > 0)) return;
+    if (!this._backfireBuffer) {
+      // A brief crack over a falling exhaust pulse and a rough, muffled tail.
+      // Bake it once so even a series of pops only needs one source per hit.
+      const rate = AUDIO_MIX.bufferSampleRate;
+      this._backfireBuffer = ctx.createBuffer(1, Math.ceil(rate * 0.16), rate);
+      const samples = this._backfireBuffer.getChannelData(0);
+      const noise = this.noise.getChannelData(0);
+      let low = 0, phase = 0;
+      for (let i = 0; i < samples.length; i++) {
+        const t = i / rate;
+        low += 0.22 * (noise[i] - low);
+        phase += 2 * Math.PI * (72 + 165 * Math.exp(-t * 85)) / rate;
+        const crack = (noise[i] - low) * 1.6 * Math.exp(-t * 110);
+        const body = (Math.sin(phase) * 0.85 + low * 1.8) * Math.exp(-t * 37);
+        samples[i] = Math.min(1, t * 2500) * Math.tanh(crack + body);
+      }
+    }
+    const source = ctx.createBufferSource(), gain = ctx.createGain();
+    source.buffer = this._backfireBuffer;
+    source.playbackRate.value = 0.93 + Math.random() * 0.14;
+    gain.gain.value = AUDIO_MIX.backfire * Math.min(1, strength);
+    source.connect(gain); gain.connect(this.master);
+    this._backfireSource?.stop();
+    this._backfireSource = source;
+    source.onended = () => {
+      source.disconnect(); gain.disconnect();
+      if (this._backfireSource === source) this._backfireSource = null;
+    };
+    source.start();
+  }
+
   crash() {
     if (!this.enabled || !this.context || this.context.state !== 'running') return;
     this.stop();
@@ -290,6 +327,8 @@ export class GameAudio {
   stop() {
     this._continuousActive = false;
     this._lastUpdate = -Infinity;
+    this._backfireSource?.stop();
+    this._backfireSource = null;
     if (this.context && this.engine) {
       this.engine.gain.gain.setTargetAtTime(0, this.context.currentTime, 0.025);
       if (this.ambience) for (const layer of Object.values(this.ambience)) {

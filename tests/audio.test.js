@@ -16,8 +16,8 @@ class AudioNodeStub {
   constructor() { this.outputs = []; }
   connect(destination) { this.outputs.push(destination); }
   disconnect() { this.outputs = []; }
-  start() {}
-  stop() {}
+  start() { this.started = true; }
+  stop() { this.stopped = true; }
 }
 
 class AudioContextStub {
@@ -38,7 +38,10 @@ class AudioContextStub {
     const node = Object.assign(new AudioNodeStub(), { frequency: new AudioParamStub() });
     this.sources.push(node); return node;
   }
-  createBufferSource() { const node = new AudioNodeStub(); this.sources.push(node); return node; }
+  createBufferSource() {
+    const node = Object.assign(new AudioNodeStub(), { playbackRate: new AudioParamStub(1) });
+    this.sources.push(node); return node;
+  }
   createBuffer(channels, samples, sampleRate) {
     const data = new Float32Array(samples);
     const buffer = { length: samples, sampleRate, getChannelData: () => data };
@@ -98,6 +101,52 @@ test('coin bursts reuse one short buffer, bound simultaneous sources, and releas
     const mutedCount = ctx.sources.length;
     ctx.currentTime += 1; audio.coin();
     assert.equal(ctx.sources.length, mutedCount, 'mute cannot allocate pickup voices');
+  });
+});
+
+test('exhaust pops play immediately, scale with strength and reuse one short decaying waveform', async () => {
+  await withAudio(audio => {
+    const ctx = audio.context, before = ctx.buffers.length;
+    // A fixed impulse makes the attack and resonant tail checks repeatable.
+    audio.noise.getChannelData(0).fill(0)[16] = 1;
+    audio.backfire(0.4);
+    const first = ctx.sources.at(-1), gain = first.outputs[0];
+    assert.ok(first.started);
+    assert.equal(gain.outputs[0], audio.master);
+    assert.equal(gain.gain.value, AUDIO_MIX.backfire * 0.4);
+    const samples = first.buffer.getChannelData(0);
+    const peak = data => data.reduce((max, value) => Math.max(max, Math.abs(value)), 0);
+    assert.ok(samples.length / first.buffer.sampleRate < 0.2);
+    assert.ok(peak(samples.subarray(0, 220)) > 0.6, 'strong attack within the first 10 ms');
+    assert.ok(peak(samples.subarray(440, 880)) > 0.2, 'the low pulse outlasts the initial crack');
+    assert.ok(peak(samples.subarray(-220)) < 0.02, 'tail has faded before playback ends');
+    audio.backfire();
+    const second = ctx.sources.at(-1);
+    assert.ok(first.stopped, 'a second pop replaces the previous voice');
+    assert.equal(second.buffer, first.buffer);
+    assert.equal(ctx.buffers.length, before + 1);
+    assert.equal(second.outputs[0].gain.value, AUDIO_MIX.backfire);
+    first.onended();
+    assert.equal(first.outputs.length + gain.outputs.length, 0);
+    audio.update({ paused: true });
+    assert.ok(second.stopped, 'a late callback cannot prevent pause stopping the latest pop');
+  });
+});
+
+test('exhaust pops stop on mute and never start while suspended or disabled', async () => {
+  await withAudio(async audio => {
+    const ctx = audio.context, before = ctx.sources.length;
+    await ctx.suspend();
+    audio.backfire();
+    assert.equal(ctx.sources.length, before);
+    await ctx.resume();
+    audio.backfire();
+    const source = ctx.sources.at(-1);
+    audio.setEnabled(false);
+    assert.ok(source.stopped);
+    await ctx.resume();
+    audio.backfire();
+    assert.equal(ctx.sources.length, before + 1);
   });
 });
 

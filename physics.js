@@ -6,6 +6,8 @@
 import { trackCars } from './track-cars.js';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const LINEAR_DRAG = 0.018;
+const ROLLING_DRAG = 0.011; // per tyre
 // A car can balance on a bumper or slanted roof as well as directly on its roof.
 export const STUCK_SECONDS = 5;
 export const START_X = 6;
@@ -285,6 +287,12 @@ export class GamePhysics {
     this.gearCount = !v.gears ? 0 : parts.gearbox === 'balanced' ? v.gears : parts.gearbox === 'short' ? 5 : 6;
     this.rearDrive = v.rearDrive === true;
     this.drag = v.gears ? .00022 : .0014;
+    // Full-throttle reference for effects. Without a track gearbox the car
+    // reaches equilibrium against drag before its drive force falls to zero.
+    const acceleration = this.engineForce / this.mass;
+    const linear = acceleration / this.maxSpeed + LINEAR_DRAG + 2 * ROLLING_DRAG;
+    this.flatSpeed = this.gearCount ? this.maxSpeed
+      : 2 * acceleration / (linear + Math.sqrt(linear * linear + 4 * this.drag * acceleration));
     const matched = tyre.matches.includes(this.config.map);
     const terrainGrip = isPavedTrack(this.config.map) ? 1.1 : ({ alpine: 0.8, desert: 0.9, volcano: 0.87, forest: 0.84, canyon: 0.93, coast: 1.06 })[this.config.map] || 1;
     this.grip = (v.grip + tires * 0.13) * tyre.grip * terrainGrip * (matched ? parts.tires === 'allterrain' ? 1.04 : 1.25 : 1);
@@ -295,6 +303,7 @@ export class GamePhysics {
     this.boostMultiplier = kit ? kit.multiplier + level('turbo') * 0.045 : 1;
     if (this.state) {
       this.state.maxSpeed = this.maxSpeed;
+      this.state.flatSpeed = this.flatSpeed;
       this.state.gearCount = this.gearCount;
       this.state.wheelbase = this.wheelbase;
       this.state.wheelRadius = this.wheelRadius;
@@ -319,6 +328,7 @@ export class GamePhysics {
       angularVelocity: 0,
       speed: 0,
       maxSpeed: this.maxSpeed,
+      flatSpeed: this.flatSpeed,
       gearCount: this.gearCount,
       throttle: 0,
       onGround: true,
@@ -550,7 +560,7 @@ export class GamePhysics {
     s.throttle = gas;
     s.boosting = boost > 0 && gas > 0;
     const speedLimit = this.maxSpeed * (1 + boost * 0.2);
-    let fx = -s.vx * this.mass * (0.018 + Math.abs(s.vx) * this.drag);
+    let fx = -s.vx * this.mass * (LINEAR_DRAG + Math.abs(s.vx) * this.drag);
     let fy = -this.mass * this.gravity;
     let torque = -s.angularVelocity * this.inertia * 0.11;
     let grounded = 0;
@@ -586,7 +596,7 @@ export class GamePhysics {
           if (this.gearCount) {
             // Track gearboxes sustain torque into the upper gears. At redline
             // only balance drag and the rolling resistance of the two tyres.
-            const cruise = speedLimit * (.018 + 2 * .011 + speedLimit * this.drag);
+            const cruise = speedLimit * (LINEAR_DRAG + 2 * ROLLING_DRAG + speedLimit * this.drag);
             const available = Math.min(power * (1 - .23 * ratio * ratio),
               this.mass * (cruise + 1.6 * (speedLimit - tangentVelocity)));
             drive = gas * Math.max(0, available) * (this.rearDrive ? (i === 0 ? 1 : 0) : .5);
@@ -598,7 +608,7 @@ export class GamePhysics {
             drive -= brake * this.engineForce * 0.5 * (tangentVelocity > 0.9 ? this.brakeForce : 0.64);
           }
           if (s.crashed) drive -= tangentVelocity * this.mass * 0.55;
-          drive -= tangentVelocity * this.mass * 0.011;
+          drive -= tangentVelocity * this.mass * ROLLING_DRAG;
           drive = clamp(drive, -normal * this.grip, normal * this.grip);
           const wheelFx = nx * normal + tx * drive;
           const wheelFy = ny * normal + ty * drive;

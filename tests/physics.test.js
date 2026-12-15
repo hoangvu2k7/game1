@@ -110,6 +110,18 @@ test('every stock vehicle can complete the street sprint at full throttle withou
   }
 });
 
+test('the exhaust speed reference matches attainable speed on flat ground after tuning', () => {
+  const car = new GamePhysics({ map: 'straight', vehicle: 'jeep' });
+  for (const options of [{}, { vehicle: 'supercar', parts: { gearbox: 'long', engine: 'racing' }, upgrades: { engine: 5 } }]) {
+    car.reset(options);
+    const s = simulate(car, 30, { gas: 1 });
+    assert.ok(s.flatSpeed < s.maxSpeed);
+    assert.ok(Math.abs(s.vx - s.flatSpeed) / s.flatSpeed < .01);
+  }
+  car.reset({ vehicle: 'scuderia' });
+  assert.equal(car.state.flatSpeed, car.state.maxSpeed);
+});
+
 test('stock track cars reach their advertised acceleration and top speeds on the straight', () => {
   const references = { tecnica:[3.2,325,7], sto:[3,310,7], revuelto:[2.5,350,8], urus:[3.4,312,8], aventador:[2.8,355,7], countach:[2.8,355,7], scuderia:[2.2,400,8] };
   for (const [vehicle, [seconds, kmh, gears]] of Object.entries(references)) {

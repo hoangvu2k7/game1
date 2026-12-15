@@ -17,11 +17,11 @@ function mainFunction(name) {
 }
 
 function loopHarness({ quality = 'high', mode = 'playing' } = {}) {
-  const callbacks = new Map(), draws = [], steps = [], cancelled = [];
+  const callbacks = new Map(), draws = [], steps = [], cancelled = [], pops = [];
   let nextId = 0, now = 1000;
   const state = {
     x: 12, y: 2, vx: 12, vy: 0, angle: 0, speed: 12, time: 0,
-    distance: 0, airHeight: 0, onGround: true,
+    distance: 0, airHeight: 0, onGround: true, maxSpeed: 26, flatSpeed: 21, gearCount: 0,
     wheels: [{ x: 11, y: 1, angle: 0, load: 1 }, { x: 13, y: 1, angle: 0, load: 1 }],
   };
   const context = {
@@ -42,9 +42,9 @@ function loopHarness({ quality = 'high', mode = 'playing' } = {}) {
       width: 1280, height: 720, quality,
       render(options) { draws.push({ ...structuredClone(options), timestamp: now, simulationX: state.x }); },
     },
-    audio: { update() {}, stop() {} },
+    audio: { update() {}, stop() {}, backfire(strength) { pops.push({ timestamp: now, strength }); } },
     clamp: (value, min, max) => Math.max(min, Math.min(max, value)),
-    interpolateState,
+    interpolateState, engineFrequency,
     isArena: () => false,
     vehicleStyle: () => ({}),
     raceState: () => state,
@@ -54,6 +54,7 @@ function loopHarness({ quality = 'high', mode = 'playing' } = {}) {
     pause() { context.mode = 'paused'; },
     step(dt) {
       steps.push(dt);
+      state.throttle = context.run.fuel > 0 ? context.input.gas : 0;
       state.time += dt;
       state.x += state.vx * dt;
       state.distance = state.x - 12;
@@ -61,9 +62,9 @@ function loopHarness({ quality = 'high', mode = 'playing' } = {}) {
     },
   };
   vm.createContext(context);
-  vm.runInContext(['requestFrame', 'invalidateScene', 'resetVisualState', 'handleVisibilityChange', 'frame'].map(mainFunction).join('\n'), context, { filename: 'main.js' });
+  vm.runInContext(['requestFrame', 'invalidateScene', 'resetVisualState', 'handleVisibilityChange', 'updateBackfire', 'frame'].map(mainFunction).join('\n'), context, { filename: 'main.js' });
   return {
-    context, state, draws, steps, callbacks, cancelled,
+    context, state, draws, steps, callbacks, cancelled, pops,
     tick(timestamp) {
       now = timestamp;
       const [id, callback] = callbacks.entries().next().value || [];
@@ -77,6 +78,61 @@ function loopHarness({ quality = 'high', mode = 'playing' } = {}) {
     },
   };
 }
+
+test('lifting off at cruising speed produces one audible flame on the first rendered frame', () => {
+  for (const quality of ['lite', 'high']) {
+    const loop = loopHarness({ quality });
+    loop.runFrames(60, 30);
+    assert.equal(loop.pops.length, 0);
+    loop.context.input.gas = 0;
+    loop.runFrames(60, 60, 1500);
+    const first = loop.draws.find(draw => !draw.gas);
+    assert.equal(first.backfire.progress, 0);
+    assert.ok(first.backfire.strength > 0 && first.backfire.strength <= 1);
+    assert.deepEqual(loop.pops, [{ timestamp: first.timestamp, strength: first.backfire.strength }]);
+    assert.ok(loop.draws.some(draw => draw.backfire?.progress > 0), 'the flame must last beyond its first frame');
+    assert.ok(!loop.draws.at(-1).backfire, 'coasting must let the flame die out');
+  }
+});
+
+test('Formula Rossa at redline fires intermittent bursts with one sound per flash', () => {
+  const loop = loopHarness();
+  loop.context.run.vehicle = 'scuderia';
+  Object.assign(loop.state, { vx: 111, speed: 111, maxSpeed: 111, flatSpeed: 111, gearCount: 8 });
+  loop.runFrames(144, 576);
+  const flashes = loop.draws.filter(draw => draw.backfire?.progress === 0);
+  assert.ok(flashes.length >= 2 && flashes.length <= 8, 'sustained high RPM must leave gaps between pops');
+  assert.deepEqual(loop.pops, flashes.map(draw => ({ timestamp: draw.timestamp, strength: draw.backfire.strength })));
+});
+
+test('a high-load lift gives a quieter second pop, cancelled by reapplying the gas', () => {
+  for (const reapply of [false, true]) {
+    const loop = loopHarness();
+    Object.assign(loop.state, { vx: 18, speed: 18 });
+    loop.runFrames(60, 30);
+    loop.context.input.gas = 0;
+    loop.runFrames(60, 6, 1500);
+    assert.equal(loop.pops.length, 1);
+    loop.context.input.gas = Number(reapply);
+    loop.runFrames(60, 30, 1600);
+    assert.equal(loop.pops.length, reapply ? 1 : 2);
+    if (!reapply) assert.ok(loop.pops[1].strength < loop.pops[0].strength);
+  }
+});
+
+test('electric propulsion and fuel exhaustion cannot trigger exhaust flames or sound', () => {
+  for (const setup of [{ vehicle: 'ev', parts: { engine: 'stock' } }, { parts: { engine: 'electric' } }, { fuel: 0 }]) {
+    const loop = loopHarness();
+    Object.assign(loop.context.run, setup);
+    loop.runFrames(60, 30);
+    Object.assign(loop.state, { vx: 21, speed: 21 });
+    loop.runFrames(60, 30, 1500);
+    loop.context.input.gas = 0;
+    loop.runFrames(60, 30, 2000);
+    assert.equal(loop.pops.length, 0);
+    assert.ok(loop.draws.every(draw => !draw.backfire));
+  }
+});
 
 test('low and balanced graphics present evenly spaced 30 FPS frames on a 60 Hz display', () => {
   for (const quality of ['lite', 'low', 'medium']) {
@@ -366,8 +422,12 @@ test('arena frames render selected models for the driver, spectators and visible
   assert.equal(watching.playerIsSelf, false);
   assert.deepEqual(watching.opponents.map(player => [player.vehicle, player.self]), [['buggy', true], ['rally', false]]);
 
+  snapshot[1].state.throttle = 1;
+  loop.runFrames(60, 30, 1000 + 2000 / 60);
   context.updateArenaView(1);
-  loop.tick(1050);
+  loop.tick(1550);
+  assert.equal(loop.pops.length, 0, 'switching from an accelerating car to a coasting car is not a pedal release');
+  assert.ok(!loop.draws.at(-1).backfire);
   assert.equal(loop.draws.at(-1).vehicle, 'rally', 'manual spectator switching must retain the next selected model');
   assert.equal(loop.draws.at(-1).cameraTargetId, 'next');
   assert.deepEqual(context.save, before);

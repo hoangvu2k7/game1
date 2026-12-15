@@ -129,6 +129,7 @@ GitHub Pages phục vụ bản web tĩnh ở đường dẫn `/game1/`. Workflow
 - Ga nâng đầu, phanh hạ đầu khi bay. Căn xe theo mặt dốc trước khi chạm đất giúp giảm cú giật và giữ đà.
 - Camera nhìn trước theo vận tốc, mở góc nhìn khi bay; cú đáp tạo nhịp rung ngắn, bụi/đá vụn, vệt lốp và bóng bám mặt đường. Tôn trọng cài đặt giảm chuyển động của hệ thống.
 - Bật âm thanh để nghe tiếng lốp bám đường, gió khi bay và tiếng phuộc/chạm đất thay đổi theo lực va chạm.
+- Xe dùng động cơ đốt trong hoặc hybrid phụt lửa kèm tiếng nổ ở pô khi nhả ga sau lúc tăng tốc hoặc giữ ga gần hết tua. Nhả ga ở tua cao có thể nghe hai tiếng liên tiếp. Bấm biểu tượng loa ở gara để bật tiếng. Hiệu ứng không cần Nitro.
 - Mép đường vẽ theo pháp tuyến mặt dốc; gai lốp nằm trong vòng va chạm để bánh không trông như xuyên đất. Vật lý giữ bước cố định 240 Hz cho cả thiết bị yếu.
 - Tiếng ga được tăng rõ ở dải âm loa điện thoại, tiếng nhặt xu giảm và giới hạn chồng âm. Dùng lại bộ đệm âm thanh; tắt tiếng sẽ ngừng xử lý âm thanh.
 

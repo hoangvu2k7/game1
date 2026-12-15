@@ -455,6 +455,23 @@ test('Jeep body sprites reuse static panels through zoom and animate the driver 
   assert.equal(renderer.bodySpriteBytes, 0, 'lower quality must release previously retained high resolution panels');
 });
 
+test('exhaust flames follow the camera car on the main canvas across the entire garage', t => {
+  const { renderer, context } = canvasRenderer(t);
+  const fire = t.mock.method(renderer, 'drawBackfire');
+  const backfire = { progress: .25, strength: .9 };
+  for (const { id } of vehicles) {
+    const { state } = new GamePhysics({ vehicle: id, map: 'straight' });
+    renderer.render({ state, mode: 'playing', map: 'straight', vehicle: id, backfire });
+    const [car, outlet, burst] = fire.mock.calls.at(-1).arguments;
+    assert.equal(car, state);
+    assert.ok(outlet.every(Number.isFinite), id);
+    assert.equal(burst, backfire);
+    assert.equal(renderer.ctx, context);
+  }
+  renderer.render({ mode: 'paused', state: new GamePhysics().state, backfire });
+  assert.equal(fire.mock.callCount(), vehicles.length);
+});
+
 test('the vehicle gets a capped, high-density layer only when it adds detail in solo play', t => {
   const { renderer, context } = canvasRenderer(t);
   const hidden = new Set(['hidden']);

@@ -441,6 +441,7 @@ function renderRecords() {
 }
 
 function clearInput() {
+  if (run) run.exhaust = null;
   keys.clear(); pointers.gas.clear(); pointers.brake.clear(); pointers.boost.clear();
   input.gas = 0; input.brake = 0; input.boost = 0;
   $('gasBtn').classList.remove('pressed'); $('brakeBtn').classList.remove('pressed');
@@ -833,6 +834,51 @@ function invalidateScene() {
   requestFrame();
 }
 
+// Advance once per presented frame so the sound starts with the first flash,
+// including at 30 FPS. Use the camera car's engine and fuel when spectating.
+function updateBackfire(state, vehicle, parts, gas, viewId) {
+  if (mode !== 'playing' && mode !== 'arena') return null;
+  const fuel = arenaSpectatingId ? arenaViewPlayer.fuel : run.fuel;
+  const electric = parts.engine === 'electric' || vehicle === 'ev' && (!parts.engine || parts.engine === 'stock');
+  if (electric || fuel <= 0 || state.crashed || state.vx < 1 ||
+      isArena() && (!arena.connected || arenaUI.isOpen || arena.room?.status !== 'racing' || arenaViewPlayer?.status !== 'racing')) {
+    run.exhaust = null;
+    return null;
+  }
+  if (run.exhaust?.viewId !== viewId) {
+    run.exhaust = { viewId, pressedAt: null, firedAt: -Infinity, nextLimit: 0, echo: false };
+  }
+  const fx = run.exhaust;
+  let strength = 0;
+  if (gas) {
+    fx.pressedAt ??= renderTime;
+    fx.echo = false;
+    // Track engines peak at 8,550 RPM just before each upshift. Other cars
+    // have a continuous drive, so use their tuned speed on level ground.
+    fx.load = Math.min(1, state.gearCount
+      ? engineFrequency(state.speed, 1, state.onGround, state.maxSpeed, state.gearCount) * 30 / 8550
+      : state.speed / (state.flatSpeed || state.maxSpeed));
+    if (fx.load >= .93 && renderTime >= fx.nextLimit) strength = .7 + .2 * Math.random();
+  } else if (fx.pressedAt !== null) {
+    if (renderTime - fx.pressedAt >= .14) {
+      strength = .52 + .48 * fx.load;
+      fx.echo = fx.load >= .82;
+    }
+    fx.pressedAt = null;
+  } else if (fx.echo && renderTime - fx.firedAt >= .16) {
+    strength = .5;
+    fx.echo = false;
+  }
+  if (strength > 0) {
+    fx.firedAt = renderTime;
+    fx.nextLimit = renderTime + .85 + Math.random() * .5;
+    fx.strength = strength;
+    audio.backfire(strength);
+  }
+  fx.progress = (renderTime - fx.firedAt) / .18;
+  return fx.progress < 1 ? fx : null;
+}
+
 function frame(timestamp) {
   frameRequest = 0;
   if (document.hidden) { lastTime = 0; lastRenderTime = 0; return; }
@@ -916,7 +962,9 @@ function frame(timestamp) {
       }
       const state = mode === 'playing' ? interpolateState(previousState, physics.state, clamp(accumulator / SIMULATION_STEP, 0, 1), visualState) : raceState();
       const viewVehicle = isArena() ? arenaViewPlayer?.vehicle || run.vehicle : run?.vehicle || save.vehicle;
-      renderer.render({ state, mode: mode === 'arena' ? 'playing' : mode, map: run?.map || save.map, difficulty: run?.difficulty || save.difficulty, vehicle: viewVehicle, style: viewStyle, parts: viewParts, boost: !!state.boosting, pickups: run?.pickups || [], time: renderTime, dt: renderDt, displayDt: dt, gas: arenaSpectatingId ? !!state.throttle : !!input.gas,
+      const gas = arenaSpectatingId ? !!state.throttle : !!input.gas;
+      const backfire = updateBackfire(state, viewVehicle, viewParts, gas, viewId);
+      renderer.render({ state, mode: mode === 'arena' ? 'playing' : mode, map: run?.map || save.map, difficulty: run?.difficulty || save.difficulty, vehicle: viewVehicle, style: viewStyle, parts: viewParts, boost: !!state.boosting, pickups: run?.pickups || [], time: renderTime, dt: renderDt, displayDt: dt, gas, backfire,
         opponents, coinMultiplier: run?.effects?.coinMultiplier,
         winter: !!run?.event && run.event.id !== 'daily',
         visible: mode !== 'home', // The garage carousel covers the entire race canvas.

@@ -28,6 +28,17 @@ const QUALITY_NAMES = Object.keys(QUALITY);
 export const isGraphicsMode = mode => mode === 'auto' || Object.prototype.hasOwnProperty.call(QUALITY, mode);
 // Include the Safari spare wheel, roof lamps and the truck's extended arches.
 const BODY_BOUNDS = Object.freeze({ x: -2.5, y: -2, width: 5, height: 2.75 });
+// Outlet in body artwork coordinates (x, y, optional angle from the rear).
+const EXHAUST = {
+  jeep: [-2.08, .48], buggy: [-1.98, -.68], truck: [-2.21, .32], rally: [-2.08, .28],
+  monster: [-2.08, .28], crawler: [-1.92, .16], rover: [-1.92, .16], hotrod: [-1.92, .16],
+  atv: [-1.65, 0], pickup: [-2.21, .32], supercar: [-2.08, .28], safari: [-2.08, .28],
+  rallyvan: [-2.21, .32], snowcat: [-2.08, .28], tractor: [1.1, -1.55, 2.8],
+  deserttruck: [-2.21, .32], speedster: [-2.08, .28], formula: [-2.12, .06],
+  dirtbike: [-1.45, -.32, .24], ev: [-1.7, .25], amphibian: [-2.15, -.06],
+  firetruck: [-2.21, .32], scuderia: [-2.14, .07],
+};
+const TRACK_EXHAUST = [-2.23, .06];
 const PET_SEATS = {
   jeep: [-1.04, -.65], buggy: [-1.07, -.49], truck: [-1.04, -.98], rally: [-.92, -1.02],
   monster: [-1.04, -1.04], crawler: [-1.19, -.51], rover: [-1.04, -.94], hotrod: [-1.09, -.73],
@@ -315,7 +326,7 @@ export class GameRenderer {
     this.floaters.push({ x, y, text, color, age: 0 });
   }
 
-  updateDrivingEffects(car, map, dt, gas) {
+  updateDrivingEffects(car, map, dt, gas, exhaust) {
     const dustColor = map === 'alpine' ? '#e4efee' : map === 'moon' ? '#a7b1b6' : isPavedTrack(map) ? '#bcc4d2' : this.palette.dirt;
     const gravity = map === 'moon' ? 2.2 : 7;
     if (car.landingId > this.lastLandingId) {
@@ -370,17 +381,59 @@ export class GameRenderer {
     }
     if (emit && gas && car.speed > 3) {
       const c = Math.cos(car.angle), sn = Math.sin(car.angle);
-      this.particles.push({ x: car.x - 1.7 * c + 0.12 * sn, y: car.y - 1.7 * sn - 0.12 * c,
-        vx: car.vx * 0.25 - 1.6 * c, vy: 0.3 - 1.6 * sn, age: 0, life: 0.4,
+      const [dx, dy, tilt = 0] = exhaust;
+      const x = car.x + dx * c + dy * sn, y = car.y + dx * sn - dy * c;
+      const ax = Math.cos(car.angle - tilt), ay = Math.sin(car.angle - tilt);
+      this.particles.push({ x, y,
+        vx: car.vx * 0.25 - 1.6 * ax, vy: 0.3 - 1.6 * ay, age: 0, life: 0.4,
         size: 0.055, color: '#d7ded4', dust: true, gravity: -0.4 });
       if (this.boosting) for (let i = 0; i < 2; i++) this.particles.push({
-        x: car.x - 1.8 * c, y: car.y - 1.8 * sn - 0.12,
-        vx: car.vx * 0.2 - (5 + Math.random() * 3) * c, vy: -(5 + Math.random() * 3) * sn,
+        x, y, vx: car.vx * 0.2 - (5 + Math.random() * 3) * ax, vy: -(5 + Math.random() * 3) * ay,
         age: 0, life: 0.16 + Math.random() * 0.1, size: 0.07 + Math.random() * 0.1,
         color: i ? '#f7d28a' : '#a3e5ef', gravity: 0 });
     }
     if (this.tracks.length > this.detail.tracks) this.tracks.splice(0, this.tracks.length - this.detail.tracks);
     if (this.particles.length > this.detail.particles) this.particles.splice(0, this.particles.length - this.detail.particles);
+  }
+
+  drawBackfire(car, [x, y, tilt = 0], { strength, progress: t }) {
+    const c = this.ctx, p = this.project(car.x, car.y);
+    const power = strength * (this.reducedMotion ? .7 : 1);
+    // Short ignition, a widening jet, then a rapidly receding tail.
+    const pulse = Math.min(.68 + t * 2, 1, (1 - t) * 1.35);
+    const flicker = this.reducedMotion ? 0 : Math.sin(22 * t + strength * 9);
+    const length = (.55 + 1.25 * power) * pulse * (1 + .09 * flicker);
+    c.save(); c.translate(p.x, p.y); c.rotate(-car.angle); c.scale(this.scale, this.scale);
+    c.translate(x, y); c.rotate(tilt);
+    c.globalAlpha = Math.min(1, (1 - t) * 2);
+    if (!this.economy && !this.reducedMotion) {
+      const glow = c.createRadialGradient(-.28, 0, 0, -.28, 0, .85);
+      glow.addColorStop(0, '#fff9b4cf'); glow.addColorStop(.45, '#ff790073'); glow.addColorStop(1, '#ff420000');
+      c.fillStyle = glow; c.fillRect(-1.13, -.85, 1.7, 1.7);
+      c.lineCap = 'round'; c.lineWidth = .038;
+      for (let i = 0; i < 5; i++) {
+        const dx = -power * (.65 + i * .13 + t * (1.6 + .25 * i));
+        const dy = (i % 2 ? -1 : 1) * (.04 + .045 * i) * (1 + 2 * t);
+        c.strokeStyle = i % 2 ? '#fff49b' : '#ff9e27';
+        c.beginPath(); c.moveTo(dx, dy); c.lineTo(dx + .13 * power, dy * .9); c.stroke();
+      }
+    }
+    c.scale(length, (.17 + .14 * power) * Math.sqrt(pulse));
+    const fire = c.createLinearGradient(0, 0, -1, 0);
+    fire.addColorStop(0, '#fffad3'); fire.addColorStop(.28, '#ffbe1e');
+    fire.addColorStop(.62, '#ff6221'); fire.addColorStop(1, '#ee3016');
+    c.fillStyle = fire;
+    c.beginPath(); c.moveTo(.04, -.18);
+    c.bezierCurveTo(-.27, -.3, -.29, -1, -.75, -.77 + .18 * flicker);
+    c.lineTo(-.56, -.4); c.lineTo(-1, .17 * flicker); c.lineTo(-.61, .28);
+    c.lineTo(-.79, .64); c.bezierCurveTo(-.33, .49, -.44, .97, .04, .18); c.fill();
+    c.fillStyle = '#fff287';
+    c.beginPath(); c.moveTo(0, -.16); c.lineTo(-.51, -.57); c.lineTo(-.37, -.21);
+    c.lineTo(-.73, .12 * flicker); c.quadraticCurveTo(-.35, .68, 0, .16); c.fill();
+    c.fillStyle = '#fffef1';
+    c.beginPath(); c.moveTo(0, -.17); c.quadraticCurveTo(-.26, -.35, -.47, .03);
+    c.quadraticCurveTo(-.2, .31, 0, .17); c.fill();
+    c.restore();
   }
 
   drawTracks(dt) {
@@ -477,7 +530,8 @@ export class GameRenderer {
     const winter = Boolean(options.winter);
     if (winter !== this.winter) { this.backgroundMap = null; this.winter = winter; }
     this.palette = winter ? winterPalette : palettes[map] || palettes.meadow;
-    if (!home && effectDt > 0) this.updateDrivingEffects(car, map, effectDt, gas);
+    const exhaust = EXHAUST[vehicle] || TRACK_EXHAUST;
+    if (!home && effectDt > 0) this.updateDrivingEffects(car, map, effectDt, gas, exhaust);
     [this.impactOffset, this.impactVelocity] = followSpring(this.impactOffset, this.impactVelocity, 0, 15, effectDt);
     c.save();
     this.drawBackground(map, time);
@@ -497,6 +551,9 @@ export class GameRenderer {
     if (!home) this.drawPickups(pickups, time, options.coinMultiplier);
     else this.drawHomeCoins(car, time, map);
     this.drawShadows(car, map);
+    // The high-DPI vehicle layer is too narrow for a long flame. Draw it
+    // behind the camera car on the main canvas, using the same pose.
+    if (options.backfire && mode === 'playing') this.drawBackfire(car, exhaust, options.backfire);
     if (home || cameraTargetId || opponents.length || this.reduceVehicleDetail) this.clearVehicleLayer();
     else if (this.vehicleCtx && !this.vehicleLayerChecked) this.setupVehicleLayer();
     if (this.vehicleLayer) this.drawPlayerLayer(car, vehicle, time, shakeX, shakeY);
