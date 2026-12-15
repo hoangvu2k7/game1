@@ -9,7 +9,7 @@ export const AUDIO_MIX = Object.freeze({
   engineCutoff: 420,
   engineCutoffThrottle: 780,
   engineCutoffSpeed: 10,
-  backfire: 0.72,
+  backfire: 0.9,
   coin: 0.012,
   coinOvertone: 0.007,
   coinInterval: 0.09,
