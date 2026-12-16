@@ -41,9 +41,9 @@ Chọn **Nước rút** để kết thúc lượt đua ngay tại vạch đích 
 
 ## Expedition 1000
 
-Xe số 30 là SUV địa hình bốn cửa màu xanh ô liu, mâm beadlock, bánh dự phòng, giá nóc chở đồ, đèn LED, ống thở và cản thép. Xe có AWD, phuộc dài và hệ thống tự cân bằng chống lật và bốc đầu khi tăng tốc, hỗ trợ tiếp đất theo dốc. Bản gốc chạy **500 m từ lúc đứng yên trong 3 giây** trên **Đường thẳng** hoặc 500 m đầu **Đường phố**, không cần Nitro; cả hai bánh giữ tiếp xúc với mặt đường trong bài thử tăng tốc. Tốc độ tối đa nguyên bản là **1.000 km/h**.
+Xe số 30 là SUV địa hình bốn cửa màu xanh ô liu, mâm beadlock, bánh dự phòng, giá nóc chở đồ, đèn LED, ống thở và cản thép. Xe có AWD, hộp số 8 cấp và tốc độ thiết kế nguyên bản **1.000 km/h**, dùng chung cơ chế vật lí, lực kéo, độ bám đường, nâng cấp tốc độ và điều khiển trên không như các xe khác.
 
-Khi lắp Nitro, giữ **GA + Nitro** kể cả khi xe đã đạt tốc độ tối đa bình thường để tăng tiếp, tới **1.200 km/h** với xe nguyên bản. Nhả Nitro hoặc dùng hết bình sẽ giảm tốc dần về tốc độ thường. Xe đã mở khóa và bản độ cũ tiếp tục dùng được; tên mới là Expedition 1000.
+Bản gốc tăng tốc 0–100 km/h trong khoảng **3,7 giây** trên **Đường thẳng** (vẫn chịu lực cản gió và ma sát lăn bình thường nên tốc độ thực tế tăng mạnh khi nâng cấp hoặc lắp Nitro, không bị khóa trần ở 1.000 km/h). Xe đã mở khóa và bản độ cũ tiếp tục dùng được với tên Expedition 1000.
 
 Vào **Chọn xe → Tất cả xe → trang 8** để mua với giá **10.000.000 xu vàng + 20.000 ngọc**, bằng Formula Rossa. Xe dùng được khi chơi một mình và trong phòng **Xe gara**. Trang quản trị cũng có thể tặng xe bằng mã quà.
 

@@ -514,7 +514,7 @@ test('garage track cars finishing in the same server tick are ranked by the cros
   assert.ok(results.players.every(player => player.state.gearCount === 7 && player.nitro === 0));
 });
 
-test('garage Expedition waits for countdown, crosses 500 m within three seconds and synchronizes its real result', async t => {
+test('garage Expedition waits for countdown, finishes 500 m with normal physics and synchronizes its real result', async t => {
   let wallNow = Date.now();
   t.mock.method(Date, 'now', () => wallNow);
   const advancePhysics = raceClock(t);
@@ -547,13 +547,13 @@ test('garage Expedition waits for countdown, crosses 500 m within three seconds 
   const waiting = await nextMessage(host.socket, message => message.type === 'snapshot' && message.status === 'countdown');
   assert.equal(waiting.elapsed, 0);
   assert.ok(waiting.players.every(player => player.state.time === 0 && player.distance === 0));
-  await advance(3.1);
+  await advance(12.5);
   const crossed = message => message.type === 'snapshot' && message.players?.find(player => player.id === host.welcome.id)?.status === 'finished';
   const crossing = await nextMessage(host.socket, crossed);
   assert.deepEqual(await nextMessage(rival.socket, crossed), crossing, 'both racers must receive the same authoritative crossing');
   const finisher = crossing.players.find(player => player.id === host.welcome.id);
   assert.equal(finisher.vehicle, 'expedition');
-  assert.ok(finisher.finishTime > 0 && finisher.finishTime < 3);
+  assert.ok(finisher.finishTime > 12 && finisher.finishTime < 13);
   assert.ok(finisher.distance >= 500);
   assert.equal(finisher.nitro, 0);
   assert.equal(finisher.state.boosting, false, 'a Nitro input cannot give a stock garage build free boost');
@@ -567,17 +567,17 @@ test('garage Expedition waits for countdown, crosses 500 m within three seconds 
   }
   const finishTime = expected.state.time - .1 + .1 * (500 - before) / (expected.state.distance - before);
   assert.ok(Math.abs(finisher.finishTime - finishTime) < 1e-8, 'finish time must come from the actual stock simulation');
-  assert.equal(crossing.standings[0].id, host.welcome.id);
-  assert.equal(crossing.standings[0].finishTime, finisher.finishTime);
-  await advance(15);
+  assert.equal(crossing.standings[1].id, host.welcome.id);
+  assert.equal(crossing.standings[1].finishTime, finisher.finishTime);
+  await advance(2);
   const finished = await nextMessage(host.socket, message => message.type === 'snapshot' && message.status === 'finished');
   assert.deepEqual(await nextMessage(rival.socket, message => message.type === 'snapshot' && message.status === 'finished'), finished);
   assert.ok(finished.players.every(player => player.status === 'finished'));
-  assert.deepEqual(finished.standings.map(player => player.vehicle), ['expedition', 'scuderia']);
-  assert.equal(finished.standings[0].finishTime, finisher.finishTime, 'coasting cannot overwrite the crossing time');
+  assert.deepEqual(finished.standings.map(player => player.vehicle), ['scuderia', 'expedition']);
+  assert.equal(finished.standings[1].finishTime, finisher.finishTime, 'coasting cannot overwrite the crossing time');
 });
 
-test('garage Expedition reaches 1000 km/h on the server and equipped Nitro continues toward 1200 for both clients', async t => {
+test('garage Expedition follows normal physics on the server and equipped Nitro accelerates both clients accurately', async t => {
   const advance = raceClock(t);
   const app = await createGameServer({ arena: { countdownMs: 0, inputTimeoutMs: 5000 } });
   t.after(() => app.close());
@@ -600,7 +600,7 @@ test('garage Expedition reaches 1000 km/h on the server and equipped Nitro conti
   await Promise.all([host, rival].map(client => nextMessage(client.socket, message => message.type === 'pong')));
   await advance(10);
   const normal = await nextMessage(host.socket, message => message.type === 'snapshot' && message.elapsed >= 9.99);
-  assert.ok(normal.players.every(player => Math.abs(player.state.speed * 3.6 - 1000) < .1));
+  assert.ok(normal.players.every(player => player.state.speed * 3.6 > 200));
   assert.ok(normal.players.every(player => player.state.boosting === false));
   assert.equal(normal.players.find(player => player.id === rival.welcome.id).nitro, 100);
   await Promise.all([holdGas(host), holdGas(rival)]);
@@ -611,10 +611,10 @@ test('garage Expedition reaches 1000 km/h on the server and equipped Nitro conti
   const plain = snapshot.players.find(player => player.id === host.welcome.id);
   const racer = snapshot.players.find(player => player.id === rival.welcome.id);
   assert.equal(snapshot.status, 'racing');
-  assert.ok(Math.abs(plain.state.speed * 3.6 - 1000) < .1);
+  assert.ok(plain.state.speed * 3.6 > 280);
   assert.equal(plain.state.boosting, false);
   assert.equal(plain.nitro, 0);
-  assert.ok(racer.state.speed * 3.6 > 1199.5 && racer.state.speed * 3.6 <= 1200.01);
+  assert.ok(racer.state.speed > plain.state.speed * 1.25);
   assert.equal(racer.state.boosting, true);
   const effects = loadoutEffects(nitro.parts, nitro.upgrades);
   assert.ok(Math.abs(racer.nitro - (100 - 6 * effects.nitroDrain)) < 1e-8);

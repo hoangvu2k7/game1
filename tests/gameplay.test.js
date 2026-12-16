@@ -321,17 +321,17 @@ test('street free driving measures the first 500 m from throttle, freezes the re
   assert.deepEqual(run.test500, { start: 4, elapsed: 16, speed: 108 });
 });
 
-test('Expedition completes the actual 500 m sprint from rest within three seconds without Nitro on either paved map', () => {
+test('Expedition completes the actual 500 m sprint from rest with normal physics on either paved map', () => {
   const reward = gameModes.find(mode => mode.id === 'sprint').reward;
   for (const map of ['street', 'straight']) {
     const race = expeditionRace({ map, gameMode: 'sprint' });
     assert.equal(race.state.vx, 0);
     assert.equal(race.state.distance, 0);
     race.context.input.gas = 1;
-    for (let frame = 0; frame < 360 && race.context.mode === 'playing'; frame++) race.step(1 / 120);
+    for (let frame = 0; frame < 1800 && race.context.mode === 'playing'; frame++) race.step(1 / 120);
     assert.equal(race.context.mode, 'ending', `${map}: crossing 500 m must finish the real sprint`);
     assert.equal(race.run.reason, 'complete');
-    assert.ok(race.run.elapsed > 0 && race.run.elapsed <= 3, `${map}: ${race.run.elapsed} s`);
+    assert.ok(race.run.elapsed > 12 && race.run.elapsed < 13, `${map}: ${race.run.elapsed} s`);
     assert.ok(race.run.distance >= 500);
     assert.equal(race.run.challengeReward, reward);
     assert.equal(race.run.nitro, 100, 'the advertised sprint cannot depend on a Nitro tank');
@@ -348,7 +348,7 @@ test('Expedition completes the actual 500 m sprint from rest within three second
   }
 });
 
-test('Expedition street timing starts on throttle after idling and freezes its real sub-three-second crossing', () => {
+test('Expedition street timing starts on throttle after idling and freezes its real crossing', () => {
   const race = expeditionRace({ map: 'street' });
   race.run.test500 = { start: null, elapsed: null, speed: null };
   for (let frame = 0; frame < 120; frame++) race.step(1 / 120);
@@ -357,10 +357,10 @@ test('Expedition street timing starts on throttle after idling and freezes its r
   assert.ok(Math.abs(race.state.time - 1) < 1e-9);
   const fuelAtLaunch = race.run.fuel;
   race.context.input.gas = 1;
-  for (let frame = 0; frame < 360 && race.run.test500.elapsed === null; frame++) race.step(1 / 120);
+  for (let frame = 0; frame < 1800 && race.run.test500.elapsed === null; frame++) race.step(1 / 120);
   assert.ok(Math.abs(race.run.test500.start - 1) < 1e-9);
-  assert.ok(race.run.test500.elapsed > 0 && race.run.test500.elapsed <= 3);
-  assert.ok(race.state.time > 3, 'time spent idle belongs to simulation time, outside the throttle-to-line timer');
+  assert.ok(race.run.test500.elapsed > 12 && race.run.test500.elapsed < 13);
+  assert.ok(race.state.time > 13, 'time spent idle belongs to simulation time, outside the throttle-to-line timer');
   assert.equal(race.context.mode, 'playing', 'free driving must continue beyond the timed line');
   assert.equal(race.run.challengeReward, 0);
   assert.ok(race.run.fuel < fuelAtLaunch);
@@ -370,18 +370,17 @@ test('Expedition street timing starts on throttle after idling and freezes its r
   assert.deepEqual(race.run.test500, result, 'later driving cannot overwrite the first crossing');
 });
 
-test('Expedition gameplay passes Nitro above normal maximum, consumes charge and releases without a speed snap', () => {
+test('Expedition gameplay applies Nitro smoothly, consumes charge and releases without a speed snap', () => {
+  const plain = expeditionRace({ parts: { boost: 'nitro' } });
   const race = expeditionRace({ parts: { boost: 'nitro' } });
-  race.context.input.gas = 1;
-  for (let frame = 0; frame < 720 && race.state.vx < race.physics.maxSpeed - .1; frame++) race.step(1 / 120);
-  assert.ok(race.state.vx > race.physics.maxSpeed - .2, 'the real loop must reach its ordinary maximum first');
-  const normalMaximum = race.physics.maxSpeed;
+  plain.context.input.gas = race.context.input.gas = 1;
+  for (let frame = 0; frame < 1200; frame++) { plain.step(1 / 120); race.step(1 / 120); }
   const fuelBeforeBoost = race.run.fuel;
   race.context.input.boost = 1;
-  for (let frame = 0; frame < 120; frame++) race.step(1 / 120);
+  for (let frame = 0; frame < 120; frame++) { plain.step(1 / 120); race.step(1 / 120); }
   assert.equal(race.run.controls.boost, 1);
   assert.equal(race.state.boosting, true);
-  assert.ok(race.state.vx > normalMaximum + 5, 'an installed kit must push through the ordinary speed limit');
+  assert.ok(race.state.vx > plain.state.vx + 5, 'an installed kit must accelerate faster than plain throttle');
   assert.ok(Math.abs(race.run.nitro - 74) < 1e-8, 'one real second consumes the kit’s 26% charge');
   assert.ok(race.run.fuel < fuelBeforeBoost);
   const boostedSpeed = race.state.vx;
@@ -389,7 +388,7 @@ test('Expedition gameplay passes Nitro above normal maximum, consumes charge and
   race.step(1 / 120);
   assert.equal(race.run.controls.boost, 0);
   assert.equal(race.state.boosting, false);
-  assert.ok(race.state.vx > normalMaximum + 5, 'release must retain the existing momentum');
+  assert.ok(race.state.vx > plain.state.vx + 5, 'release must retain the existing momentum');
   assert.ok(Math.abs(race.state.vx - boostedSpeed) < 1, 'release must decelerate continuously');
   assert.ok(race.run.nitro > 74, 'release restarts tank recovery');
 

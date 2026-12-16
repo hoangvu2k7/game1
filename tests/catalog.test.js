@@ -13,8 +13,8 @@ test('Expedition keeps its off-road factory build and standing sprint after purc
   assert.deepEqual([car.price, car.gemPrice], [mostExpensive.price, mostExpensive.gemPrice]);
   assert.ok(vehicles.every(item => item.price <= car.price && (item.gemPrice || 0) <= car.gemPrice));
   assert.equal(car.name, 'Expedition 1000');
-  assert.deepEqual([car.performance.standing500m, car.performance.topKmh, car.performance.nitroTopKmh], [3, 1000, 1200]);
-  assert.equal(stockPerformance(car.performance), '0–500 m · 3,0 s  /  1000 km/h');
+  assert.deepEqual([car.performance.zeroTo100, car.performance.topKmh], [3.7, 1000]);
+  assert.equal(stockPerformance(car.performance), '0–100 km/h · 3,7 s  /  1000 km/h');
   const save = normalizeSave({ vehicle: car.id, unlocked: ['jeep', car.id] });
   const reloaded = normalizeSave(JSON.parse(JSON.stringify(save)));
   assert.equal(reloaded.vehicle, car.id);

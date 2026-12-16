@@ -146,7 +146,7 @@ export const VEHICLE_TUNING = Object.freeze({
   aventador: trackTuning('aventador', { mass: 218, wheelbase: 2.99, radius: .435, drop: .445, inertia: 2.95, grip: 1.82, air: 1.05 }),
   countach: trackTuning('countach', { mass: 212, wheelbase: 2.96, radius: .43, drop: .43, inertia: 2.86, grip: 1.88, air: 1.12 }),
   scuderia: trackTuning('scuderia', { mass: 188, wheelbase: 3.32, radius: .45, drop: .46, inertia: 3.15, grip: 2.3, air: 1.04 }),
-  expedition: { mass: 338, wheelbase: 3.3, radius: .64, drop: .72, inertia: 4.2, engine: 136, speed: 1000 / 3.6, grip: 3.2, roadGrip: 20, air: .65, gears: 8, speedCap: 1000 / 3.6, stabilizer: true },
+  expedition: { mass: 338, wheelbase: 3.3, radius: .64, drop: .72, inertia: 4.2, engine: 8.1, speed: 1000 / 3.6, grip: 1.95, air: 1.08, gears: 8 },
 });
 
 // Collision outlines follow the rendered bumpers, underbody and roof, in metres
@@ -286,9 +286,6 @@ export class GamePhysics {
     this.reboundDamping = this.damping * 1.48;
     this.engineForce = v.mass * (v.engine + engine * 0.55) * motor.torque * gears.torque * (1 + level('gearbox') * 0.035) * (1 + level('turbo') * 0.045);
     this.maxSpeed = (v.speed + engine * 1.1 + level('gearbox') * 0.45 + level('turbo') * 0.6) * motor.speed * gears.speed * tyre.speed;
-    this.speedCap = v.speedCap || Infinity;
-    this.maxSpeed = Math.min(this.maxSpeed, this.speedCap);
-    this.stabilizer = v.stabilizer === true;
     this.gearCount = !v.gears ? 0 : parts.gearbox === 'balanced' ? v.gears : parts.gearbox === 'short' ? 5 : 6;
     this.rearDrive = v.rearDrive === true;
     this.drag = v.gears ? .00022 : .0014;
@@ -300,8 +297,7 @@ export class GamePhysics {
       : 2 * acceleration / (linear + Math.sqrt(linear * linear + 4 * this.drag * acceleration));
     const matched = tyre.matches.includes(this.config.map);
     const terrainGrip = isPavedTrack(this.config.map) ? 1.1 : ({ alpine: 0.8, desert: 0.9, volcano: 0.87, forest: 0.84, canyon: 0.93, coast: 1.06 })[this.config.map] || 1;
-    const baseGrip = isPavedTrack(this.config.map) ? v.roadGrip || v.grip : v.grip;
-    this.grip = (baseGrip + tires * 0.13) * tyre.grip * terrainGrip * (matched ? parts.tires === 'allterrain' ? 1.04 : 1.25 : 1);
+    this.grip = (v.grip + tires * 0.13) * tyre.grip * terrainGrip * (matched ? parts.tires === 'allterrain' ? 1.04 : 1.25 : 1);
     this.airControl = (v.air + suspension * 0.035 + level('handling') * 0.09) * shocks.air;
     this.brakeForce = 1.8 + level('brakes') * 0.15;
     this.brakeAirControl = 1 + level('brakes') * 0.025;
@@ -622,9 +618,6 @@ export class GamePhysics {
           fy += wheelFy;
           // Loads act at the sprung axle so each end compresses independently.
           torque += rx * wheelFy - ry * wheelFx;
-          // The expedition chassis routes drive/brake reaction through its
-          // anti-squat links instead of lifting the nose at full torque.
-          if (this.stabilizer) torque -= (rx * ty - ry * tx) * drive;
         }
       }
       const rollingSpeed = -tangentVelocity / this.wheelRadius;
@@ -654,16 +647,7 @@ export class GamePhysics {
       this._flightTime = 0;
     }
     // Throttle raises the nose; braking tips it down during a jump.
-    const stabilizing = this.stabilizer && Math.cos(s.angle) > 0;
-    if (airborne && !s.crashed && !stabilizing) torque += (gas - brake * this.brakeAirControl) * this.inertia * this.airControl;
-    if (stabilizing && !s.crashed) {
-      // Match the local road chord, including while jumping. Looking only at
-      // the centre slope would jerk the tall body over short rock crests.
-      const ahead = Math.max(.65, s.vx * .08);
-      const pitch = Math.atan2(this.height(s.x + ahead + this.wheelbase * .5) - this.height(s.x + ahead - this.wheelbase * .5), this.wheelbase);
-      const error = Math.atan2(Math.sin(pitch - s.angle), Math.cos(pitch - s.angle));
-      torque += this.inertia * clamp(95 * error - 18 * s.angularVelocity, -60, 60);
-    }
+    if (airborne && !s.crashed) torque += (gas - brake * this.brakeAirControl) * this.inertia * this.airControl;
     if (this.config.parts.protection === 'gyro' && !gas && !brake && !s.crashed && this._flightTime > 0.1 && !s.bodyContact) {
       const error = Math.atan(this.slope(s.x)) - s.angle;
       const pitch = Math.atan2(Math.sin(error), Math.cos(error));

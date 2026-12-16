@@ -161,70 +161,71 @@ test('Formula Rossa leads the track cars at 400 km/h stock and stays fastest wit
   }
 });
 
-test('Expedition 1000 covers its first 500 metres within three seconds without Nitro or a wheelie', () => {
+test('Expedition 1000 uses normal physics while keeping its 1000 km/h stock design speed', () => {
+  const tuning = VEHICLE_TUNING.expedition;
+  assert.equal(tuning.roadGrip, undefined);
+  assert.equal(tuning.speedCap, undefined);
+  assert.equal(tuning.stabilizer, undefined);
+  assert.deepEqual([tuning.engine, tuning.speed * 3.6, tuning.grip, tuning.air, tuning.gears], [8.1, 1000, 1.95, 1.08, 8]);
   for (const fps of [30, 60, 120]) {
     for (const map of ['straight', 'street']) {
       for (const difficulty of ['hard', 'extreme']) {
         const game = new GamePhysics({ vehicle: 'expedition', map, difficulty });
         assert.equal(game.state.speed, 0);
+        assert.equal(game.state.maxSpeed * 3.6, 1000);
+        assert.equal(game.state.gearCount, 8);
         assert.equal(game.config.parts.boost, 'none');
-        while (game.state.distance < 500 && game.state.time < 4) {
+        assert.ok(game.grip < 3, `${map}: Expedition must use normal grip`);
+        let t100 = null;
+        while (game.state.distance < 500 && game.state.time < 20) {
           const s = game.update(1 / fps, { gas: 1 });
-          assert.ok(Math.abs(s.angle) < .03, `${map} ${fps} FPS: strong launch must not lift the nose`);
+          if (t100 === null && s.vx * 3.6 >= 100) t100 = s.time;
+          assert.ok(Math.abs(s.angle) < .03, `${map} ${fps} FPS: stock launch must stay planted`);
           assert.equal(s.groundedWheels, 2);
           assert.equal(s.boosting, false);
           assert.equal(s.crashed, false);
         }
+        assert.ok(t100 !== null && Math.abs(t100 - 3.7) < .1, `${map} ${fps} FPS: measured ${t100} s for 0–100 km/h`);
         assert.ok(game.state.distance >= 500);
-        assert.ok(game.state.time <= 3, `${map} ${fps} FPS: measured ${game.state.time} seconds for the first 500 m`);
         assert.equal(game.state.totalAirtime, 0);
       }
     }
     const game = new GamePhysics({ vehicle: 'expedition', map: 'straight' });
     simulate(game, 45, { gas: 1 }, fps);
-    assert.ok(Math.abs(game.state.speed * 3.6 - 1000) < .1);
-    assert.ok(game.state.distance > 10000, 'the longest arena straight must stay safe');
+    assert.ok(game.state.speed * 3.6 > 400 && game.state.speed * 3.6 < 430);
     assert.equal(game.state.totalAirtime, 0);
     assert.equal(game.state.crashed, false);
     assert.equal(game.state.groundedWheels, 2);
-    assert.ok(Math.abs(game.state.angle) < .03);
     simulate(game, 2, { brake: 1 }, fps);
-    assert.ok(game.state.vx < 1000 / 3.6 * .5, 'the brake must stop a high-torque launch safely');
-    assert.ok(Math.abs(game.state.angle) < .03);
+    assert.ok(game.state.vx < 400 / 3.6 * .75, 'braking must slow Expedition safely');
+    assert.ok(Math.abs(game.state.angle) < .05);
   }
 });
 
-test('Expedition 1000 Nitro raises normal top speed by 20 percent and releasing it slows the car smoothly', () => {
+test('Expedition 1000 upgrades, parts and Nitro raise design speed and attainable speed without flipping', () => {
   const max = Object.fromEntries(upgrades.map(({ id }) => [id, MAX_UPGRADE_LEVEL]));
-  for (const levels of [{}, max]) {
-    for (const boost of ['nitro', 'burst', 'pulse']) {
-      for (const parts of [{ boost }, { engine: 'racing', gearbox: 'long', tires: 'road', boost }]) {
-        const game = new GamePhysics({ vehicle: 'expedition', map: 'straight', upgrades: levels, parts });
-        simulate(game, 12, { gas: 1 });
-        const normal = game.state.speed;
-        assert.ok(Math.abs(normal * 3.6 - 1000) < .1);
-        for (let frame = 0; frame < 8 * 60; frame++) {
-          const s = game.update(1 / 60, { gas: 1, boost: 1 });
-          assert.ok(Math.abs(s.angle) < .03);
-          assert.equal(s.groundedWheels, 2);
-          assert.equal(s.crashed, false);
-          assert.ok(s.speed * 3.6 <= 1200 + .01);
-        }
-        const boosted = game.state.speed;
-        assert.ok(boosted > normal * 1.19, `${boost}: Nitro pressed at normal top speed must add speed`);
-        assert.ok(Math.abs(boosted * 3.6 - 1200) < .1);
-        assert.equal(game.state.boosting, true);
-        game.update(1 / 60, { gas: 1 });
-        assert.equal(game.state.boosting, false);
-        assert.ok(game.state.speed < boosted && game.state.speed > boosted * .99, 'release must coast rather than clamp velocity');
-        assert.ok(game.state.speed > normal, 'the first release frame must retain Nitro momentum');
-        simulate(game, 8, { gas: 1 });
-        assert.ok(Math.abs(game.state.speed * 3.6 - 1000) < .1);
-        game.reset({ vehicle: 'jeep', upgrades: defaultUpgrades(), parts: defaultParts() });
-        assert.equal(game.stabilizer, false, 'changing cars must remove the dedicated stability system');
-        assert.equal(game.speedCap, Infinity, 'older cars keep their own speed model');
-      }
+  const stock = new GamePhysics({ vehicle: 'expedition', map: 'straight' });
+  const upgraded = new GamePhysics({ vehicle: 'expedition', map: 'straight', upgrades: max });
+  assert.ok(upgraded.maxSpeed > stock.maxSpeed, 'upgrades must raise design speed past 1000 km/h');
+  assert.ok(upgraded.grip < 4, 'maxed tires must stay within normal grip range');
+  for (const parts of [{ boost: 'nitro' }, { engine: 'racing', gearbox: 'long', tires: 'road', boost: 'nitro' }]) {
+    const plain = new GamePhysics({ vehicle: 'expedition', map: 'straight', upgrades: max, parts: { ...parts, boost: 'none' } });
+    assert.ok(plain.maxSpeed >= upgraded.maxSpeed);
+    simulate(plain, 30, { gas: 1 });
+    assert.ok(plain.state.speed * 3.6 > 850 && plain.state.crashed === false);
+    const boosted = new GamePhysics({ vehicle: 'expedition', map: 'straight', upgrades: max, parts });
+    for (let frame = 0; frame < 30 * 60; frame++) {
+      const s = boosted.update(1 / 60, { gas: 1, boost: 1 });
+      assert.ok(Math.abs(s.angle) < .1, 'maxed Nitro launch must stay stable');
+      assert.equal(s.crashed, false);
     }
+    assert.ok(boosted.state.speed > plain.state.speed * 1.15);
+    assert.ok(boosted.state.speed * 3.6 > 1000);
+    assert.equal(boosted.state.boosting, true);
+    const peak = boosted.state.speed;
+    boosted.update(1 / 60, { gas: 1 });
+    assert.equal(boosted.state.boosting, false);
+    assert.ok(boosted.state.speed < peak && boosted.state.speed > peak * .99, 'release must coast rather than clamp velocity');
   }
 });
 
@@ -232,7 +233,6 @@ test('Expedition 1000 gains no free speed from a Nitro input without a kit', () 
   const game = new GamePhysics({ vehicle: 'expedition', map: 'straight' });
   const normal = new GamePhysics({ vehicle: 'expedition', map: 'straight' });
   assert.deepEqual(simulate(game, 16, { gas: 1, boost: 1 }), simulate(normal, 16, { gas: 1 }));
-  assert.ok(Math.abs(game.state.speed * 3.6 - 1000) < .1);
   assert.equal(game.state.boosting, false);
 });
 
@@ -247,22 +247,28 @@ test('Expedition 1000 cannot accelerate with Nitro while the throttle is release
   assert.equal(boostedInput.state.boosting, false);
 });
 
-test('Expedition 1000 keeps its wheels below the roof through rough terrain and landings', () => {
-  const max = Object.fromEntries(upgrades.map(({ id }) => [id, MAX_UPGRADE_LEVEL]));
-  for (const upgrades of [{}, max]) {
-    for (const difficulty of ['hard', 'extreme']) {
-      for (const map of maps.filter(map => !['street', 'straight'].includes(map.id))) {
-        const game = new GamePhysics({ vehicle: 'expedition', map: map.id, difficulty, upgrades, parts: { boost: 'nitro' } });
-        for (let frame = 0; frame < 30 * 60; frame++) {
-          const s = game.update(1 / 60, { gas: 1, boost: upgrades === max ? 1 : 0 });
-          assert.ok(Math.abs(s.angle) < Math.PI / 2, `${map.id} ${difficulty}: landing must not overturn the SUV`);
-          assert.equal(s.crashed, false, `${map.id} ${difficulty}: expedition must clear the opening hills`);
-          assert.ok(s.speed * 3.6 <= 1200 + .01);
-        }
-        assertFiniteState(game.state, `${map.id} ${difficulty}`);
-        assert.ok(game.state.distance > 240, `${map.id} ${difficulty}: off-road torque must make progress`);
-        assert.ok(game.state.totalAirtime > 0, 'stability must retain real suspension takeoffs and landings');
-      }
+test('Expedition 1000 uses normal airborne pitch control and survives rough terrain', () => {
+  const samples = [{}, { gas: 1 }, { brake: 1 }].map(input => {
+    const game = new GamePhysics({ vehicle: 'expedition' });
+    game.state.y += 12;
+    game.state.vx = 4;
+    simulate(game, 0.5, input, 120);
+    assert.equal(game.state.onGround, false);
+    return game.state;
+  });
+  assert.ok(samples[1].angle > samples[0].angle + 0.1, 'throttle should raise the nose in midair');
+  assert.ok(samples[2].angle < samples[0].angle - 0.1, 'braking should lower the nose in midair');
+  for (const state of samples.slice(1)) {
+    assert.ok(Math.abs(state.x - samples[0].x) < 1e-9);
+    assert.ok(Math.abs(state.y - samples[0].y) < 1e-9);
+  }
+  for (const difficulty of ['hard', 'extreme']) {
+    for (const map of maps.filter(map => !['street', 'straight'].includes(map.id))) {
+      const game = new GamePhysics({ vehicle: 'expedition', map: map.id, difficulty });
+      simulate(game, 20, { gas: 1 }, 60);
+      assertFiniteState(game.state, `${map.id} ${difficulty}`);
+      assert.ok(game.state.distance > 50, `${map.id} ${difficulty}: Expedition must make progress off-road`);
+      assert.ok(game.state.totalAirtime > 0);
     }
   }
 });
