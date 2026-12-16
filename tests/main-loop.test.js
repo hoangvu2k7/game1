@@ -43,6 +43,7 @@ function loopHarness({ quality = 'high', mode = 'playing' } = {}) {
       render(options) { draws.push({ ...structuredClone(options), timestamp: now, simulationX: state.x }); },
     },
     audio: { update() {}, stop() {}, backfire(strength) { pops.push({ timestamp: now, strength }); } },
+    Math: Object.assign(Object.create(Math), { random: () => .5 }),
     clamp: (value, min, max) => Math.max(min, Math.min(max, value)),
     interpolateState, engineFrequency, trackGear,
     isArena: () => false,
@@ -85,19 +86,115 @@ test('lifting off produces immediate, repeated moderate backfires at 30 and 60 F
     loop.runFrames(60, 30);
     assert.equal(loop.pops.length, 0);
     loop.context.input.gas = 0;
-    loop.runFrames(60, 60, 1500);
+    loop.runFrames(60, 120, 1500);
     const first = loop.draws.find(draw => !draw.gas);
     assert.equal(first.backfire.progress, 0);
-    assert.ok(loop.pops.length >= 4 && loop.pops.length <= 6);
+    assert.ok(loop.pops.length >= 3 && loop.pops.length <= 5);
     assert.ok(loop.pops.every(pop => pop.strength >= .42 && pop.strength <= .56));
     const flashes = loop.draws.filter(draw => draw.backfire?.progress === 0);
     assert.deepEqual(loop.pops, flashes.map(draw => ({ timestamp: draw.timestamp, strength: draw.backfire.strength })));
     assert.ok(loop.draws.some(draw => draw.backfire?.progress > 0), 'the flame must last beyond its first frame');
-    assert.ok(loop.pops.at(-1).timestamp > 2250, 'the crackle must continue beyond the initial lift and echo');
+    assert.ok(loop.pops.at(-1).timestamp > 3000, 'the crackle must continue beyond the initial lift and echo');
     for (let index = 1; index < loop.pops.length; index++) {
       const gap = loop.pops[index].timestamp - loop.pops[index - 1].timestamp;
-      assert.ok(gap >= 190 && gap <= 315, 'coasting pops leave room for the previous sound to decay');
+      assert.ok(gap >= 400 && gap <= 525, 'slow coasting must leave a clear gap between pops');
     }
+  }
+});
+
+test('faster road speeds make coasting crackle faster at 30, 60 and 144 Hz', () => {
+  const cadenceByRefresh = [];
+  for (const refresh of [30, 60, 144]) {
+    const gaps = [];
+    for (const speed of [5, 20, 60]) {
+      const loop = loopHarness();
+      Object.assign(loop.state, { vx: speed, speed, maxSpeed: 140, flatSpeed: 120 });
+      loop.runFrames(refresh, refresh / 2);
+      assert.equal(loop.pops.length, 0);
+      loop.context.input.gas = 0;
+      loop.runFrames(refresh, refresh * 4, 1500);
+      assert.ok(loop.pops.length >= 5, `${refresh} Hz at ${speed} m/s must keep crackling`);
+      const flashes = loop.draws.filter(draw => !draw.gas && draw.backfire?.progress === 0);
+      assert.deepEqual(loop.pops, flashes.map(draw => ({ timestamp: draw.timestamp, strength: draw.backfire.strength })));
+      const first = loop.pops[0].timestamp, last = loop.pops.at(-1).timestamp;
+      gaps.push((last - first) / (loop.pops.length - 1));
+      assert.ok(loop.draws.some(draw => !draw.gas && !draw.backfire), 'even fast crackle must leave separate flashes');
+    }
+    assert.ok(gaps[0] > gaps[1] + 25, `slow and medium road speeds must have different cadence at ${refresh} Hz`);
+    assert.ok(gaps[1] > gaps[2] * 1.25, `high speed must crackle substantially faster at ${refresh} Hz`);
+    cadenceByRefresh.push(gaps);
+  }
+  for (let index = 0; index < 3; index++) {
+    const gaps = cadenceByRefresh.map(cadence => cadence[index]);
+    assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 50, 'display refresh must not determine the exhaust cadence');
+  }
+});
+
+test('coasting cadence follows road speed independently of gearing, top speed and vertical motion', () => {
+  const timestamps = [];
+  for (const setup of [
+    { vx: 20, speed: 20, maxSpeed: 26, flatSpeed: 21, gearCount: 0 },
+    { vx: 20, speed: 20, maxSpeed: 140, flatSpeed: 120, gearCount: 0 },
+    { vx: 20, speed: 20, maxSpeed: 111, flatSpeed: 111, gearCount: 8 },
+    { vx: 20, speed: 80, vy: 77.5, onGround: false, maxSpeed: 111, flatSpeed: 111, gearCount: 8 },
+  ]) {
+    const loop = loopHarness();
+    Object.assign(loop.state, setup);
+    loop.runFrames(60, 30);
+    loop.pops.length = 0;
+    loop.context.input.gas = 0;
+    loop.runFrames(60, 180, 1500);
+    timestamps.push(loop.pops.map(pop => pop.timestamp));
+  }
+  assert.ok(timestamps[0].length >= 4);
+  for (const actual of timestamps.slice(1)) assert.deepEqual(actual, timestamps[0]);
+});
+
+test('coasting cadence reacts to acceleration and slowing before the old interval expires', () => {
+  for (const accelerating of [true, false]) {
+    const loop = loopHarness();
+    const speed = accelerating ? 5 : 60;
+    Object.assign(loop.state, { vx: speed, speed, maxSpeed: 140, flatSpeed: 120 });
+    loop.runFrames(60, 30);
+    loop.context.input.gas = 0;
+    const coastFrames = accelerating ? 18 : 2;
+    loop.runFrames(60, coastFrames, 1500);
+    assert.equal(loop.pops.length, 1);
+    const changedAt = 1500 + coastFrames * 1000 / 60;
+    Object.assign(loop.state, { vx: accelerating ? 60 : 5, speed: accelerating ? 60 : 5 });
+    if (accelerating) {
+      loop.runFrames(60, 6, changedAt);
+      assert.equal(loop.pops.length, 2, 'accelerating must shorten the current wait for a pop');
+      assert.ok(loop.pops[1].timestamp - changedAt < 50);
+    } else {
+      loop.runFrames(60, 24, changedAt);
+      assert.equal(loop.pops.length, 1, 'slowing must extend the current wait for a pop');
+      loop.runFrames(60, 24, changedAt + 400);
+      assert.equal(loop.pops.length, 2);
+      assert.ok(loop.pops[1].timestamp - loop.pops[0].timestamp >= 500);
+    }
+  }
+});
+
+test('holding or reapplying throttle below near-full output stays quiet without an upshift', () => {
+  for (const setup of [
+    { vx: 5, speed: 5 },
+    { vx: 18, speed: 18 },
+    { vx: 20, speed: 20, maxSpeed: 111, flatSpeed: 111, gearCount: 8 },
+    { vx: 26, speed: 26, maxSpeed: 111, flatSpeed: 111, gearCount: 8 },
+  ]) {
+    const loop = loopHarness();
+    Object.assign(loop.state, setup);
+    loop.runFrames(60, 120);
+    assert.equal(loop.pops.length, 0, 'steady driving below near-full output must stay quiet');
+    loop.context.input.gas = 0;
+    loop.runFrames(60, 120, 3000);
+    const before = loop.pops.length;
+    assert.ok(before >= 3);
+    loop.context.input.gas = 1;
+    loop.runFrames(60, 120, 5000);
+    assert.equal(loop.pops.length, before, 'reapplying throttle in the same gear must stop coasting crackle');
+    assert.ok(!loop.draws.at(-1).backfire);
   }
 });
 
@@ -164,12 +261,30 @@ test('an upshift bypasses the cooldown from a preceding high-RPM burst', () => {
   assert.ok(loop.pops[1].timestamp - loop.pops[0].timestamp < 100);
 });
 
+test('lifting off after a full-load bang starts moderate crackle immediately', () => {
+  for (const quality of ['lite', 'high']) {
+    const loop = loopHarness({ quality });
+    Object.assign(loop.state, { vx: 111, speed: 111, maxSpeed: 111, flatSpeed: 111, gearCount: 8 });
+    loop.runFrames(60, 30);
+    const previous = loop.pops.at(-1), count = loop.pops.length;
+    assert.ok(previous.strength >= .96);
+    loop.context.input.gas = 0;
+    loop.runFrames(60, 2, 1500);
+    assert.equal(loop.pops.length, count + 1);
+    const pop = loop.pops.at(-1), flash = loop.draws.find(draw => !draw.gas);
+    assert.ok(pop.timestamp - previous.timestamp < 200, 'lift-off must bypass the preceding full-load cooldown');
+    assert.ok(pop.strength >= .42 && pop.strength <= .56);
+    assert.equal(flash.backfire.progress, 0);
+    assert.equal(flash.timestamp, pop.timestamp);
+  }
+});
+
 test('overrun crackle stops on throttle, near standstill, crash, empty fuel or an electric swap', () => {
   for (const stop of ['throttle', 'standstill', 'crash', 'fuel', 'electric']) {
     const loop = loopHarness();
     loop.runFrames(60, 30);
     loop.context.input.gas = 0;
-    loop.runFrames(60, 30, 1500);
+    loop.runFrames(60, 60, 1500);
     const before = loop.pops.length;
     assert.ok(before >= 2);
     if (stop === 'throttle') loop.context.input.gas = 1;
@@ -177,7 +292,7 @@ test('overrun crackle stops on throttle, near standstill, crash, empty fuel or a
     if (stop === 'crash') loop.state.crashed = true;
     if (stop === 'fuel') loop.context.run.fuel = 0;
     if (stop === 'electric') loop.context.run.parts.engine = 'electric';
-    loop.runFrames(60, 60, 2000);
+    loop.runFrames(60, 60, 2500);
     assert.equal(loop.pops.length, before, stop);
     assert.ok(!loop.draws.at(-1).backfire, stop);
   }

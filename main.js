@@ -867,19 +867,22 @@ function updateBackfire(state, vehicle, parts, gas, viewId) {
     if (upshift) strength = 1;
     else if (fx.load >= .9 && renderTime >= fx.nextPop) strength = .96 + .04 * Math.random();
   } else {
-    if (fx.pressedAt !== null) {
+    const lifted = fx.pressedAt !== null;
+    if (lifted) {
       fx.coasting = renderTime - fx.pressedAt >= .14;
       fx.pressedAt = null;
-      fx.nextPop = renderTime;
     }
-    // Overrun keeps crackling while the car rolls with the throttle released.
-    if (fx.coasting && renderTime >= fx.nextPop) strength = .42 + .14 * Math.random();
+    // Road speed sets the overrun rhythm, including while slowing down.
+    // Keep one timing variation per pop so display FPS cannot change the rate.
+    const interval = (.17 + .55 / (1 + state.vx / 12)) * (fx.coastTiming || 1);
+    if (fx.coasting && (lifted || renderTime - fx.firedAt >= interval)) strength = .42 + .14 * Math.random();
   }
   fx.gear = gear;
   if (strength > 0) {
     fx.firedAt = renderTime;
     fx.duration = gas ? .22 : .16;
-    fx.nextPop = renderTime + (gas ? .34 + Math.random() * .16 : .19 + Math.random() * .09);
+    if (gas) fx.nextPop = renderTime + .34 + Math.random() * .16;
+    else fx.coastTiming = .92 + Math.random() * .16;
     fx.strength = strength;
     audio.backfire(strength);
   }

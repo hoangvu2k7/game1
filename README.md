@@ -122,7 +122,7 @@ GitHub Pages phục vụ bản web tĩnh ở đường dẫn `/game1/`. Workflow
 
 ## Đồ họa và cảm giác lái
 
-- Pô backfire nổ lớn, trầm và phụt lửa lớn khi lên số hoặc gần tua máy tối đa. Nhả ga sau khi kéo ga tạo chuỗi nổ vừa, liên tục khi xe còn trôi; đạp ga lại hoặc gần dừng thì ngắt chuỗi. Hiệu ứng bám theo xe đang xem trong đấu trường, không áp dụng cho động cơ điện hoặc xe hết xăng.
+- Khi giữ ga, pô backfire chỉ nổ lớn, trầm và phụt lửa lớn lúc lên số hoặc gần hết công suất động cơ. Nhả ga sau khi kéo ga tạo chuỗi nổ vừa theo tốc độ thực của xe: chạy càng nhanh thì nổ càng dồn, chậm dần thì nổ thưa dần; đạp ga lại hoặc gần dừng thì ngắt chuỗi nhả ga. Hiệu ứng bám theo xe đang xem trong đấu trường, không áp dụng cho động cơ điện hoặc xe hết xăng.
 - Sơn xe có độ sáng tối, kính phản chiếu, địa hình nhiều chi tiết và ánh sáng có chiều sâu.
 - Nhân vật có nét mặt, kính lái, mũ có sọc, áo khoác, găng tay, quần jean và giày. Tay giữ vô lăng, khăn và đầu chuyển động nhẹ khi xe chạy. Thân xe có đường ghép, chốt cửa, gương, nắp xăng, đèn có thấu kính và chi tiết cơ khí riêng cho từng mẫu.
 - Bánh xe có gai lốp, chữ hông lốp, phanh đĩa, ốc mâm và bề mặt kim loại. Mẫu lốp/mâm/sơn được dùng chung trong gara và đường đua; bộ ảnh bánh được lưu đệm, chế độ Ưu tiên mượt giảm chi tiết nhỏ.
