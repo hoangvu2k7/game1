@@ -19,8 +19,9 @@ export function vehiclePrice(item, compact = false) {
 const metricFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
 const effects = car => loadoutEffects(car.config.parts, car.config.upgrades);
 function partLabel(vehicle, slot, item) {
-  if (vehicle.stock && slot === 'gearbox' && item.id === 'balanced') return `Hộp số gốc ${vehicle.stock.gears} cấp`;
-  if (vehicle.stock && slot === 'engine' && item.id === 'stock') return vehicle.stock.motor;
+  const performance = vehicle.stock || vehicle.performance;
+  if (performance && slot === 'gearbox' && item.id === 'balanced') return `Hộp số gốc ${performance.gears} cấp`;
+  if (performance && slot === 'engine' && item.id === 'stock') return performance.motor;
   return item.name;
 }
 const upgradeMetrics = {
@@ -133,7 +134,7 @@ export function createShop(save, { onChange, onNotice, onSound, onCustomize } = 
     $('buildName').textContent = fitted || levels ? `${fitted} phụ tùng · ${levels} cấp nâng` : 'Bản gốc · Sẵn sàng độ';
     $('buildValue').textContent = `BUILD ${v.number}`;
     const stats = [
-      ['Tốc độ thiết kế', `${Math.round(p.maxSpeed * 3.6)} km/h`, Math.min(100, p.maxSpeed / (v.stock ? 135 : 60) * 100)],
+      ['Tốc độ thiết kế', `${Math.round(p.maxSpeed * 3.6)} km/h`, Math.min(100, p.maxSpeed / (v.stock || v.performance ? 135 : 60) * 100)],
       ['Lực kéo mỗi kg', `${metricFormat.format(p.engineForce / p.mass)} N/kg`, Math.min(100, p.engineForce / p.mass * 5)],
       ['Độ bám tại đường đua', `${metricFormat.format(p.grip)} ×`, Math.min(100, p.grip / 4 * 100)],
       ['Khối lượng', `${Math.round(p.mass)} kg`, Math.min(100, p.mass / 500 * 100)],
@@ -152,7 +153,7 @@ export function createShop(save, { onChange, onNotice, onSound, onCustomize } = 
     if (tab === 'vehicles') {
       $('vehicleGrid').innerHTML = pageItems(vehicles, 'vehicles').map(item => {
         const owned = save.unlocked.includes(item.id), selected = v.id === item.id;
-        const performance = item.stock ? `<small class="track-spec">${stockPerformance(item.stock)}</small>` : '';
+        const performance = item.stock || item.performance ? `<small class="track-spec">${stockPerformance(item.stock || item.performance)}</small>` : '';
         return `<article class="vehicle-card${selected ? ' selected' : ''}${owned ? '' : ' locked'}">
           ${selected ? '<span class="selected-badge">ĐANG LẮP ĐỒ</span>' : owned ? '<span class="owned-badge">ĐÃ SỞ HỮU</span>' : ''}
           <div class="card-art" data-car="${item.id}"></div><span class="card-kicker">${item.number} / ${item.spec}</span>

@@ -5,6 +5,24 @@ import {
   vehicles, maps, characters, gameModes, upgrades, partSlots, paints, rims, decals, bestKey, partKey, upgradePrice,
   arenaVehicles, arenaLoadout, garageLoadout, garageAppearance, validateGarageLoadout, MAX_UPGRADE_LEVEL,
 } from '../catalog.js';
+import { stockPerformance } from '../track-cars.js';
+
+test('Expedition keeps its off-road factory build and standing sprint after purchase and reload', () => {
+  const car = vehicles.find(item => item.id === 'expedition');
+  const mostExpensive = vehicles.find(item => item.id === 'scuderia');
+  assert.deepEqual([car.price, car.gemPrice], [mostExpensive.price, mostExpensive.gemPrice]);
+  assert.ok(vehicles.every(item => item.price <= car.price && (item.gemPrice || 0) <= car.gemPrice));
+  assert.equal(stockPerformance(car.performance), '0–200 km/h · 2,5 s  /  350 km/h');
+  const save = normalizeSave({ vehicle: car.id, unlocked: ['jeep', car.id] });
+  const reloaded = normalizeSave(JSON.parse(JSON.stringify(save)));
+  assert.equal(reloaded.vehicle, car.id);
+  assert.deepEqual(reloaded.styles[car.id], { paint: '#69705a', rims: 'beadlock', decal: 'none' });
+  assert.ok(reloaded.ownedStyles[car.id].includes('paint:olive'));
+  assert.ok(reloaded.ownedStyles[car.id].includes('rims:beadlock'));
+  assert.ok(!reloaded.ownedStyles.jeep.includes('paint:olive'));
+  assert.deepEqual(validateGarageLoadout(garageLoadout(reloaded)), garageLoadout(reloaded));
+  assert.ok(!arenaVehicles.some(item => item.id === car.id));
+});
 
 test('a new save has independent defaults for every vehicle and repeated load', () => {
   const first = normalizeSave(), second = normalizeSave();

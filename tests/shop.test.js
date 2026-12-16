@@ -13,8 +13,8 @@ function checkout(t, save) {
   return { selectVehicle, notices };
 }
 
-test('Formula Rossa requires both balances and never spends a partial payment', t => {
-  const car = vehicles.find(item => item.id === 'scuderia');
+for (const id of ['scuderia', 'expedition']) test(`${id} requires both balances and never spends a partial payment`, t => {
+  const car = vehicles.find(item => item.id === id);
   assert.deepEqual([car.price, car.gemPrice], [10_000_000, 20_000]);
   assert.equal(vehiclePrice(car).replace(/<[^>]*>/g, ''), '10.000.000 xu + 20.000 ngọc');
   const save = normalizeSave({ coins: 0 });
@@ -24,18 +24,18 @@ test('Formula Rossa requires both balances and never spends a partial payment', 
     save.coins = coins;
     save.events.gems = gems;
     const before = structuredClone(save);
-    assert.equal(selectVehicle('scuderia'), false);
+    assert.equal(selectVehicle(id), false);
     assert.deepEqual(save, before);
     assert.equal(notices.at(-1), 'Cần thêm ' + shortage + '.');
   }
   save.events.gems++;
-  assert.ok(selectVehicle('scuderia'));
+  assert.ok(selectVehicle(id));
   assert.deepEqual([save.coins, save.events.gems], [0, 0]);
   assert.ok(selectVehicle('jeep'));
-  assert.ok(selectVehicle('scuderia'));
+  assert.ok(selectVehicle(id));
   const loaded = normalizeSave(JSON.parse(JSON.stringify(save)));
-  assert.deepEqual(loaded.unlocked, ['jeep', 'scuderia']);
-  assert.equal(loaded.vehicle, 'scuderia');
+  assert.deepEqual(loaded.unlocked, ['jeep', id]);
+  assert.equal(loaded.vehicle, id);
 });
 
 test('standard cars still cost coins only', t => {

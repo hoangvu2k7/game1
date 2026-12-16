@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GamePhysics, terrainHeight, terrainSlope, VEHICLE_TUNING, VEHICLE_HULLS, DEFAULT_PARTS, STREET_STRAIGHT } from '../physics.js';
-import { maps, vehicles, defaultParts, arenaLoadout, upgrades, MAX_UPGRADE_LEVEL } from '../catalog.js';
+import { maps, vehicles, defaultParts, defaultUpgrades, arenaLoadout, upgrades, MAX_UPGRADE_LEVEL } from '../catalog.js';
 
 /** Simulate wall-clock time with the same public API used by the game. */
 function simulate(game, seconds, input = {}, fps = 120) {
@@ -157,6 +157,70 @@ test('Formula Rossa leads the garage at 400 km/h stock and stays fastest with eq
     else assert.equal(Math.round(rossa), 400);
     for (const { id } of vehicles) {
       if (id !== 'scuderia') assert.ok(rossa > run(id), id);
+    }
+  }
+});
+
+test('Expedition 350 accelerates from rest to 200 km/h in 2.5 seconds and stays planted on the straight', () => {
+  for (const fps of [30, 60, 120]) {
+    const game = new GamePhysics({ vehicle: 'expedition', map: 'straight' });
+    let twoHundred = null;
+    for (let frame = 0; frame < 130 * fps; frame++) {
+      const s = game.update(1 / fps, { gas: 1 });
+      if (twoHundred === null && s.speed * 3.6 >= 200) twoHundred = s.time;
+      assert.ok(Math.abs(s.angle) < .03, `${fps} FPS: strong launch must not lift the nose`);
+      assert.equal(s.groundedWheels, 2);
+      assert.ok(s.speed * 3.6 <= 350 + 1e-8);
+    }
+    assert.ok(twoHundred !== null);
+    assert.ok(Math.abs(twoHundred - 2.5) <= 1 / fps, `${fps} FPS: measured ${twoHundred} seconds from rest`);
+    assert.ok(Math.abs(game.state.speed * 3.6 - 350) < .1);
+    assert.ok(game.state.distance > 10000, 'the longest arena straight must stay safe');
+    assert.equal(game.state.totalAirtime, 0);
+    assert.equal(game.state.crashed, false);
+    simulate(game, 2, { brake: 1 }, fps);
+    assert.ok(game.state.vx < 350 / 3.6 * .5, 'the brake must stop a high-torque launch safely');
+    assert.ok(Math.abs(game.state.angle) < .03);
+  }
+});
+
+test('Expedition speed governor holds at 350 with upgrades, racing parts, Nitro and downhill overspeed', () => {
+  const max = Object.fromEntries(upgrades.map(({ id }) => [id, MAX_UPGRADE_LEVEL]));
+  for (const parts of [{ boost: 'nitro' }, { engine: 'racing', gearbox: 'long', tires: 'road', boost: 'burst' }]) {
+    const game = new GamePhysics({ vehicle: 'expedition', map: 'straight', upgrades: max, parts });
+    for (let frame = 0; frame < 30 * 60; frame++) {
+      const s = game.update(1 / 60, { gas: 1, boost: 1 });
+      assert.ok(s.speed * 3.6 <= 350 + 1e-8);
+      assert.ok(Math.abs(s.angle) < .03);
+      assert.equal(s.groundedWheels, 2);
+      assert.equal(s.crashed, false);
+    }
+    assert.ok(Math.abs(game.state.speed * 3.6 - 350) < .1);
+    Object.assign(game.state, { y: game.state.y + 10, vx: 120, vy: -12 });
+    game.update(1 / 240, { gas: 1, boost: 1 });
+    assert.ok(game.state.speed * 3.6 <= 350 + 1e-8, 'gravity and existing momentum must also obey the governor');
+    game.reset({ vehicle: 'jeep', upgrades: defaultUpgrades(), parts: defaultParts() });
+    assert.equal(game.stabilizer, false, 'changing cars must remove the dedicated stability system');
+    assert.equal(game.speedCap, Infinity, 'older cars keep their own speed model');
+  }
+});
+
+test('Expedition keeps its wheels below the roof through rough terrain and landings', () => {
+  const max = Object.fromEntries(upgrades.map(({ id }) => [id, MAX_UPGRADE_LEVEL]));
+  for (const upgrades of [{}, max]) {
+    for (const difficulty of ['hard', 'extreme']) {
+      for (const map of maps.filter(map => !['street', 'straight'].includes(map.id))) {
+        const game = new GamePhysics({ vehicle: 'expedition', map: map.id, difficulty, upgrades, parts: { boost: 'nitro' } });
+        for (let frame = 0; frame < 30 * 60; frame++) {
+          const s = game.update(1 / 60, { gas: 1, boost: upgrades === max ? 1 : 0 });
+          assert.ok(Math.abs(s.angle) < Math.PI / 2, `${map.id} ${difficulty}: landing must not overturn the SUV`);
+          assert.equal(s.crashed, false, `${map.id} ${difficulty}: expedition must clear the opening hills`);
+          assert.ok(s.speed * 3.6 <= 350 + 1e-8);
+        }
+        assertFiniteState(game.state, `${map.id} ${difficulty}`);
+        assert.ok(game.state.distance > 240, `${map.id} ${difficulty}: off-road torque must make progress`);
+        assert.ok(game.state.totalAirtime > 0, 'stability must retain real suspension takeoffs and landings');
+      }
     }
   }
 });

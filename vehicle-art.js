@@ -535,6 +535,181 @@ function supercar(c, paint, quality, cabin) {
   }
 }
 
+const EXPEDITION_BODY = [[-2.17,.3],[-2.19,-.71],[-1.99,-1.48],[-1.8,-1.56],[.6,-1.56],[.99,-.73],[1.79,-.65],[2.18,-.47],[2.26,-.12],[2.23,.3]];
+const EXPEDITION_REAR_WINDOW = [[-1.99,-1.36],[-1.19,-1.36],[-1.19,-.78],[-2.07,-.78]];
+const EXPEDITION_MIDDLE_WINDOW = [[-1.08,-1.36],[-.27,-1.36],[-.27,-.76],[-1.08,-.76]];
+const EXPEDITION_FRONT_WINDOW = [[-.15,-1.36],[.49,-1.36],[.81,-.76],[-.15,-.76]];
+
+function expedition(c, paint, quality, cabin) {
+  const detailed = quality !== 'low';
+  const dark = '#222b29', edge = '#141e20', steel = '#69746b';
+  const chassis = VEHICLE_TUNING.expedition;
+  const halfAxle = chassis.wheelbase / 2, hubY = chassis.drop - .09;
+
+  // Rear spare is viewed edge-on, just behind the squared expedition cabin.
+  box(c,-2.42,-1.02,.32,1.03,.11,edge);
+  box(c,-2.38,-.97,.17,.93,.06,'#3d463e');
+  if (detailed) {
+    for (let i=0;i<8;i++) line(c,[[-2.41,-.93+i*.116],[-2.18,-.88+i*.116]],'#111b1c',.038);
+    line(c,[[-2.33,-.94],[-2.33,-.09]],'#788271',.016);
+  }
+  shape(c,[[-2.26,.15],[-1.99,-.03],[1.98,-.03],[2.29,.2],[2.16,.44],[-2.25,.44]],edge);
+  line(c,[[-1.85,.35],[1.9,.35]],steel,.045);
+  shape(c,EXPEDITION_BODY,paint,edge,.045);
+  shape(c,[[-2.09,-.65],[-1.7,-.73],[.9,-.69],[2.14,-.43],[2.19,-.24],[.87,-.49],[-2.1,-.46]],'#e4ebc315');
+  line(c,[[-2.06,-1.45],[-1.77,-1.51],[.55,-1.51],[.93,-.7],[1.79,-.63]],'#e3e4c766',.025);
+  line(c,[[.99,-.7],[1.8,-.61],[2.1,-.48]],'#dde0bb9c',.03);
+
+  const glass = c.createLinearGradient(0,-1.43,.15,-.72);
+  glass.addColorStop(0,'#8b9c94'); glass.addColorStop(.16,'#4f6569');
+  glass.addColorStop(.68,'#304347'); glass.addColorStop(1,'#202f34');
+  for (const window of [EXPEDITION_REAR_WINDOW,EXPEDITION_MIDDLE_WINDOW,EXPEDITION_FRONT_WINDOW]) {
+    shape(c,window,glass,edge,.055);
+    line(c,window.slice(0,2),'#87978b',.018);
+  }
+  c = cabin(.21,-.2,'#b49058',.72,EXPEDITION_FRONT_WINDOW);
+  shape(c,EXPEDITION_FRONT_WINDOW,'#263d4059',edge,.022);
+  for (const window of [EXPEDITION_REAR_WINDOW,EXPEDITION_MIDDLE_WINDOW,EXPEDITION_FRONT_WINDOW]) glassReflection(c,window);
+
+  // Four-door seams, external hinges and armor plates below the glass.
+  for (const [left,right] of [[-1.13,-.22],[-.19,.84]]) {
+    line(c,[[left,-.7],[left,.17],[right,.17],[right,-.66]],'#172523bd',.022);
+    shape(c,[[left+.04,-.56],[right-.08,-.56],[right-.05,.11],[left+.06,.11]],'#b8c69a0d');
+    box(c,left+.13,-.59,.29,.065,.026,edge);
+    line(c,[[left+.17,-.58],[left+.35,-.58]],'#849186',.018);
+    for (const y of [-.49,.025]) {
+      box(c,right-.035,y,.09,.13,.018,dark);
+      if (detailed) {
+        line(c,[[right+.01,y+.02],[right+.01,y+.11]],'#8b9482',.018);
+        rivets(c,[[right+.01,y+.027],[right+.01,y+.103]]);
+      }
+    }
+  }
+  box(c,-2.12,-.59,.1,.25,.025,edge);
+  box(c,-2.105,-.565,.065,.17,.017,'#bc5145');
+  line(c,[[-2.1,-.54],[-2.055,-.54],[-2.055,-.43]],'#f18a68',.02);
+  fuelCap(c,-1.86,-.49,.085);
+  shape(c,[[-1.6,-.47],[-1.55,-.44],[-1.3,-.05],[-1.38,-.04]],'#d39d47');
+  shape(c,[[1.65,-.62],[1.72,-.6],[1.66,-.47],[1.59,-.49]],'#e1b15e');
+  shape(c,[[1.76,-.6],[1.83,-.58],[1.77,-.45],[1.7,-.47]],'#e1b15e');
+
+  // Angular, bolt-on black arches leave space for the independent suspension.
+  for (const x of [-halfAxle,halfAxle]) {
+    const r = chassis.radius + .14;
+    const arch = [[x-r,hubY+.14],[x-r,hubY-r*.46],[x-r*.65,hubY-r*.97],
+      [x+r*.58,hubY-r*.97],[x+r*.96,hubY-r*.46],[x+r,hubY+.13]];
+    shape(c,arch,'#111c20',edge,.04);
+    line(c,arch.slice(0,6),'#303a36',.11);
+    line(c,arch.slice(0,6),'#5d6858',.016);
+    if (detailed) rivets(c,[[x-r*.91,hubY-r*.42],[x-r*.58,hubY-r*.91],
+      [x,hubY-r*.94],[x+r*.53,hubY-r*.91],[x+r*.88,hubY-r*.41]]);
+  }
+
+  // Sliders and triangular braces protect the doors on rocks.
+  line(c,[[-1.01,.3],[-.84,.46],[.84,.46],[1.04,.31]],edge,.13);
+  line(c,[[-1.01,.28],[-.83,.41],[.82,.41],[1.03,.29]],'#6c786a',.026);
+  for (const x of [-.67,.48]) line(c,[[x,.21],[x+.15,.44]],dark,.07);
+  line(c,[[-.84,.32],[.85,.32]],edge,.075);
+
+  // The snorkel follows the passenger-side A-pillar to a forward-facing intake.
+  line(c,[[1.04,-.55],[.91,-.85],[.82,-1.44],[.9,-1.52],[1.02,-1.52]],edge,.125);
+  line(c,[[1.065,-.57],[.94,-.87],[.85,-1.43]],'#69766b',.029);
+  shape(c,[[.84,-1.58],[1.01,-1.6],[1.07,-1.54],[1.01,-1.47],[.86,-1.47]],dark,edge,.025);
+  for (let i=0;i<3;i++) line(c,[[.97+i*.026,-1.57],[.96+i*.026,-1.51]],'#141d1c',.015);
+  line(c,[[.75,-.79],[.94,-.89]],edge,.055);
+  box(c,.69,-1.03,.27,.19,.04,edge);
+  box(c,.72,-1,.2,.14,.025,'#596b69');
+  line(c,[[.75,-.98],[.84,-.95]],'#d5e7d157',.022);
+
+  // LED headlight, winch, skid plate, bull bar and amber recovery shackles.
+  box(c,2.015,-.45,.22,.23,.045,edge);
+  box(c,2.045,-.419,.16,.13,.026,'#cee5dd');
+  line(c,[[2.065,-.394],[2.17,-.394]],'#f5fff3',.03);
+  box(c,2.12,-.18,.075,.085,.015,'#d99d42');
+  shape(c,[[1.98,.12],[2.36,.12],[2.32,.39],[2.07,.43]],dark,edge,.03);
+  box(c,2.06,.17,.27,.12,.02,'#5d6961');
+  box(c,2.13,.18,.09,.07,.015,'#1c2927');
+  line(c,[[2.04,.23],[2.28,.23],[2.44,-.14],[2.4,-.26],[2.3,-.23]],edge,.09);
+  line(c,[[2.055,.21],[2.265,.21],[2.41,-.13]],'#778273',.023);
+  line(c,[[2.26,.13],[2.35,-.02],[2.18,-.1]],dark,.08);
+  for (const x of [-2.25,2.25]) {
+    line(c,[[x,.31],[x-.025,.46],[x+.005,.5],[x+.038,.47],[x+.038,.37]],'#d6aa58',.035);
+    line(c,[[x+.004,.34],[x+.014,.44]],'#fff0a366',.01);
+  }
+  line(c,[[-2.25,.2],[-2.06,.2]],'#394941',.12);
+  line(c,[[-2.15,.3],[-2.05,.3]],'#b8beb0',.067);
+
+  // Low roof rack with a horizontal spare, strapped fuel cans and LED bars.
+  for (const x of [-1.87,.49]) line(c,[[x,-1.55],[x,-1.73]],edge,.055);
+  line(c,[[-2.02,-1.64],[.64,-1.64],[.57,-1.79],[-1.97,-1.79],[-2.02,-1.64]],edge,.055);
+  line(c,[[-1.97,-1.71],[.59,-1.71]],'#768271',.022);
+  box(c,-1.72,-1.94,.94,.21,.09,edge);
+  box(c,-1.68,-1.925,.85,.15,.065,'#404a40');
+  if (detailed) for (let i=0;i<9;i++) line(c,[[-1.66+i*.09,-1.92],[-1.69+i*.09,-1.78]],'#17231f',.024);
+  for (const [x,w] of [[-.7,.31],[-.32,.3]]) {
+    box(c,x,-1.91,w,.18,.025,'#788060');
+    box(c,x+.045,-1.94,w*.55,.04,.012,'#b1b18b');
+    line(c,[[x+.03,-1.88],[x+w-.03,-1.77],[x+w-.03,-1.88],[x+.03,-1.77]],'#4c5945',.016);
+    line(c,[[x+w*.6,-1.94],[x+w*.6,-1.73]],'#c5ab65',.022);
+  }
+  for (const x of [-1.92,.015]) {
+    box(c,x,-1.79,.53,.095,.018,edge);
+    box(c,x+.025,-1.775,.48,.052,.012,'#c7dbd4');
+    if (detailed) for (let i=0;i<9;i++) line(c,[[x+.05+i*.049,-1.768],[x+.05+i*.049,-1.732]],'#f5fff2',.018);
+  }
+  if (detailed) {
+    // Recovery board and roof ladder on the rear quarter.
+    shape(c,[[-2,-1.19],[-1.57,-1.19],[-1.51,-.98],[-2.03,-.98]],'#848b73',edge,.02);
+    for (let row=0;row<3;row++) for (let col=0;col<5;col++) {
+      box(c,-1.96+col*.075,-1.16+row*.05,.044,.019,.006,'#2a362e');
+    }
+    line(c,[[-2.05,-1.58],[-2.1,-.73],[-1.62,-.73],[-1.52,-1.58]],edge,.048);
+    for (const y of [-1.46,-.85]) line(c,[[-2.03,y],[-1.58,y]],'#65725f',.026);
+    line(c,[[1.08,-.57],[1.13,-.32]],'#24332a',.035);
+    for (let i=0;i<4;i++) line(c,[[1.17+i*.075,-.52],[1.19+i*.075,-.48]],'#16251e',.026);
+    line(c,[[-1.04,.13],[-.31,.13]],'#d1d4b63d',.015);
+    rivets(c,[[1.91,-.48],[2.09,.33],[-2.16,.19]]);
+  }
+}
+
+function expeditionSilhouette() {
+  const chassis = VEHICLE_TUNING.expedition, scale = 107 / chassis.wheelbase;
+  const base = 84 - (chassis.drop - .09) * scale;
+  const path = points => 'M' + points.map(([x,y]) => Math.round(120.5 + x * scale) + ' ' + Math.round(base + y * scale)).join('L') + 'Z';
+  const panel = (points,fill,stroke='#182620',width=1) => `<path d="${path(points)}" fill="${fill}" stroke="${stroke}" stroke-width="${width}"/>`;
+  const rail = (points,color='#182620',width=2) => `<path d="${path(points).slice(0,-1)}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round"/>`;
+  const extra = '<g stroke-linejoin="round">' +
+    panel([[-2.42,-1.02],[-2.1,-1.02],[-2.1,.01],[-2.42,.01]],'#27352d') +
+    rail([[-2.37,-.9],[-2.17,-.84],[-2.37,-.7],[-2.17,-.64],[-2.37,-.5],[-2.17,-.44]],'#60715c',1) +
+    rail([[-1.87,-1.55],[-1.87,-1.73],[.49,-1.73],[.49,-1.55]]) +
+    panel([[-2.02,-1.64],[.64,-1.64],[.57,-1.79],[-1.97,-1.79]],'#364139') +
+    panel([[-1.72,-1.74],[-1.72,-1.94],[-.78,-1.94],[-.78,-1.74]],'#253029') +
+    [-1.62,-1.44,-1.26,-1.08,-.9].map(x=>rail([[x,-1.92],[x-.04,-1.77]],'#56614f',1)).join('') +
+    [-.7,-.32].map(x=>panel([[x,-1.91],[x+.31,-1.91],[x+.31,-1.73],[x,-1.73]],'#79835f')).join('') +
+    [-.5,-.12].map(x=>rail([[x,-1.93],[x,-1.73]],'#c9ad62',1)).join('') +
+    [-1.92,.015].map(x=>rail([[x,-1.75],[x+.5,-1.75]],'#ecfff3',1.8)).join('') +
+    [[-1.13,-.22],[-.19,.84]].map(([left,right])=>rail([[left,-.7],[left,.17],[right,.17],[right,-.66]],'#24342a',1)).join('') +
+    [-1,-.06].map(x=>rail([[x,-.56],[x+.25,-.56]],'#182620',2)).join('') +
+    rail([[1.04,-.55],[.91,-.85],[.82,-1.44],[.9,-1.52],[1.02,-1.52]],'#182620',3.5) +
+    panel([[.69,-1.03],[.96,-1.03],[.96,-.84],[.69,-.84]],'#53675f') +
+    panel([[-2,-1.19],[-1.57,-1.19],[-1.51,-.98],[-2.03,-.98]],'#738269') +
+    rail([[-2.05,-1.58],[-2.1,-.73],[-1.62,-.73],[-1.52,-1.58]],'#182620',1.5) +
+    rail([[-1.01,.3],[-.84,.46],[.84,.46],[1.04,.31]],'#182620',3) +
+    rail([[-1.01,.28],[-.83,.41],[.82,.41],[1.03,.29]],'#738269',1) +
+    rail([[2.04,.23],[2.28,.23],[2.44,-.14],[2.4,-.26],[2.3,-.23]],'#182620',3) +
+    [-chassis.wheelbase/2,chassis.wheelbase/2].map(x=>{
+      const y=chassis.drop-.09,r=chassis.radius+.14;
+      return rail([[x-r,y+.14],[x-r,y-r*.46],[x-r*.65,y-r*.97],
+        [x+r*.58,y-r*.97],[x+r*.96,y-r*.46],[x+r,y+.13]],'#303c31',4);
+    }).join('') +
+    rail([[2.05,-.37],[2.19,-.37]],'#ecfff3',2) +
+    rail([[1.65,-.62],[1.62,-.49]],'#e2b45d',2) +
+    rail([[1.76,-.6],[1.73,-.47]],'#e2b45d',2) + '</g>';
+  return { body: path(EXPEDITION_BODY),
+    glass: [EXPEDITION_REAR_WINDOW,EXPEDITION_MIDDLE_WINDOW,EXPEDITION_FRONT_WINDOW].map(path).join(''),
+    extra, radius: Math.round(chassis.radius * scale), seat: [129,35,.7], lamp: null };
+}
+
 function safari(c, paint, quality, cabin) {
   shape(c,[[-2.12,.31],[-2.12,-1.36],[-1.86,-1.58],[.6,-1.58],[1.08,-.66],[1.94,-.58],[2.15,-.32],[2.15,.31]],paint,INK,.055);
   box(c,-1.93,-1.44,.72,.64,.045,'#345249');
@@ -972,6 +1147,7 @@ const WING = [[-2.31,-1.06],[-1.64,-1.03],[-1.72,-.94],[-2.29,-.94]];
 
 // Reuse the body, glass and side scoops at the small SVG preview scale.
 export function trackSilhouette(id) {
+  if (id === 'expedition') return expeditionSilhouette();
   const profile = trackProfiles[id];
   if (!profile) return null;
   const chassis = VEHICLE_TUNING[id], scale = 107 / chassis.wheelbase;
@@ -1121,7 +1297,7 @@ function drawTrackBody(c, id, color, quality, cabin) {
 
 const artists = {
   buggy, truck, rally, monster, crawler, rover, hotrod, atv, pickup, supercar, safari,
-  rallyvan, snowcat, tractor, deserttruck, speedster, formula, scuderia, dirtbike, ev, amphibian, firetruck,
+  rallyvan, snowcat, tractor, deserttruck, speedster, formula, scuderia, dirtbike, ev, amphibian, firetruck, expedition,
 };
 
 // Each artist switches brushes at the seat. The race stores two static layers

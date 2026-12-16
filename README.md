@@ -2,7 +2,7 @@
 
 Game đua xe địa hình 2D dành cho màn hình ngang, với gara độ xe riêng.
 
-Trong gara, chọn Tự do, Nước rút 500 m hoặc Biểu diễn. Vuốt hoặc chạm nút mũi tên để xem xe và địa hình. Thanh bên dưới có các mục chọn xe, phụ tùng và nâng cấp. Cửa hàng có 29 xe, 11 nhân vật, 12 hạng nâng cấp và 8 nhóm phụ tùng. Mỗi xe lưu bản độ riêng.
+Trong gara, chọn Tự do, Nước rút 500 m hoặc Biểu diễn. Vuốt hoặc chạm nút mũi tên để xem xe và địa hình. Thanh bên dưới có các mục chọn xe, phụ tùng và nâng cấp. Cửa hàng có 30 xe, 11 nhân vật, 12 hạng nâng cấp và 8 nhóm phụ tùng. Mỗi xe lưu bản độ riêng.
 
 ## Chạy game
 
@@ -38,6 +38,12 @@ Chọn **Địa hình → Đường thẳng** để chạy trên mặt đường
 Chọn **Địa hình → Đường phố** và **Tự do**. Đoạn đường nhựa đầu tiên dài 500 m, bằng phẳng ở cả hai mức khó, có biển báo mỗi 100 m. Đồng hồ bắt đầu khi bạn nhấn ga lần đầu. Khi xe qua mốc 500 m, bảng thử xe giữ lại thời gian và tốc độ tại mốc để bạn so sánh các bản độ. Bạn có thể tiếp tục chạy qua các cầu vượt hoặc bấm **R** để thử lại.
 
 Chọn **Nước rút** để kết thúc lượt đua ngay tại vạch đích 500 m. Nếu đua cùng bạn bè, chọn **Đường phố** khi tạo phòng để game gợi ý cự ly 500 m. Bạn vẫn có thể nhập cự ly khác.
+
+## Expedition 350
+
+Xe số 30 là SUV địa hình bốn cửa màu xanh ô liu, mâm beadlock, bánh dự phòng, giá nóc chở đồ, đèn LED, ống thở và cản thép. Xe có AWD, phuộc dài và hệ thống tự cân bằng chống lật và bốc đầu khi tăng tốc, hỗ trợ tiếp đất theo dốc. Bản gốc tăng từ **0 lên 200 km/h trong khoảng 2,5 giây** trên **Đường thẳng**, không cần Nitro; cả hai bánh giữ tiếp xúc với mặt đường trong bài thử tăng tốc. Tốc độ được giới hạn **350 km/h**, kể cả khi nâng cấp hoặc dùng Nitro.
+
+Vào **Chọn xe → Tất cả xe → trang 8** để mua với giá **10.000.000 xu vàng + 20.000 ngọc**, bằng Formula Rossa. Xe dùng được khi chơi một mình và trong phòng **Xe gara**. Trang quản trị cũng có thể tặng xe bằng mã quà.
 
 ## Formula Rossa
 
@@ -112,13 +118,13 @@ GitHub Pages phục vụ bản web tĩnh ở đường dẫn `/game1/`. Workflow
 
 ## Nội dung
 
-- 29 xe có khung, bánh, lực kéo và tốc độ riêng, gồm Formula Rossa và sáu mẫu Lamborghini chuyên chạy đường nhựa.
+- 30 xe có khung, bánh, lực kéo và tốc độ riêng, gồm Expedition 350 địa hình, Formula Rossa và sáu mẫu Lamborghini chuyên chạy đường nhựa.
 - 10 bản đồ gồm Đồi gãy, Cồn cát, Mặt trăng, Đèo băng, Núi lửa, Rừng sương, Hẻm núi đỏ, Bờ biển, Đường phố và Đường thẳng. Mỗi bản đồ có hai mức Thử thách và Cực hạn.
 - Chơi một mình có 3 chế độ. Tự do để chinh phục kỷ lục đường dài. Nước rút yêu cầu cán đích 500 m trong 90 giây. Biểu diễn yêu cầu ghi 500 điểm trong 90 giây từ những cú bay và lần tiếp đất an toàn trên địa hình có dốc.
 - 11 nhân vật phong cách khác nhau; 5 nhân vật mới gồm Phi công, Tay trượt tuyết, Thợ mỏ, DJ tai mèo và Bóng đêm. Mở khóa một lần và dùng trên mọi xe. Ngoại hình nhân vật không làm thay đổi chỉ số.
 - 12 hạng nâng cấp, mỗi hạng 8 cấp: động cơ, phuộc, bám đường, xăng, truyền động, turbo, phanh, trọng lượng, điều khiển trên không, làm mát Nitro, tầm hút xu và tầm lấy xăng.
 - 8 nhóm phụ tùng gồm lốp, phuộc, động cơ, tỷ số truyền, Nitro, bình xăng, tiện ích và khung bảo vệ. Lốp Lunar Mesh và Trail Cross bổ sung lựa chọn cho Mặt trăng, đồi và rừng; Nitro Burst và Nitro Cruise đổi lực đẩy và thời gian dùng; bình dự phòng tự nạp một lần; Nam châm ngọc hút cả ngọc; con quay Gyro tự cân bằng khi đang bay.
-- 18 màu sơn, 4 mẫu mâm và 4 mẫu tem hiện trên xe khi chơi. Bản độ lưu riêng theo từng xe.
+- 20 màu sơn, 4 mẫu mâm và 4 mẫu tem hiện trên xe khi chơi. Bản độ lưu riêng theo từng xe.
 
 ## Đồ họa và cảm giác lái
 

@@ -30,6 +30,11 @@ export const vehicles = [
     speed: 100, grip: id === 'scuderia' ? 98 : car.drive === 'AWD' ? 92 : 84, stability: id === 'urus' ? 91 : 98,
     stock: car,
   })),
+  { id: 'expedition', name: 'Expedition 350', number: '30', price: trackCars.scuderia.price, gemPrice: trackCars.scuderia.gemPrice,
+    description: 'SUV địa hình bốn cửa, lực kéo lớn và phuộc hành trình dài. Tự cân bằng chống lật và bốc đầu, bứt tốc 0–200 km/h trong 2,5 giây.',
+    spec: 'ĐỊA HÌNH · AWD · CHỐNG LẬT', speed: 100, grip: 100, stability: 100,
+    performance: { zeroTo200: 2.5, topKmh: 350, gears: 8, motor: 'V8 biturbo địa hình', drive: 'AWD' },
+  },
 ];
 
 export const arenaVehicles = Object.freeze(vehicles.filter(vehicle => ['jeep', 'buggy', 'rally', 'hotrod'].includes(vehicle.id)));
@@ -153,6 +158,7 @@ export const paints = [
   { id: 'pink', name: 'Hồng neon', color: '#dd7f9d', price: 200 },
   { id: 'ice', name: 'Băng lam', color: '#54cee3', price: 0, paintCost: 30 },
   { id: 'holly', name: 'Đỏ Giáng sinh', color: '#ee2846', price: 0, paintCost: 55 },
+  { id: 'olive', name: 'Xanh ô liu', color: '#69705a', price: 200 },
   ...Object.entries(trackCars).map(([id, car]) => ({ id, name: car.paintName, color: car.paint, price: 200 })),
 ];
 export const companions = [
@@ -191,9 +197,10 @@ export const factoryPaint = {
   rover: '#dfdfcc', hotrod: '#424c50', atv: '#dd7f9d', pickup: '#568faa', supercar: '#cb4d42', safari: '#60856b',
   rallyvan: '#75a5a0', snowcat: '#568faa', tractor: '#60856b', deserttruck: '#e4b33b', speedster: '#cb4d42',
   formula: '#9274ad', dirtbike: '#ec7249', ev: '#dd7f9d', amphibian: '#e4b33b', firetruck: '#cb4d42',
+  expedition: '#69705a',
   ...Object.fromEntries(Object.entries(trackCars).map(([id, car]) => [id, car.paint])),
 };
-export const defaultStyle = vehicle => ({ paint: factoryPaint[vehicle] || factoryPaint.jeep, rims: trackCars[vehicle] ? 'sport' : 'classic', decal: 'none' });
+export const defaultStyle = vehicle => ({ paint: factoryPaint[vehicle] || factoryPaint.jeep, rims: vehicle === 'expedition' ? 'beadlock' : trackCars[vehicle] ? 'sport' : 'classic', decal: 'none' });
 
 /** Send just the selected car from the normalized local save, never the wallet or inventory. */
 export function garageLoadout(save, vehicle = save.vehicle) {

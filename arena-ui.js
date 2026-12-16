@@ -1,7 +1,6 @@
 import { START_X, STREET_STRAIGHT, terrainHeight } from './physics.js';
 import { maps, vehicles, arenaVehicles, garageAppearance, partSlots, MAX_UPGRADE_LEVEL } from './catalog.js';
 import { lobbyVehicleArt } from './lobby-art.js';
-import { trackCars } from './track-cars.js';
 
 const mapNames = Object.fromEntries(maps.map(map => [map.id, map.name]));
 const vehicleNames = Object.fromEntries(vehicles.map(vehicle => [vehicle.id, vehicle.name]));
@@ -162,7 +161,9 @@ export function createArenaUI({ getGarage, onCreate, onJoin, onConfigure, onVehi
         art.dataset.preview = key;
       }
       const boost = build.parts.boost === 'none' ? 'Chưa lắp Nitro' : partName('boost', build.parts.boost);
-      const engine = build.parts.engine === 'stock' && trackCars[build.vehicle] ? trackCars[build.vehicle].motor : partName('engine', build.parts.engine);
+      const model = vehicles.find(vehicle => vehicle.id === build.vehicle);
+      const performance = model?.stock || model?.performance;
+      const engine = build.parts.engine === 'stock' && performance ? performance.motor : partName('engine', build.parts.engine);
       get('arenaGarageStats').replaceChildren(
         node('strong', '', `Động cơ ${build.upgrades.engine}/${MAX_UPGRADE_LEVEL} · Turbo ${build.upgrades.turbo}/${MAX_UPGRADE_LEVEL}`),
         node('span', '', `${engine} · ${partName('tires', build.parts.tires)}`),

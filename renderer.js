@@ -36,7 +36,7 @@ const EXHAUST = {
   rallyvan: [-2.21, .32], snowcat: [-2.08, .28], tractor: [1.1, -1.55, 2.8],
   deserttruck: [-2.21, .32], speedster: [-2.08, .28], formula: [-2.12, .06],
   dirtbike: [-1.45, -.32, .24], ev: [-1.7, .25], amphibian: [-2.15, -.06],
-  firetruck: [-2.21, .32], scuderia: [-2.14, .07],
+  firetruck: [-2.21, .32], scuderia: [-2.14, .07], expedition: [-2.12, .29],
 };
 const TRACK_EXHAUST = [-2.23, .06];
 const PET_SEATS = {
@@ -45,7 +45,7 @@ const PET_SEATS = {
   atv: [-1.04, -.65], pickup: [-1.25, -.84], supercar: [-1.04, -.83], safari: [-.97, -1.28],
   rallyvan: [.31, -.98], snowcat: [-1.56, -1.1], tractor: [-1.48, -.69], deserttruck: [1.12, -.97],
   speedster: [-1.31, -.85], formula: [-1.73, -.42], dirtbike: [-1.03, -.76], ev: [-.85, -.94],
-  amphibian: [-.78, -.88], firetruck: [1.52, -.95], scuderia: [-1.53, -.48],
+  amphibian: [-.78, -.88], firetruck: [1.52, -.95], scuderia: [-1.53, -.48], expedition: [-.78, -.85],
   tecnica: [-.82, -.8], sto: [-.82, -.8], revuelto: [-.83, -.79],
   urus: [-.73, -1.06], aventador: [-.8, -.81], countach: [-.81, -.8],
 };
@@ -1532,7 +1532,7 @@ export class GameRenderer {
     // Wheel artwork is already clipped to the tyre in the sprite cache.
     c.rotate(-wheel.angle + roadAngle);
     drawWheelArt(c, r, { rim: this.style.rims || 'classic',
-      track: Boolean(VEHICLE_TUNING[vehicle]?.gears), formula: vehicle === 'scuderia',
+      track: Boolean(VEHICLE_TUNING[vehicle]?.gears) && vehicle !== 'expedition', formula: vehicle === 'scuderia',
       paint: this.style.paint || vehicleColors[vehicle] || '#ec7249',
       quality: this.economy ? 'low' : this.quality, tires: this.parts?.tires || 'allterrain',
       cache: this.wheelSprites, diameter: 2 * r * (this.vehicleLayer?.density || this.dpr || 1) / (this.zoom || 1) });
@@ -1727,7 +1727,7 @@ export function vehicleSVG(type = 'jeep', style = {}) {
     firetruck: { body:'M19 81V28H139V24H205L219 81Z', glass:'M145 30H198L207 54H145Z', extra:'<path d="M27 35H62V57H27ZM68 35H103V57H68Z" fill="#a0b3b8" stroke="#344e41" stroke-width="2"/><path d="M20 62H217" stroke="#fff4b6" stroke-width="4"/><path d="M25 14H174V22H25ZM40 14V22M60 14V22M80 14V22M100 14V22M120 14V22M140 14V22M160 14V22" stroke="#405968" stroke-width="3"/><path d="M183 20H198" stroke="#e06148" stroke-width="7"/>', radius:22, seat:[162,39,.84] },
   };
   const art = silhouettes[type] || trackSilhouette(type) || silhouettes.jeep;
-  const rim = style.rims || (type === 'scuderia' ? 'sport' : 'classic');
+  const rim = style.rims || (type === 'expedition' ? 'beadlock' : type === 'scuderia' ? 'sport' : 'classic');
   const radius = art.radius;
   const wheels = [67,174].map(x => `<g><circle cx="${x}" cy="84" r="${radius}" fill="#293f34" stroke="#4b604d" stroke-width="4"/><circle cx="${x}" cy="84" r="${radius*.53}" fill="${rim === 'beadlock' ? '#baa46c' : '#c7ccb6'}"/><circle cx="${x}" cy="84" r="${radius*.36}" fill="#586e5c"/>${Array.from({length:rim === 'sport' ? 8 : 5},(_,i)=>{const a=i/(rim === 'sport' ? 8 : 5)*Math.PI*2;return `<path d="M${x+Math.cos(a)*2} ${84+Math.sin(a)*2}L${x+Math.cos(a)*radius*.33} ${84+Math.sin(a)*radius*.33}" stroke="#d1d5bc" stroke-width="2"/>`;}).join('')}<circle cx="${x}" cy="84" r="3" fill="${color}"/></g>`).join('');
   const decal = style.decal === 'stripes' ? '<path d="M94 74H143M94 79H143" stroke="#fff0c8" stroke-width="2"/>' : style.decal === 'flames' ? '<path d="M93 80L106 66L109 75L122 64L121 78L144 70L137 80Z" fill="#f4d06d"/>' : style.decal === 'number' ? `<rect x="104" y="65" width="25" height="18" rx="2" fill="#f5ecd1"/><text x="116.5" y="78" fill="#344e41" text-anchor="middle" font-family="Arial" font-size="12" font-weight="bold">${RACE_NUMBER}</text>` : '';

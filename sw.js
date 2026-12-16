@@ -1,4 +1,4 @@
-const CACHE = 'hill-rush-backfire-v28';
+const CACHE = 'hill-rush-expedition-v30';
 const SHELL = ['./', './index.html', './styles.css', './shop.css', './lobby.css', './customize.js', './scenes.js', './events.js', './event-ui.js', './icons/menu.svg', './icons/garage.svg', './icons/winter.svg', './arena.css', './main.js', './gameplay.js', './arena-client.js', './arena-ui.js', './lobby-art.js', './driver-art.js', './jeep-art.js', './wheel-art.js', './physics.js', './track-cars.js', './renderer.js', './vehicle-art.js', './audio.js', './catalog.js', './shop.js', './app-platform.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 SHELL.push('./gifts.js', './gift-ui.js', './gifts.css');
 self.addEventListener('install', event => {

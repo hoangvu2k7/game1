@@ -380,7 +380,8 @@ function renderLobby() {
     </button>`;
   };
   const [left, right] = stage ? eventsUI.sides() : [sideCar(-1), sideCar(1)];
-  const spec = item.stock ? `<span class="stock-spec"><small>${item.spec}</small>${stockPerformance(item.stock)}</span>` : '';
+  const performance = item.stock || item.performance;
+  const spec = performance ? `<span class="stock-spec"><small>${item.spec}</small>${stockPerformance(performance)}</span>` : '';
   const art = online ? `${landscape('meadow')}<span class="featured-car rival" data-car="rally"></span><span class="featured-car buggy" data-car="buggy"></span><span class="featured-car player" data-car="jeep"></span><b class="arena-headline">2–4 người</b>`
     : stage ? `${landscape(item.id)}<span class="stage-car" data-car="${save.vehicle}" data-size="720"></span>`
       : `${spec}<span class="car-spot" data-car="${item.id}" data-size="900"></span><span class="car-price">${locked ? badge('lock') + vehiclePrice(item) : selected ? 'Đang chọn' : 'Chọn xe này'}</span>`;

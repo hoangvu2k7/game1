@@ -24,5 +24,8 @@ export const trackCars = Object.freeze({
 });
 
 export function stockPerformance(car) {
-  return `0–100 km/h · ${car.zeroTo100.toFixed(1).replace('.', ',')} s  /  ${car.topKmh} km/h`;
+  const to200 = Number.isFinite(car.zeroTo200);
+  const sprint = to200 ? '0–200' : '0–100';
+  const seconds = to200 ? car.zeroTo200 : car.zeroTo100;
+  return `${sprint} km/h · ${seconds.toFixed(1).replace('.', ',')} s  /  ${car.topKmh} km/h`;
 }
