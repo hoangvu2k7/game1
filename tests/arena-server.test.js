@@ -514,6 +514,120 @@ test('garage track cars finishing in the same server tick are ranked by the cros
   assert.ok(results.players.every(player => player.state.gearCount === 7 && player.nitro === 0));
 });
 
+test('garage Expedition waits for countdown, crosses 500 m within three seconds and synchronizes its real result', async t => {
+  let wallNow = Date.now();
+  t.mock.method(Date, 'now', () => wallNow);
+  const advancePhysics = raceClock(t);
+  const advance = async seconds => {
+    for (let step = 0; step < seconds * 10; step++) {
+      wallNow += 100;
+      await advancePhysics(.1);
+      if (step % 10 === 9) await new Promise(resolve => setImmediate(resolve));
+    }
+  };
+  const app = await createGameServer({ arena: { inputTimeoutMs: 60000 } });
+  t.after(() => app.close());
+  const url = `ws://127.0.0.1:${await listen(app.server)}/arena`;
+  const host = await connect(url), rival = await connect(url);
+  const save = normalizeSave({ unlocked: ['expedition', 'scuderia'] });
+  const expedition = garageLoadout(save, 'expedition');
+  send(host.socket, 'create', { map: 'straight', distance: 500, vehicleMode: 'garage', garage: expedition });
+  const { room } = await nextMessage(host.socket, message => message.type === 'room' && message.room?.code);
+  assert.deepEqual(room.loadouts[host.welcome.id], expedition);
+  send(rival.socket, 'join', { code: room.code, garage: garageLoadout(save, 'scuderia') });
+  await nextMessage(host.socket, message => message.type === 'room' && message.room?.players.length === 2);
+  send(rival.socket, 'ready', { ready: true });
+  await nextMessage(host.socket, message => message.type === 'room' && message.room?.players.every(player => player.ready));
+  send(host.socket, 'start');
+  const countdown = await nextMessage(host.socket, message => message.type === 'snapshot' && message.status === 'countdown');
+  assert.equal(countdown.startAt - countdown.serverTime, 5000);
+  await Promise.all([holdGas(host), holdGas(rival)]);
+  await advance(4.9);
+  send(host.socket, 'resume', { token: host.welcome.token });
+  const waiting = await nextMessage(host.socket, message => message.type === 'snapshot' && message.status === 'countdown');
+  assert.equal(waiting.elapsed, 0);
+  assert.ok(waiting.players.every(player => player.state.time === 0 && player.distance === 0));
+  await advance(3.1);
+  const crossed = message => message.type === 'snapshot' && message.players?.find(player => player.id === host.welcome.id)?.status === 'finished';
+  const crossing = await nextMessage(host.socket, crossed);
+  assert.deepEqual(await nextMessage(rival.socket, crossed), crossing, 'both racers must receive the same authoritative crossing');
+  const finisher = crossing.players.find(player => player.id === host.welcome.id);
+  assert.equal(finisher.vehicle, 'expedition');
+  assert.ok(finisher.finishTime > 0 && finisher.finishTime < 3);
+  assert.ok(finisher.distance >= 500);
+  assert.equal(finisher.nitro, 0);
+  assert.equal(finisher.state.boosting, false, 'a Nitro input cannot give a stock garage build free boost');
+  assert.equal(finisher.state.groundedWheels, 2);
+  assert.equal(finisher.state.crashed, false);
+  const expected = new GamePhysics({ map: 'straight', ...expedition });
+  let before;
+  while (expected.state.distance < 500) {
+    before = expected.state.distance;
+    expected.update(.1, { gas: 1, boost: 1 });
+  }
+  const finishTime = expected.state.time - .1 + .1 * (500 - before) / (expected.state.distance - before);
+  assert.ok(Math.abs(finisher.finishTime - finishTime) < 1e-8, 'finish time must come from the actual stock simulation');
+  assert.equal(crossing.standings[0].id, host.welcome.id);
+  assert.equal(crossing.standings[0].finishTime, finisher.finishTime);
+  await advance(15);
+  const finished = await nextMessage(host.socket, message => message.type === 'snapshot' && message.status === 'finished');
+  assert.deepEqual(await nextMessage(rival.socket, message => message.type === 'snapshot' && message.status === 'finished'), finished);
+  assert.ok(finished.players.every(player => player.status === 'finished'));
+  assert.deepEqual(finished.standings.map(player => player.vehicle), ['expedition', 'scuderia']);
+  assert.equal(finished.standings[0].finishTime, finisher.finishTime, 'coasting cannot overwrite the crossing time');
+});
+
+test('garage Expedition reaches 1000 km/h on the server and equipped Nitro continues toward 1200 for both clients', async t => {
+  const advance = raceClock(t);
+  const app = await createGameServer({ arena: { countdownMs: 0, inputTimeoutMs: 5000 } });
+  t.after(() => app.close());
+  const url = `ws://127.0.0.1:${await listen(app.server)}/arena`;
+  const host = await connect(url), rival = await connect(url);
+  const stock = garageLoadout(normalizeSave({ vehicle: 'expedition', unlocked: ['expedition'] }));
+  const nitro = garageLoadout(normalizeSave({ vehicle: 'expedition', unlocked: ['expedition'],
+    upgrades: { expedition: { cooling: 8 } },
+    ownedParts: { expedition: ['boost:nitro'] }, parts: { expedition: { boost: 'nitro' } } }));
+  send(host.socket, 'create', { map: 'straight', distance: 10000, vehicleMode: 'garage', garage: stock });
+  const { room } = await nextMessage(host.socket, message => message.type === 'room' && message.room?.code);
+  send(rival.socket, 'join', { code: room.code, garage: nitro });
+  await nextMessage(host.socket, message => message.type === 'room' && message.room?.players.length === 2);
+  send(rival.socket, 'ready', { ready: true });
+  await nextMessage(host.socket, message => message.type === 'room' && message.room?.players.every(player => player.ready));
+  send(host.socket, 'start');
+  await nextMessage(host.socket, message => message.type === 'snapshot' && message.status === 'countdown');
+  for (const client of [host, rival]) send(client.socket, 'input', { gas: 1, brake: 0, boost: 0 });
+  for (const client of [host, rival]) send(client.socket, 'ping');
+  await Promise.all([host, rival].map(client => nextMessage(client.socket, message => message.type === 'pong')));
+  await advance(10);
+  const normal = await nextMessage(host.socket, message => message.type === 'snapshot' && message.elapsed >= 9.99);
+  assert.ok(normal.players.every(player => Math.abs(player.state.speed * 3.6 - 1000) < .1));
+  assert.ok(normal.players.every(player => player.state.boosting === false));
+  assert.equal(normal.players.find(player => player.id === rival.welcome.id).nitro, 100);
+  await Promise.all([holdGas(host), holdGas(rival)]);
+  await advance(6);
+  const boosted = message => message.type === 'snapshot' && message.elapsed >= 15.99;
+  const snapshot = await nextMessage(host.socket, boosted);
+  assert.deepEqual(await nextMessage(rival.socket, boosted), snapshot);
+  const plain = snapshot.players.find(player => player.id === host.welcome.id);
+  const racer = snapshot.players.find(player => player.id === rival.welcome.id);
+  assert.equal(snapshot.status, 'racing');
+  assert.ok(Math.abs(plain.state.speed * 3.6 - 1000) < .1);
+  assert.equal(plain.state.boosting, false);
+  assert.equal(plain.nitro, 0);
+  assert.ok(racer.state.speed * 3.6 > 1199.5 && racer.state.speed * 3.6 <= 1200.01);
+  assert.equal(racer.state.boosting, true);
+  const effects = loadoutEffects(nitro.parts, nitro.upgrades);
+  assert.ok(Math.abs(racer.nitro - (100 - 6 * effects.nitroDrain)) < 1e-8);
+  assert.ok(racer.nitro > 0 && racer.nitro < 100);
+  assert.ok(racer.distance > plain.distance);
+  assert.equal(snapshot.standings[0].id, rival.welcome.id);
+  const expected = new GamePhysics({ map: 'straight', ...nitro });
+  for (let step = 0; step < 160; step++) expected.update(.1, { gas: 1, boost: Number(step >= 100) });
+  for (const key of ['x', 'y', 'vx', 'vy', 'angle']) assert.ok(Math.abs(racer.state[key] - expected.state[key]) < 1e-8, `Nitro server ${key} must follow the equipped physics`);
+  assert.equal(racer.state.groundedWheels, 2);
+  assert.equal(racer.state.crashed, false);
+});
+
 test('an arena race stays open for late input and finishes after 90 seconds', async t => {
   const advance = raceClock(t);
   const app = await createGameServer({ arena: { countdownMs: 0, inputTimeoutMs: 5000 } });

@@ -483,7 +483,7 @@ test('the arena dashboard follows the visible car, including its gearbox, thrott
   assert.equal($('speedNeedle').parentElement.classList.depleted, false);
   assert.equal($('dialLabel').textContent, 'KM/H');
   assert.equal($('speedometer')['aria-label'], '90 km/h · 2550 vòng/phút');
-  for (const [gearCount, kmh] of [[7, 355], [8, 350]]) {
+  for (const [gearCount, kmh] of [[7, 355], [8, 350], [8, 1000], [8, 1200]]) {
     const speed = kmh / 3.6;
     c.updateSpeedometer({ vx: speed, speed, throttle: 1, onGround: true, maxSpeed: speed, gearCount });
     assert.equal($('gearValue').textContent, String(gearCount));

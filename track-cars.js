@@ -20,12 +20,12 @@ export const trackCars = Object.freeze({
     description: 'Thân xe hình nêm, trọng tâm thấp. Mô-tơ điện hỗ trợ tăng tốc.' },
   scuderia: { name: 'Formula Rossa', number: '29', price: 10000000, gemPrice: 20000, paint: '#ed302b', paintName: 'Đỏ Rossa',
     spec: 'ĐUA CÔNG THỨC · V6 HYBRID · RWD', motor: 'V6 hybrid', drive: 'RWD', gears: 8, zeroTo100: 2.2, topKmh: 400,
-    description: 'Xe đua một chỗ nhanh nhất gara. Đạt 400 km/h trên đường thẳng ngay khi chưa nâng cấp.' },
+    description: 'Xe đua một chỗ nhanh nhất nhóm xe đường nhựa. Đạt 400 km/h trên đường thẳng ngay khi chưa nâng cấp.' },
 });
 
 export function stockPerformance(car) {
-  const to200 = Number.isFinite(car.zeroTo200);
-  const sprint = to200 ? '0–200' : '0–100';
-  const seconds = to200 ? car.zeroTo200 : car.zeroTo100;
-  return `${sprint} km/h · ${seconds.toFixed(1).replace('.', ',')} s  /  ${car.topKmh} km/h`;
+  const standing500m = Number.isFinite(car.standing500m);
+  const sprint = standing500m ? '0–500 m' : '0–100 km/h';
+  const seconds = standing500m ? car.standing500m : car.zeroTo100;
+  return `${sprint} · ${seconds.toFixed(1).replace('.', ',')} s  /  ${car.topKmh} km/h`;
 }

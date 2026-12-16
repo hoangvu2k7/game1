@@ -30,10 +30,10 @@ export const vehicles = [
     speed: 100, grip: id === 'scuderia' ? 98 : car.drive === 'AWD' ? 92 : 84, stability: id === 'urus' ? 91 : 98,
     stock: car,
   })),
-  { id: 'expedition', name: 'Expedition 350', number: '30', price: trackCars.scuderia.price, gemPrice: trackCars.scuderia.gemPrice,
-    description: 'SUV địa hình bốn cửa, lực kéo lớn và phuộc hành trình dài. Tự cân bằng chống lật và bốc đầu, bứt tốc 0–200 km/h trong 2,5 giây.',
+  { id: 'expedition', name: 'Expedition 1000', number: '30', price: trackCars.scuderia.price, gemPrice: trackCars.scuderia.gemPrice,
+    description: 'SUV địa hình AWD, đề-pa 0–500 m trong 3 giây trên đường thẳng, không cần Nitro và không bốc đầu. Tốc độ gốc 1.000 km/h; lắp Nitro để tăng tiếp tới 1.200 km/h.',
     spec: 'ĐỊA HÌNH · AWD · CHỐNG LẬT', speed: 100, grip: 100, stability: 100,
-    performance: { zeroTo200: 2.5, topKmh: 350, gears: 8, motor: 'V8 biturbo địa hình', drive: 'AWD' },
+    performance: { standing500m: 3, topKmh: 1000, nitroTopKmh: 1200, gears: 8, motor: 'V8 biturbo địa hình', drive: 'AWD' },
   },
 ];
 

@@ -162,16 +162,18 @@ test('spectator switches snap to a distant car and clear the previous vehicle ef
   assert.ok(renderer.project(1220, rival.y).x > renderer.width * 0.33 + 1, 'the same target must retain normal camera following');
 });
 
-test('the camera keeps a tuned track car visible at high speed even on a small screen', () => {
-  const { renderer } = spectatorRenderer();
-  const state = new GamePhysics({ map: 'straight', vehicle: 'revuelto' }).state;
-  for (const fps of [30, 60]) {
-    for (let i = 0; i < 2 * fps; i++) {
-      state.vx = 180;
-      state.x += state.vx / fps;
-      renderer.render({ mode: 'playing', map: 'straight', vehicle: 'revuelto', dt: 1 / fps, state });
-      const { x } = renderer.project(state.x, state.y);
-      assert.ok(x > renderer.width * .2 && x < renderer.width * .5);
+test('the camera keeps track cars and Expedition visible at Nitro speed even on a small screen', () => {
+  for (const [vehicle, speed] of [['revuelto', 180], ['expedition', 1200 / 3.6]]) {
+    const { renderer } = spectatorRenderer();
+    const state = new GamePhysics({ map: 'straight', vehicle }).state;
+    for (const fps of [30, 60]) {
+      for (let i = 0; i < 2 * fps; i++) {
+        state.vx = speed;
+        state.x += state.vx / fps;
+        renderer.render({ mode: 'playing', map: 'straight', vehicle, dt: 1 / fps, state });
+        const { x } = renderer.project(state.x, state.y);
+        assert.ok(x > renderer.width * .2 && x < renderer.width * .5, vehicle);
+      }
     }
   }
 });

@@ -146,7 +146,7 @@ export const VEHICLE_TUNING = Object.freeze({
   aventador: trackTuning('aventador', { mass: 218, wheelbase: 2.99, radius: .435, drop: .445, inertia: 2.95, grip: 1.82, air: 1.05 }),
   countach: trackTuning('countach', { mass: 212, wheelbase: 2.96, radius: .43, drop: .43, inertia: 2.86, grip: 1.88, air: 1.12 }),
   scuderia: trackTuning('scuderia', { mass: 188, wheelbase: 3.32, radius: .45, drop: .46, inertia: 3.15, grip: 2.3, air: 1.04 }),
-  expedition: { mass: 338, wheelbase: 3.3, radius: .64, drop: .72, inertia: 4.2, engine: 24.26, speed: 350 / 3.6, grip: 3.2, air: .65, gears: 8, speedCap: 350 / 3.6, stabilizer: true },
+  expedition: { mass: 338, wheelbase: 3.3, radius: .64, drop: .72, inertia: 4.2, engine: 136, speed: 1000 / 3.6, grip: 3.2, roadGrip: 20, air: .65, gears: 8, speedCap: 1000 / 3.6, stabilizer: true },
 });
 
 // Collision outlines follow the rendered bumpers, underbody and roof, in metres
@@ -300,7 +300,8 @@ export class GamePhysics {
       : 2 * acceleration / (linear + Math.sqrt(linear * linear + 4 * this.drag * acceleration));
     const matched = tyre.matches.includes(this.config.map);
     const terrainGrip = isPavedTrack(this.config.map) ? 1.1 : ({ alpine: 0.8, desert: 0.9, volcano: 0.87, forest: 0.84, canyon: 0.93, coast: 1.06 })[this.config.map] || 1;
-    this.grip = (v.grip + tires * 0.13) * tyre.grip * terrainGrip * (matched ? parts.tires === 'allterrain' ? 1.04 : 1.25 : 1);
+    const baseGrip = isPavedTrack(this.config.map) ? v.roadGrip || v.grip : v.grip;
+    this.grip = (baseGrip + tires * 0.13) * tyre.grip * terrainGrip * (matched ? parts.tires === 'allterrain' ? 1.04 : 1.25 : 1);
     this.airControl = (v.air + suspension * 0.035 + level('handling') * 0.09) * shocks.air;
     this.brakeForce = 1.8 + level('brakes') * 0.15;
     this.brakeAirControl = 1 + level('brakes') * 0.025;
@@ -564,7 +565,7 @@ export class GamePhysics {
     const boost = !s.crashed && this.boostMultiplier > 1 ? clamp(Number(input.boost) || 0, 0, 1) : 0;
     s.throttle = gas;
     s.boosting = boost > 0 && gas > 0;
-    const speedLimit = Math.min(this.maxSpeed * (1 + boost * 0.2), this.speedCap);
+    const speedLimit = this.maxSpeed * (1 + boost * 0.2);
     let fx = -s.vx * this.mass * (LINEAR_DRAG + Math.abs(s.vx) * this.drag);
     let fy = -this.mass * this.gravity;
     let torque = -s.angularVelocity * this.inertia * 0.11;
@@ -690,12 +691,6 @@ export class GamePhysics {
     // Without a correction, the second pass would sample exactly the same
     // hull and wheels. Keep the full position solve for every actual impact.
     if (s.y !== uncorrectedY) touchingBody = this._solveSolidContacts(true) || touchingBody;
-    // This model has a mechanical road-speed governor, including downhill
-    // and Nitro runs; other chassis retain their normal overspeed allowance.
-    if (this.speedCap < Infinity && s.speed > this.speedCap) {
-      const ratio = this.speedCap / s.speed;
-      s.vx *= ratio; s.vy *= ratio; s.speed = this.speedCap;
-    }
     // Roof/bumper contact is not a jump even if neither tyre can steer.
     // Bridge brief losses of contact caused by the solver's tiny bounces.
     if (touchingBody) this._lastBodyContact = s.time;

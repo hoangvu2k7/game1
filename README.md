@@ -39,15 +39,17 @@ Chọn **Địa hình → Đường phố** và **Tự do**. Đoạn đường n
 
 Chọn **Nước rút** để kết thúc lượt đua ngay tại vạch đích 500 m. Nếu đua cùng bạn bè, chọn **Đường phố** khi tạo phòng để game gợi ý cự ly 500 m. Bạn vẫn có thể nhập cự ly khác.
 
-## Expedition 350
+## Expedition 1000
 
-Xe số 30 là SUV địa hình bốn cửa màu xanh ô liu, mâm beadlock, bánh dự phòng, giá nóc chở đồ, đèn LED, ống thở và cản thép. Xe có AWD, phuộc dài và hệ thống tự cân bằng chống lật và bốc đầu khi tăng tốc, hỗ trợ tiếp đất theo dốc. Bản gốc tăng từ **0 lên 200 km/h trong khoảng 2,5 giây** trên **Đường thẳng**, không cần Nitro; cả hai bánh giữ tiếp xúc với mặt đường trong bài thử tăng tốc. Tốc độ được giới hạn **350 km/h**, kể cả khi nâng cấp hoặc dùng Nitro.
+Xe số 30 là SUV địa hình bốn cửa màu xanh ô liu, mâm beadlock, bánh dự phòng, giá nóc chở đồ, đèn LED, ống thở và cản thép. Xe có AWD, phuộc dài và hệ thống tự cân bằng chống lật và bốc đầu khi tăng tốc, hỗ trợ tiếp đất theo dốc. Bản gốc chạy **500 m từ lúc đứng yên trong 3 giây** trên **Đường thẳng** hoặc 500 m đầu **Đường phố**, không cần Nitro; cả hai bánh giữ tiếp xúc với mặt đường trong bài thử tăng tốc. Tốc độ tối đa nguyên bản là **1.000 km/h**.
+
+Khi lắp Nitro, giữ **GA + Nitro** kể cả khi xe đã đạt tốc độ tối đa bình thường để tăng tiếp, tới **1.200 km/h** với xe nguyên bản. Nhả Nitro hoặc dùng hết bình sẽ giảm tốc dần về tốc độ thường. Xe đã mở khóa và bản độ cũ tiếp tục dùng được; tên mới là Expedition 1000.
 
 Vào **Chọn xe → Tất cả xe → trang 8** để mua với giá **10.000.000 xu vàng + 20.000 ngọc**, bằng Formula Rossa. Xe dùng được khi chơi một mình và trong phòng **Xe gara**. Trang quản trị cũng có thể tặng xe bằng mã quà.
 
 ## Formula Rossa
 
-Xe số 29 chuyên đua đường nhựa. Bản gốc tăng từ 0 lên 100 km/h trong 2,2 giây và đạt 400 km/h trên **Đường thẳng** khi giữ ga, nhanh nhất gara. Xe dùng được trong chế độ chơi đơn và phòng **Xe gara**.
+Xe số 29 chuyên đua đường nhựa. Bản gốc tăng từ 0 lên 100 km/h trong 2,2 giây và đạt 400 km/h trên **Đường thẳng** khi giữ ga, nhanh nhất nhóm xe đường nhựa. Xe dùng được trong chế độ chơi đơn và phòng **Xe gara**.
 
 Vào **Chọn xe → Tất cả xe → trang 8** để mua với giá **10.000.000 xu vàng và 20.000 ngọc**. Nếu thiếu một trong hai, game giữ nguyên cả hai số dư. Để tặng xe miễn phí, chọn **Tạo mã → Xe → Formula Rossa** trong trang quản trị. Người chơi nhập mã trong gara và chọn **Dùng xe này**.
 
@@ -118,7 +120,7 @@ GitHub Pages phục vụ bản web tĩnh ở đường dẫn `/game1/`. Workflow
 
 ## Nội dung
 
-- 30 xe có khung, bánh, lực kéo và tốc độ riêng, gồm Expedition 350 địa hình, Formula Rossa và sáu mẫu Lamborghini chuyên chạy đường nhựa.
+- 30 xe có khung, bánh, lực kéo và tốc độ riêng, gồm Expedition 1000 địa hình, Formula Rossa và sáu mẫu Lamborghini chuyên chạy đường nhựa.
 - 10 bản đồ gồm Đồi gãy, Cồn cát, Mặt trăng, Đèo băng, Núi lửa, Rừng sương, Hẻm núi đỏ, Bờ biển, Đường phố và Đường thẳng. Mỗi bản đồ có hai mức Thử thách và Cực hạn.
 - Chơi một mình có 3 chế độ. Tự do để chinh phục kỷ lục đường dài. Nước rút yêu cầu cán đích 500 m trong 90 giây. Biểu diễn yêu cầu ghi 500 điểm trong 90 giây từ những cú bay và lần tiếp đất an toàn trên địa hình có dốc.
 - 11 nhân vật phong cách khác nhau; 5 nhân vật mới gồm Phi công, Tay trượt tuyết, Thợ mỏ, DJ tai mèo và Bóng đêm. Mở khóa một lần và dùng trên mọi xe. Ngoại hình nhân vật không làm thay đổi chỉ số.
