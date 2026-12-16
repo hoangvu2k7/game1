@@ -9,7 +9,7 @@ export const AUDIO_MIX = Object.freeze({
   engineCutoff: 420,
   engineCutoffThrottle: 780,
   engineCutoffSpeed: 10,
-  backfire: 0.9,
+  backfire: 1.25,
   coin: 0.012,
   coinOvertone: 0.007,
   coinInterval: 0.09,
@@ -238,7 +238,8 @@ export class GameAudio {
 
   backfire(strength = 1) {
     const ctx = this.context;
-    if (!this.enabled || ctx?.state !== 'running' || !(strength > 0)) return;
+    if (!this.enabled || ctx?.state !== 'running' || !Number.isFinite(strength) || !(strength > 0)) return;
+    const power = Math.min(1, strength);
     if (!this._backfireBuffer) {
       // A brief crack over a falling exhaust pulse and a rough, muffled tail.
       // Bake it once so even a series of pops only needs one source per hit.
@@ -258,8 +259,9 @@ export class GameAudio {
     }
     const source = ctx.createBufferSource(), gain = ctx.createGain();
     source.buffer = this._backfireBuffer;
-    source.playbackRate.value = 0.93 + Math.random() * 0.14;
-    gain.gain.value = AUDIO_MIX.backfire * Math.min(1, strength);
+    // Full-load bangs have a deeper body than the lighter overrun crackle.
+    source.playbackRate.value = 1.14 - power * 0.24 + Math.random() * 0.12;
+    gain.gain.value = AUDIO_MIX.backfire * power;
     source.connect(gain); gain.connect(this.master);
     this._backfireSource?.stop();
     this._backfireSource = source;

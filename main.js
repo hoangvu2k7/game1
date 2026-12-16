@@ -845,37 +845,45 @@ function updateBackfire(state, vehicle, parts, gas, viewId) {
     run.exhaust = null;
     return null;
   }
+  // Match the gear shown on the dashboard, including the simulated 5/6-speed
+  // boxes on off-road cars. Seed it on camera changes to avoid phantom shifts.
+  const gear = state.gearCount ? trackGear(state.speed, state.maxSpeed, state.gearCount)
+    : Math.min(parts.gearbox === 'long' || parts.gearbox === 'close' ? 6 : 5, 1 + Math.floor(state.vx * 3.6 / 24));
   if (run.exhaust?.viewId !== viewId) {
-    run.exhaust = { viewId, pressedAt: null, firedAt: -Infinity, nextLimit: 0, echo: false };
+    run.exhaust = { viewId, gear, pressedAt: null, firedAt: -Infinity, nextPop: 0, coasting: false };
   }
   const fx = run.exhaust;
   let strength = 0;
   if (gas) {
+    const upshift = fx.pressedAt !== null && gear > fx.gear;
     fx.pressedAt ??= renderTime;
-    fx.echo = false;
+    fx.coasting = false;
     // Track engines peak at 8,550 RPM just before each upshift. Other cars
     // have a continuous drive, so use their tuned speed on level ground.
     fx.load = Math.min(1, state.gearCount
       ? engineFrequency(state.speed, 1, state.onGround, state.maxSpeed, state.gearCount) * 30 / 8550
       : state.speed / (state.flatSpeed || state.maxSpeed));
-    if (fx.load >= .93 && renderTime >= fx.nextLimit) strength = .7 + .2 * Math.random();
-  } else if (fx.pressedAt !== null) {
-    if (renderTime - fx.pressedAt >= .14) {
-      strength = .52 + .48 * fx.load;
-      fx.echo = fx.load >= .82;
+    // A shift cracks immediately, even if a redline burst just fired.
+    if (upshift) strength = 1;
+    else if (fx.load >= .9 && renderTime >= fx.nextPop) strength = .96 + .04 * Math.random();
+  } else {
+    if (fx.pressedAt !== null) {
+      fx.coasting = renderTime - fx.pressedAt >= .14;
+      fx.pressedAt = null;
+      fx.nextPop = renderTime;
     }
-    fx.pressedAt = null;
-  } else if (fx.echo && renderTime - fx.firedAt >= .16) {
-    strength = .5;
-    fx.echo = false;
+    // Overrun keeps crackling while the car rolls with the throttle released.
+    if (fx.coasting && renderTime >= fx.nextPop) strength = .42 + .14 * Math.random();
   }
+  fx.gear = gear;
   if (strength > 0) {
     fx.firedAt = renderTime;
-    fx.nextLimit = renderTime + .85 + Math.random() * .5;
+    fx.duration = gas ? .22 : .16;
+    fx.nextPop = renderTime + (gas ? .34 + Math.random() * .16 : .19 + Math.random() * .09);
     fx.strength = strength;
     audio.backfire(strength);
   }
-  fx.progress = (renderTime - fx.firedAt) / .18;
+  fx.progress = (renderTime - fx.firedAt) / (fx.duration || .16);
   return fx.progress < 1 ? fx : null;
 }
 

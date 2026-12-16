@@ -126,10 +126,30 @@ test('exhaust pops play immediately, scale with strength and reuse one short dec
     assert.equal(second.buffer, first.buffer);
     assert.equal(ctx.buffers.length, before + 1);
     assert.equal(second.outputs[0].gain.value, AUDIO_MIX.backfire);
+    assert.ok(second.outputs[0].gain.value > 1, 'a full bang has a stronger output than the previous exhaust mix');
+    assert.ok(second.outputs[0].gain.value > gain.gain.value * 2, 'full-load bangs must be clearly louder than moderate overrun pops');
+    assert.ok(second.playbackRate.value < first.playbackRate.value, 'full-load bangs have a deeper and longer body than moderate pops');
     first.onended();
     assert.equal(first.outputs.length + gain.outputs.length, 0);
     audio.update({ paused: true });
     assert.ok(second.stopped, 'a late callback cannot prevent pause stopping the latest pop');
+  });
+});
+
+test('exhaust strength rejects invalid values and clamps oversized bangs before playback', async () => {
+  await withAudio(audio => {
+    const ctx = audio.context, sourcesBefore = ctx.sources.length, buffersBefore = ctx.buffers.length;
+    for (const strength of [0, -1, NaN, Infinity, -Infinity, '1', null]) audio.backfire(strength);
+    assert.equal(ctx.sources.length, sourcesBefore, 'invalid strengths must not allocate audio voices');
+    assert.equal(ctx.buffers.length, buffersBefore, 'invalid strengths must not generate a waveform');
+
+    audio.backfire(Number.MAX_VALUE);
+    const source = ctx.sources.at(-1);
+    assert.ok(source.started);
+    assert.equal(source.outputs[0].gain.value, AUDIO_MIX.backfire, 'oversized strengths use the full-bang gain');
+    assert.ok(source.playbackRate.value >= .9 - 1e-12 && source.playbackRate.value <= 1.02, 'oversized strengths retain the full-bang pitch range');
+    assert.equal(ctx.sources.length, sourcesBefore + 1);
+    assert.equal(ctx.buffers.length, buffersBefore + 1);
   });
 });
 

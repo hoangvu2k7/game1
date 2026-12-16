@@ -402,14 +402,16 @@ export class GameRenderer {
     // Short ignition, a widening jet, then a rapidly receding tail.
     const pulse = Math.min(.68 + t * 2, 1, (1 - t) * 1.35);
     const flicker = this.reducedMotion ? 0 : Math.sin(22 * t + strength * 9);
-    const length = (.55 + 1.25 * power) * pulse * (1 + .09 * flicker);
+    const jet = power ** 1.4;
+    const length = (.7 + 2.05 * jet) * pulse * (1 + .06 * flicker);
     c.save(); c.translate(p.x, p.y); c.rotate(-car.angle); c.scale(this.scale, this.scale);
     c.translate(x, y); c.rotate(tilt);
     c.globalAlpha = Math.min(1, (1 - t) * 2);
     if (!this.economy && !this.reducedMotion) {
-      const glow = c.createRadialGradient(-.28, 0, 0, -.28, 0, .85);
+      const glowRadius = Math.max(.6, length * .6), glowX = -length * .4;
+      const glow = c.createRadialGradient(glowX, 0, 0, glowX, 0, glowRadius);
       glow.addColorStop(0, '#fff9b4cf'); glow.addColorStop(.45, '#ff790073'); glow.addColorStop(1, '#ff420000');
-      c.fillStyle = glow; c.fillRect(-1.13, -.85, 1.7, 1.7);
+      c.fillStyle = glow; c.fillRect(glowX - glowRadius, -glowRadius, glowRadius * 2, glowRadius * 2);
       c.lineCap = 'round'; c.lineWidth = .038;
       for (let i = 0; i < 5; i++) {
         const dx = -power * (.65 + i * .13 + t * (1.6 + .25 * i));
@@ -418,7 +420,7 @@ export class GameRenderer {
         c.beginPath(); c.moveTo(dx, dy); c.lineTo(dx + .13 * power, dy * .9); c.stroke();
       }
     }
-    c.scale(length, (.17 + .14 * power) * Math.sqrt(pulse));
+    c.scale(length, (.13 + .35 * jet) * Math.sqrt(pulse));
     const fire = c.createLinearGradient(0, 0, -1, 0);
     fire.addColorStop(0, '#fffad3'); fire.addColorStop(.28, '#ffbe1e');
     fire.addColorStop(.62, '#ff6221'); fire.addColorStop(1, '#ee3016');

@@ -472,6 +472,32 @@ test('exhaust flames follow the camera car on the main canvas across the entire 
   assert.equal(fire.mock.callCount(), vehicles.length);
 });
 
+test('full-load flames stay visibly larger than moderate pops across graphics and motion settings', t => {
+  const { renderer, context } = canvasRenderer(t);
+  const scales = [], glows = [];
+  context.scale = (...args) => scales.push(args);
+  context.createRadialGradient = (...args) => { glows.push(args); return { addColorStop() {} }; };
+  const car = { x: 12, y: 2, angle: .1 };
+  const sizes = [];
+  for (const [quality, reducedMotion] of [['high', false], ['lite', false], ['high', true]]) {
+    renderer.setQuality(quality);
+    renderer.reducedMotion = reducedMotion;
+    const glowBefore = glows.length;
+    const flames = [.5, 1].map(strength => {
+      renderer.drawBackfire(car, [-1, 0], { strength, progress: .25 });
+      return scales.at(-1);
+    });
+    const [moderate, full] = flames;
+    assert.ok(full[0] > moderate[0] * 1.5, `${quality}/${reducedMotion}: a full flame must be substantially longer`);
+    assert.ok(full[1] > moderate[1] * 1.5, `${quality}/${reducedMotion}: a full flame must be substantially wider`);
+    assert.ok(flames.flat().every(value => Number.isFinite(value) && value > 0));
+    assert.equal(glows.length - glowBefore, quality === 'high' && !reducedMotion ? 2 : 0, 'economy and reduced-motion settings skip the glow without losing flame size contrast');
+    sizes.push(full);
+  }
+  assert.deepEqual(sizes[0], sizes[1], 'economy graphics retain the same large flame silhouette');
+  assert.ok(sizes[2][0] < sizes[0][0] && sizes[2][1] < sizes[0][1], 'reduced motion softens the burst while retaining distinct sizes');
+});
+
 test('the vehicle gets a capped, high-density layer only when it adds detail in solo play', t => {
   const { renderer, context } = canvasRenderer(t);
   const hidden = new Set(['hidden']);

@@ -44,7 +44,7 @@ function loopHarness({ quality = 'high', mode = 'playing' } = {}) {
     },
     audio: { update() {}, stop() {}, backfire(strength) { pops.push({ timestamp: now, strength }); } },
     clamp: (value, min, max) => Math.max(min, Math.min(max, value)),
-    interpolateState, engineFrequency,
+    interpolateState, engineFrequency, trackGear,
     isArena: () => false,
     vehicleStyle: () => ({}),
     raceState: () => state,
@@ -79,7 +79,7 @@ function loopHarness({ quality = 'high', mode = 'playing' } = {}) {
   };
 }
 
-test('lifting off at cruising speed produces one audible flame on the first rendered frame', () => {
+test('lifting off produces immediate, repeated moderate backfires at 30 and 60 FPS', () => {
   for (const quality of ['lite', 'high']) {
     const loop = loopHarness({ quality });
     loop.runFrames(60, 30);
@@ -88,10 +88,16 @@ test('lifting off at cruising speed produces one audible flame on the first rend
     loop.runFrames(60, 60, 1500);
     const first = loop.draws.find(draw => !draw.gas);
     assert.equal(first.backfire.progress, 0);
-    assert.ok(first.backfire.strength > 0 && first.backfire.strength <= 1);
-    assert.deepEqual(loop.pops, [{ timestamp: first.timestamp, strength: first.backfire.strength }]);
+    assert.ok(loop.pops.length >= 4 && loop.pops.length <= 6);
+    assert.ok(loop.pops.every(pop => pop.strength >= .42 && pop.strength <= .56));
+    const flashes = loop.draws.filter(draw => draw.backfire?.progress === 0);
+    assert.deepEqual(loop.pops, flashes.map(draw => ({ timestamp: draw.timestamp, strength: draw.backfire.strength })));
     assert.ok(loop.draws.some(draw => draw.backfire?.progress > 0), 'the flame must last beyond its first frame');
-    assert.ok(!loop.draws.at(-1).backfire, 'coasting must let the flame die out');
+    assert.ok(loop.pops.at(-1).timestamp > 2250, 'the crackle must continue beyond the initial lift and echo');
+    for (let index = 1; index < loop.pops.length; index++) {
+      const gap = loop.pops[index].timestamp - loop.pops[index - 1].timestamp;
+      assert.ok(gap >= 190 && gap <= 315, 'coasting pops leave room for the previous sound to decay');
+    }
   }
 });
 
@@ -101,22 +107,90 @@ test('Formula Rossa at redline fires intermittent bursts with one sound per flas
   Object.assign(loop.state, { vx: 111, speed: 111, maxSpeed: 111, flatSpeed: 111, gearCount: 8 });
   loop.runFrames(144, 576);
   const flashes = loop.draws.filter(draw => draw.backfire?.progress === 0);
-  assert.ok(flashes.length >= 2 && flashes.length <= 8, 'sustained high RPM must leave gaps between pops');
+  assert.ok(flashes.length >= 8 && flashes.length <= 13, 'sustained high RPM must keep producing distinct bangs');
+  assert.ok(loop.pops.every(pop => pop.strength >= .96 && pop.strength <= 1));
   assert.deepEqual(loop.pops, flashes.map(draw => ({ timestamp: draw.timestamp, strength: draw.backfire.strength })));
+  assert.ok(loop.draws.some(draw => !draw.backfire), 'high-load flames must remain separate bursts');
 });
 
-test('a high-load lift gives a quieter second pop, cancelled by reapplying the gas', () => {
-  for (const reapply of [false, true]) {
+test('near full output fires large backfires before the car reaches top speed', () => {
+  for (const track of [false, true]) {
     const loop = loopHarness();
-    Object.assign(loop.state, { vx: 18, speed: 18 });
+    Object.assign(loop.state, track
+      ? { vx: 23, speed: 23, maxSpeed: 111, flatSpeed: 111, gearCount: 8 }
+      : { vx: 19.2, speed: 19.2 });
+    loop.runFrames(60, 6);
+    assert.equal(loop.pops.length, 1);
+    assert.ok(loop.pops[0].strength >= .96);
+    assert.equal(loop.draws.find(draw => draw.backfire).backfire.progress, 0);
+  }
+});
+
+test('upshifts make one full backfire even after RPM drops, for every gearbox type', () => {
+  for (const quality of ['lite', 'high']) {
+    for (const gearbox of ['balanced', 'long', 'close', 'track']) {
+      const loop = loopHarness({ quality });
+      loop.context.run.parts.gearbox = gearbox;
+      const track = gearbox === 'track';
+      if (track) Object.assign(loop.state, { vx: 20, speed: 20, maxSpeed: 111, flatSpeed: 111, gearCount: 8 });
+      loop.runFrames(60, 30);
+      assert.equal(loop.pops.length, 0, 'starting in a gear must not fabricate a shift');
+      Object.assign(loop.state, { vx: track ? 26 : 14, speed: track ? 26 : 14 });
+      const before = loop.draws.length;
+      loop.runFrames(60, 2, 1500);
+      assert.equal(loop.pops.length, 1, `${quality}/${gearbox}`);
+      assert.equal(loop.pops[0].strength, 1);
+      const first = loop.draws[before];
+      assert.equal(first.backfire.progress, 0);
+      assert.equal(first.timestamp, loop.pops[0].timestamp);
+      loop.runFrames(60, 6, 1500 + 2000 / 60);
+      assert.equal(loop.pops.length, 1, 'holding a gear must not repeat the shift burst');
+      Object.assign(loop.state, { vx: track ? 20 : 12, speed: track ? 20 : 12 });
+      loop.runFrames(60, 6, 1500 + 8000 / 60);
+      assert.equal(loop.pops.length, 1, 'downshifting must not trigger an upshift bang');
+    }
+  }
+});
+
+test('an upshift bypasses the cooldown from a preceding high-RPM burst', () => {
+  const loop = loopHarness();
+  Object.assign(loop.state, { vx: 24, speed: 24, maxSpeed: 111, flatSpeed: 111, gearCount: 8 });
+  loop.runFrames(60, 2);
+  assert.equal(loop.pops.length, 1);
+  Object.assign(loop.state, { vx: 26, speed: 26 });
+  loop.runFrames(60, 2, 1000 + 2000 / 60);
+  assert.equal(loop.pops.length, 2);
+  assert.equal(loop.pops[1].strength, 1);
+  assert.ok(loop.pops[1].timestamp - loop.pops[0].timestamp < 100);
+});
+
+test('overrun crackle stops on throttle, near standstill, crash, empty fuel or an electric swap', () => {
+  for (const stop of ['throttle', 'standstill', 'crash', 'fuel', 'electric']) {
+    const loop = loopHarness();
     loop.runFrames(60, 30);
     loop.context.input.gas = 0;
-    loop.runFrames(60, 6, 1500);
-    assert.equal(loop.pops.length, 1);
-    loop.context.input.gas = Number(reapply);
-    loop.runFrames(60, 30, 1600);
-    assert.equal(loop.pops.length, reapply ? 1 : 2);
-    if (!reapply) assert.ok(loop.pops[1].strength < loop.pops[0].strength);
+    loop.runFrames(60, 30, 1500);
+    const before = loop.pops.length;
+    assert.ok(before >= 2);
+    if (stop === 'throttle') loop.context.input.gas = 1;
+    if (stop === 'standstill') Object.assign(loop.state, { vx: .5, speed: .5 });
+    if (stop === 'crash') loop.state.crashed = true;
+    if (stop === 'fuel') loop.context.run.fuel = 0;
+    if (stop === 'electric') loop.context.run.parts.engine = 'electric';
+    loop.runFrames(60, 60, 2000);
+    assert.equal(loop.pops.length, before, stop);
+    assert.ok(!loop.draws.at(-1).backfire, stop);
+  }
+});
+
+test('coasting without an earlier throttle pull, or after a very brief tap, stays quiet', () => {
+  for (const tap of [false, true]) {
+    const loop = loopHarness();
+    if (tap) loop.runFrames(60, 2);
+    loop.context.input.gas = 0;
+    loop.runFrames(60, 60, tap ? 1000 + 2000 / 60 : 1000);
+    assert.equal(loop.pops.length, 0);
+    assert.ok(loop.draws.every(draw => !draw.backfire));
   }
 });
 
